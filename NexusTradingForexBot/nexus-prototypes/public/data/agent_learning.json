@@ -1,0 +1,100 @@
+{
+ "generated_utc": "2026-12-20T21:14:28Z",
+ "data_class": "DERIVED_FROM_REAL_STATE",
+ "lessons": [
+  {
+   "id": "L1",
+   "status": "SOURCE_MISSING",
+   "mistake": "F8 signal evaluated the breakout against a window that INCLUDES the signal bar",
+   "caught_by": "acceptance-parity anomaly detection: 0 trades across 2,688 runs looked wrong",
+   "correction": "per-event rolling levels (bars strictly before t); F7 got the same hardening",
+   "verified": "no F8 evidence in state at this run \u2014 NOT VERIFIED",
+   "evidence": "state/cycle_log.json + experiment_log.jsonl (325318 bytes)"
+  },
+  {
+   "id": "L2",
+   "status": "FIXED_VERIFIED",
+   "mistake": "reported dataset as 68,438 bars (digit transposition) \u2014 true count differs",
+   "caught_by": "independent dataset verification script recounting every count",
+   "correction": "all counts machine-generated from verify_datasets.py; corrected everywhere",
+   "verified": "recomputed at this run: 68302 bars",
+   "evidence": "..\\nexus-prototypes\\public\\data\\real_candles.json"
+  },
+  {
+   "id": "L3",
+   "status": "FIXED_VERIFIED",
+   "mistake": "installation guide referenced tools/merge_utility.py that did not exist in the package",
+   "caught_by": "compliance archive extraction audit",
+   "correction": "built real merge utility + scenario tests (dry-run/conflict abort/backup/exact-state rollback)",
+   "verified": "1597=1586 file-count rollback proof; conflict abort with zero writes",
+   "evidence": "D:\\WU14_Merge_Work\\Test_Project\\scripts\\merge_utility.py"
+  },
+  {
+   "id": "L4",
+   "status": "FIXED_VERIFIED",
+   "mistake": "conftest hard-coded dev paths \u2014 tests failed against an extracted archive",
+   "caught_by": "clean-room extraction test run",
+   "correction": "paths made relative to the package root",
+   "verified": "green in a clean-room run",
+   "evidence": "tests/conftest.py (relative paths)"
+  },
+  {
+   "id": "L5",
+   "status": "FIXED_VERIFIED",
+   "mistake": "PF 1.771 @ 29 samples looked promotable until enlarged (0.971 @ 290 killed it)",
+   "caught_by": "sample-size gate discipline (min OOS sample before promotion)",
+   "correction": "sample-size gate enforced before any promotion",
+   "verified": "both stats found in real state: PF1.771=True PF0.971=True",
+   "evidence": "state/cycle_log.json + experiment_log.jsonl"
+  },
+  {
+   "id": "L6",
+   "status": "FIXED_VERIFIED",
+   "mistake": "cost realism was an afterthought \u2014 single-cost results hid sensitivity",
+   "caught_by": "WU14 experiment design review",
+   "correction": "all parameter sets tested across 4-level cost grid (FX 0.2/0.8/2.0/8.0; XAU 2/5/12/25 pips)",
+   "verified": "168-run matrix \u00b7 costs stay labelled ASSUMPTION until measured",
+   "evidence": "state/wu14_experiment_matrix.json (wu14_dev) \u00b7 live spread capture pending MTS"
+  }
+ ],
+ "negatives_preserved": 69,
+ "adapted_priors": {
+  "AUDUSD:F3_RSI_MEANREV": 0.016,
+  "AUDUSD:F4_SESSION_MOMENTUM": 0.015,
+  "AUDUSD:F5_VOL_SQUEEZE": 0.025,
+  "EURUSD:F3_RSI_MEANREV": 0.016,
+  "EURUSD:F4_SESSION_MOMENTUM": 0.1119,
+  "EURUSD:F5_VOL_SQUEEZE": 0.015,
+  "GBPUSD:F4_SESSION_MOMENTUM": 0.0343,
+  "GBPUSD:F5_VOL_SQUEEZE": 0.0794,
+  "USDCAD:F3_RSI_MEANREV": 0.5122,
+  "USDCAD:F5_VOL_SQUEEZE": 0.2691,
+  "USDCHF:F4_SESSION_MOMENTUM": 0.043,
+  "USDCHF:F5_VOL_SQUEEZE": 0.0688,
+  "USDJPY:F2_ATR_BREAKOUT": 0.5,
+  "USDJPY:F5_VOL_SQUEEZE": 0.2198,
+  "XAUUSD:F6_GOLD_LIQUIDITY_SWEEP": 0.5,
+  "XAUUSD:F1_EMA_PULLBACK": 0.483,
+  "USDCAD:F4_SESSION_MOMENTUM": 0.249,
+  "USDJPY:F4_SESSION_MOMENTUM": 0.3397,
+  "XAUUSD:F4_SESSION_MOMENTUM": 0.6882,
+  "XAUUSD:F5_VOL_SQUEEZE": 0.4935,
+  "GBPUSD:F3_RSI_MEANREV": 0.2111,
+  "USDJPY:F3_RSI_MEANREV": 0.349,
+  "AUDUSD:F1_EMA_PULLBACK": 0.2688,
+  "EURUSD:F1_EMA_PULLBACK": 0.2688,
+  "GBPUSD:F1_EMA_PULLBACK": 0.2688,
+  "USDCAD:F1_EMA_PULLBACK": 0.2974,
+  "USDCHF:F1_EMA_PULLBACK": 0.2705,
+  "USDJPY:F1_EMA_PULLBACK": 0.3615
+ },
+ "active_rules": [
+  "entry dates preserved",
+  "one-tune-chance",
+  "per-evolution-accounting",
+  "sample-size gate",
+  "data-repair re-runs",
+  "defect classification"
+ ],
+ "fixed_verified": 5
+}

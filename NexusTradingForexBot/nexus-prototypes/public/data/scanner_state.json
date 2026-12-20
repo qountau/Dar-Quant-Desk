@@ -1,0 +1,98 @@
+{
+ "generated_utc": "2026-12-20T21:14:28Z",
+ "data_class": "DERIVED_FROM_REAL_CLOSES",
+ "caps": {
+  "max_concurrent": 3,
+  "max_per_instrument_per_day": 2,
+  "max_new_per_day": 6,
+  "max_aggregate_risk_pct": 0.0075
+ },
+ "scanned": [
+  {
+   "symbol": "AUDUSD",
+   "bars": 8553
+  },
+  {
+   "symbol": "EURUSD",
+   "bars": 8529
+  },
+  {
+   "symbol": "GBPUSD",
+   "bars": 8529
+  },
+  {
+   "symbol": "USDCAD",
+   "bars": 8507
+  },
+  {
+   "symbol": "USDCHF",
+   "bars": 8496
+  },
+  {
+   "symbol": "USDJPY",
+   "bars": 8494
+  },
+  {
+   "symbol": "XAUUSD",
+   "bars": 6451
+  }
+ ],
+ "open_shadow_tickets": [
+  {
+   "ticket_id": "SHADOW-2026-12-21-01",
+   "mode": "SHADOW",
+   "mutations": "DENY-ALL",
+   "symbol": "AUDUSD",
+   "family": "F3_RANGE_SCALP",
+   "side": "BUY",
+   "why": "price at 30-bar range low 0.64625 (width > 1.2 ATR)",
+   "sizing": {
+    "symbol": "AUDUSD",
+    "verdict": "ACCEPTED_FOR_REVIEW",
+    "reason": "sizing respects mandate \u2014 candidate for review, not a trade",
+    "pip": 1e-05,
+    "contract": 100000.0,
+    "pip_value_per_lot": 1.0,
+    "atr_pips": 1.1428571428574927,
+    "stop_pips": 1.1428571428574927,
+    "risk_usd": 25.0,
+    "loss_per_lot_at_stop": 1.1428571428574927,
+    "lots": 0.2,
+    "effective_leverage": 2.0,
+    "assumptions": "contract 100k (XAU 100, modelled); pipValue modelled as USD; leverage = units-notional / balance (modelled); live specs replace these at MTS commissioning"
+   },
+   "opened_utc": "2026-12-20T21:14:28Z",
+   "eat_day": "2026-12-21",
+   "note": "hypothesis on real closes \u2014 NOT a fill, NOT performance"
+  },
+  {
+   "ticket_id": "SHADOW-2026-12-21-02",
+   "mode": "SHADOW",
+   "mutations": "DENY-ALL",
+   "symbol": "XAUUSD",
+   "family": "F3_RANGE_SCALP",
+   "side": "SELL",
+   "why": "price at 30-bar range high 3677.89990 (width > 1.2 ATR)",
+   "sizing": {
+    "symbol": "XAUUSD",
+    "verdict": "ACCEPTED_FOR_REVIEW",
+    "reason": "sizing respects mandate \u2014 candidate for review, not a trade",
+    "pip": 0.01,
+    "contract": 100.0,
+    "pip_value_per_lot": 1.0,
+    "atr_pips": 244.28357142856902,
+    "stop_pips": 244.28357142856902,
+    "risk_usd": 25.0,
+    "loss_per_lot_at_stop": 244.28357142856902,
+    "lots": 0.1,
+    "effective_leverage": 0.001,
+    "assumptions": "contract 100k (XAU 100, modelled); pipValue modelled as USD; leverage = units-notional / balance (modelled); live specs replace these at MTS commissioning"
+   },
+   "opened_utc": "2026-12-20T21:14:28Z",
+   "eat_day": "2026-12-21",
+   "note": "hypothesis on real closes \u2014 NOT a fill, NOT performance"
+  }
+ ],
+ "blocked_attempts": [],
+ "aggregate_risk_pct": 0.005
+}

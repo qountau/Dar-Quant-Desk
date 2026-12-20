@@ -1,0 +1,80 @@
+# ─────────────────────────────────────────────
+# Python
+# ─────────────────────────────────────────────
+.venv/
+venv/
+env/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.eggs/
+build/
+dist/
+*.egg-info/
+
+# ─────────────────────────────────────────────
+# Node / Vite dashboard
+# ─────────────────────────────────────────────
+node_modules/
+nexus-prototypes/node_modules/
+nexus-prototypes/dist/
+.vite/
+*.tsbuildinfo
+
+# ─────────────────────────────────────────────
+# Secrets and local config — NEVER commit
+# ─────────────────────────────────────────────
+.env
+.env.*
+!.env.example
+pgpass.conf
+*.pem
+*.key
+*.pfx
+secrets/
+credentials/
+
+# ─────────────────────────────────────────────
+# Runtime artefacts, logs, databases
+# ─────────────────────────────────────────────
+logs/
+*.log
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+artifacts/backups/
+artifacts/shadow_runs/
+gold_merge_backups/
+wu14_validation_output/
+scratch/
+
+# ─────────────────────────────────────────────
+# Large data / model binaries
+# (GitHub blocks files > 100 MB; these are almost always bigger)
+# ─────────────────────────────────────────────
+data/raw/*.parquet
+data/raw/*.csv
+*.parquet
+artifacts/models/**/*.pt
+artifacts/models/**/*.pth
+artifacts/models/**/*.onnx
+*.pt
+*.pth
+*.onnx
+
+# ─────────────────────────────────────────────
+# OS / editor noise
+# ─────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo

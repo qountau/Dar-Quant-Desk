@@ -1,0 +1,35 @@
+{
+ "queue_meta": {
+  "generated_utc": "2026-12-20T21:14:28Z",
+  "gate": "oos>=30 AND t>=2.0 AND pf>=1.25 (sample-size gate)",
+  "note": "queue updates as new evidence arrives \u00b7 decisions recorded locally, never auto-executed"
+ },
+ "items": [
+  {
+   "instrument": "XAUUSD",
+   "family": "F4_SESSION_MOMENTUM",
+   "action": "PROMOTE_TO_PAPER",
+   "state": "READY_FOR_OWNER",
+   "stats": {
+    "oos_trades": 115,
+    "pf": 1.509,
+    "expR": 0.2952,
+    "t": 2.06,
+    "gates": {
+     "verdict": "PROMOTE_TO_PAPER",
+     "win_rate": 0.417,
+     "max_dd_R": 10.6
+    }
+   },
+   "reason": "all gates passed \u2014 owner decides; paper only",
+   "note": "execution DISABLED for this instrument \u2014 PROMOTE_TO_PAPER only",
+   "costs": "ASSUMPTION \u00b7 live spread capture pending MTS",
+   "origin": "incumbents.json::EXP-XAUUSD-F4_SESSION_MOMENTUM-3bd8b64f",
+   "buttons": [
+    "APPROVE FOR PAPER",
+    "DEFER",
+    "REJECT"
+   ]
+  }
+ ]
+}

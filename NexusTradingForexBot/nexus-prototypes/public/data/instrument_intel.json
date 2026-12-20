@@ -1,0 +1,1341 @@
+{
+ "profiles": {
+  "XAUUSD": {
+   "fingerprint": {
+    "instrument_identity": "XAUUSD",
+    "broker_symbol": "XAUUSD",
+    "asset_class": "PRECIOUS_METAL",
+    "contract_specs": {
+     "point": 0.01
+    },
+    "available_history": {
+     "M5": 6451,
+     "H1": 1466
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 6451,
+      "realized_sigma_per_bar": 0.001176,
+      "atr14_pips": 244.3,
+      "avg_range_pips": 560.6,
+      "p95_range_pips": 1200.0,
+      "large_candle_freq_pct": 2.79,
+      "avg_body_pips": 286.2,
+      "body_wick_ratio": 0.511
+     },
+     "H1": {
+      "bars": 1466,
+      "realized_sigma_per_bar": 0.003223,
+      "atr14_pips": 1264.3,
+      "avg_range_pips": 1740.9,
+      "p95_range_pips": 3810.0,
+      "large_candle_freq_pct": 3.48,
+      "avg_body_pips": 861.3,
+      "body_wick_ratio": 0.495
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": -0.0089,
+      "ema20_above_ema50_fraction": 0.442,
+      "trend_persistence_score": 0.067
+     },
+     "H1": {
+      "return_autocorr_lag1": -0.0468,
+      "ema20_above_ema50_fraction": 0.328,
+      "trend_persistence_score": 0.218
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 1384,
+      "extreme_reversal_rate": 0.507,
+      "mean_reversion_tendency": 0.507
+     },
+     "H1": {
+      "extreme_events": 314,
+      "extreme_reversal_rate": 0.468,
+      "mean_reversion_tendency": 0.468
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 528,
+      "continuation_rate": 0.491
+     },
+     "H1": {
+      "strong_body_events": 123,
+      "continuation_rate": 0.512
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 689,
+      "followthrough_rate": 0.61
+     },
+     "H1": {
+      "breakout_events": 147,
+      "followthrough_rate": 0.667
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 269,
+      "false_breakout_rate": 0.39
+     },
+     "H1": {
+      "failed_breakout_events": 49,
+      "false_breakout_rate": 0.333
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "SYDNEY": 561.6,
+      "TOKYO": 581.3,
+      "LONDON": 591.0,
+      "NEW_YORK": 471.9
+     },
+     "H1": {
+      "SYDNEY": 1251.8,
+      "TOKYO": 1790.9,
+      "LONDON": 1944.7,
+      "NEW_YORK": 1415.7
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 29,
+      "max_gap_pips": 5260.0,
+      "avg_gap_pips": 34.09
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 9,
+      "max_gap_pips": 5260.0,
+      "avg_gap_pips": 49.84
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 244.3,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "GOOD"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:15Z",
+    "dataset_hashes": {
+     "M5": "8c3e5639d249359d",
+     "H1": "d9fa73f761e24d86"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F1_EMA_PULLBACK",
+     0.581,
+     "H1 trend_persistence=0.218"
+    ],
+    [
+     "F2_ATR_BREAKOUT",
+     0.534,
+     "M5 followthrough=0.61; H1 followthrough=0.667"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.467,
+     "M5 followthrough=0.61; H1 followthrough=0.667"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.436,
+     "H1 trend_persistence=0.218"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 6451,
+    "H1": 1466
+   }
+  },
+  "EURUSD": {
+   "fingerprint": {
+    "instrument_identity": "EURUSD",
+    "broker_symbol": "EURUSD",
+    "asset_class": "FX_MAJOR",
+    "contract_specs": {
+     "point": 1e-05
+    },
+    "available_history": {
+     "M5": 8529,
+     "H1": 1547
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 8529,
+      "realized_sigma_per_bar": 0.000226,
+      "atr14_pips": 9.6,
+      "avg_range_pips": 19.8,
+      "p95_range_pips": 48.0,
+      "large_candle_freq_pct": 3.48,
+      "avg_body_pips": 14.1,
+      "body_wick_ratio": 0.714
+     },
+     "H1": {
+      "bars": 1547,
+      "realized_sigma_per_bar": 0.000739,
+      "atr14_pips": 111.8,
+      "avg_range_pips": 104.7,
+      "p95_range_pips": 227.0,
+      "large_candle_freq_pct": 3.23,
+      "avg_body_pips": 57.3,
+      "body_wick_ratio": 0.547
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": -0.0264,
+      "ema20_above_ema50_fraction": 0.403,
+      "trend_persistence_score": 0.123
+     },
+     "H1": {
+      "return_autocorr_lag1": 0.048,
+      "ema20_above_ema50_fraction": 0.307,
+      "trend_persistence_score": 0.241
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 2840,
+      "extreme_reversal_rate": 0.439,
+      "mean_reversion_tendency": 0.439
+     },
+     "H1": {
+      "extreme_events": 351,
+      "extreme_reversal_rate": 0.476,
+      "mean_reversion_tendency": 0.476
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 1967,
+      "continuation_rate": 0.41
+     },
+     "H1": {
+      "strong_body_events": 168,
+      "continuation_rate": 0.488
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 927,
+      "followthrough_rate": 0.614
+     },
+     "H1": {
+      "breakout_events": 154,
+      "followthrough_rate": 0.61
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 358,
+      "false_breakout_rate": 0.386
+     },
+     "H1": {
+      "failed_breakout_events": 60,
+      "false_breakout_rate": 0.39
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "TOKYO": 15.7,
+      "LONDON": 26.4,
+      "NEW_YORK": 15.3,
+      "SYDNEY": 17.5
+     },
+     "H1": {
+      "SYDNEY": 63.8,
+      "TOKYO": 90.2,
+      "LONDON": 138.9,
+      "NEW_YORK": 81.1
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 2445,
+      "max_gap_pips": 364.0,
+      "avg_gap_pips": 7.84
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 59,
+      "max_gap_pips": 277.0,
+      "avg_gap_pips": 10.93
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 9.6,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "GOOD"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:16Z",
+    "dataset_hashes": {
+     "M5": "e5c0e2d73b7d968c",
+     "H1": "c932a11dc7d43fbd"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F1_EMA_PULLBACK",
+     0.643,
+     "M5 trend_persistence=0.123; H1 trend_persistence=0.241"
+    ],
+    [
+     "F2_ATR_BREAKOUT",
+     0.491,
+     "M5 followthrough=0.614; H1 followthrough=0.61"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.482,
+     "M5 trend_persistence=0.123; H1 trend_persistence=0.241"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.43,
+     "M5 followthrough=0.614; H1 followthrough=0.61"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 8529,
+    "H1": 1547
+   }
+  },
+  "USDJPY": {
+   "fingerprint": {
+    "instrument_identity": "USDJPY",
+    "broker_symbol": "USDJPY",
+    "asset_class": "FX_MAJOR",
+    "contract_specs": {
+     "point": 0.001
+    },
+    "available_history": {
+     "M5": 8494,
+     "H1": 1537
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 8494,
+      "realized_sigma_per_bar": 0.000206,
+      "atr14_pips": 44.3,
+      "avg_range_pips": 50.0,
+      "p95_range_pips": 99.0,
+      "large_candle_freq_pct": 1.78,
+      "avg_body_pips": 22.7,
+      "body_wick_ratio": 0.453
+     },
+     "H1": {
+      "bars": 1537,
+      "realized_sigma_per_bar": 0.000762,
+      "atr14_pips": 158.1,
+      "avg_range_pips": 183.5,
+      "p95_range_pips": 404.0,
+      "large_candle_freq_pct": 3.12,
+      "avg_body_pips": 85.0,
+      "body_wick_ratio": 0.463
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": -0.0173,
+      "ema20_above_ema50_fraction": 0.56,
+      "trend_persistence_score": 0.077
+     },
+     "H1": {
+      "return_autocorr_lag1": -0.0145,
+      "ema20_above_ema50_fraction": 0.64,
+      "trend_persistence_score": 0.155
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 1849,
+      "extreme_reversal_rate": 0.535,
+      "mean_reversion_tendency": 0.535
+     },
+     "H1": {
+      "extreme_events": 282,
+      "extreme_reversal_rate": 0.535,
+      "mean_reversion_tendency": 0.535
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 483,
+      "continuation_rate": 0.46
+     },
+     "H1": {
+      "strong_body_events": 102,
+      "continuation_rate": 0.451
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 735,
+      "followthrough_rate": 0.569
+     },
+     "H1": {
+      "breakout_events": 127,
+      "followthrough_rate": 0.551
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 317,
+      "false_breakout_rate": 0.431
+     },
+     "H1": {
+      "failed_breakout_events": 57,
+      "false_breakout_rate": 0.449
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "TOKYO": 51.4,
+      "LONDON": 55.7,
+      "NEW_YORK": 39.5,
+      "SYDNEY": 44.1
+     },
+     "H1": {
+      "SYDNEY": 145.0,
+      "TOKYO": 194.3,
+      "LONDON": 207.2,
+      "NEW_YORK": 136.1
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 59,
+      "max_gap_pips": 427.0,
+      "avg_gap_pips": 3.53
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 8,
+      "max_gap_pips": 436.0,
+      "avg_gap_pips": 5.69
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 44.3,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "GOOD"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:16Z",
+    "dataset_hashes": {
+     "M5": "0b8a7ca6da59ff52",
+     "H1": "4d040f0dc0ec6d3b"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F2_ATR_BREAKOUT",
+     0.455,
+     "M5 followthrough=0.569; H1 followthrough=0.551"
+    ],
+    [
+     "F3_RSI_MEANREV",
+     0.428,
+     "M5 extreme_reversal=0.535; H1 extreme_reversal=0.535"
+    ],
+    [
+     "F1_EMA_PULLBACK",
+     0.413,
+     "H1 trend_persistence=0.155"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.398,
+     "M5 followthrough=0.569; H1 followthrough=0.551"
+    ],
+    [
+     "F9_RANGE_SCALP",
+     0.374,
+     "M5 extreme_reversal=0.535; H1 extreme_reversal=0.535"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.31,
+     "H1 trend_persistence=0.155"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 8494,
+    "H1": 1537
+   }
+  },
+  "USDCAD": {
+   "fingerprint": {
+    "instrument_identity": "USDCAD",
+    "broker_symbol": "USDCAD",
+    "asset_class": "FX_MAJOR",
+    "contract_specs": {
+     "point": 1e-05
+    },
+    "available_history": {
+     "M5": 8507,
+     "H1": 1552
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 8507,
+      "realized_sigma_per_bar": 0.000231,
+      "atr14_pips": 64.0,
+      "avg_range_pips": 72.7,
+      "p95_range_pips": 111.0,
+      "large_candle_freq_pct": 0.49,
+      "avg_body_pips": 21.6,
+      "body_wick_ratio": 0.298
+     },
+     "H1": {
+      "bars": 1552,
+      "realized_sigma_per_bar": 0.000608,
+      "atr14_pips": 148.2,
+      "avg_range_pips": 156.1,
+      "p95_range_pips": 284.0,
+      "large_candle_freq_pct": 1.61,
+      "avg_body_pips": 59.6,
+      "body_wick_ratio": 0.382
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": -0.1217,
+      "ema20_above_ema50_fraction": 0.576,
+      "trend_persistence_score": 0.198
+     },
+     "H1": {
+      "return_autocorr_lag1": -0.0406,
+      "ema20_above_ema50_fraction": 0.643,
+      "trend_persistence_score": 0.183
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 2101,
+      "extreme_reversal_rate": 0.527,
+      "mean_reversion_tendency": 0.527
+     },
+     "H1": {
+      "extreme_events": 343,
+      "extreme_reversal_rate": 0.51,
+      "mean_reversion_tendency": 0.51
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 89,
+      "continuation_rate": 0.483
+     },
+     "H1": {
+      "strong_body_events": 59,
+      "continuation_rate": 0.39
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 470,
+      "followthrough_rate": 0.538
+     },
+     "H1": {
+      "breakout_events": 122,
+      "followthrough_rate": 0.672
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 217,
+      "false_breakout_rate": 0.462
+     },
+     "H1": {
+      "failed_breakout_events": 40,
+      "false_breakout_rate": 0.328
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "TOKYO": 65.8,
+      "LONDON": 83.5,
+      "NEW_YORK": 68.2,
+      "SYDNEY": 61.2
+     },
+     "H1": {
+      "SYDNEY": 106.9,
+      "TOKYO": 132.0,
+      "LONDON": 196.6,
+      "NEW_YORK": 140.0
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 521,
+      "max_gap_pips": 550.0,
+      "avg_gap_pips": 8.28
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 25,
+      "max_gap_pips": 125.0,
+      "avg_gap_pips": 7.8
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 64.0,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "GOOD"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:17Z",
+    "dataset_hashes": {
+     "M5": "ee8248346c6caef0",
+     "H1": "118fb94299962d16"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F2_ATR_BREAKOUT",
+     0.538,
+     "M5 followthrough=0.538; H1 followthrough=0.672"
+    ],
+    [
+     "F1_EMA_PULLBACK",
+     0.528,
+     "M5 trend_persistence=0.198; H1 trend_persistence=0.183"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.47,
+     "M5 followthrough=0.538; H1 followthrough=0.672"
+    ],
+    [
+     "F3_RSI_MEANREV",
+     0.422,
+     "M5 extreme_reversal=0.527"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.396,
+     "M5 trend_persistence=0.198; H1 trend_persistence=0.183"
+    ],
+    [
+     "F8_FAILED_BREAKOUT_REVERSAL",
+     0.393,
+     "M5 false_breakout=0.462"
+    ],
+    [
+     "F9_RANGE_SCALP",
+     0.369,
+     "M5 extreme_reversal=0.527"
+    ],
+    [
+     "F6_GOLD_LIQUIDITY_SWEEP",
+     0.277,
+     "M5 false_breakout=0.462"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 8507,
+    "H1": 1552
+   }
+  },
+  "USDCHF": {
+   "fingerprint": {
+    "instrument_identity": "USDCHF",
+    "broker_symbol": "USDCHF",
+    "asset_class": "FX_MAJOR",
+    "contract_specs": {
+     "point": 1e-05
+    },
+    "available_history": {
+     "M5": 8496,
+     "H1": 1542
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 8496,
+      "realized_sigma_per_bar": 0.000294,
+      "atr14_pips": 30.0,
+      "avg_range_pips": 36.3,
+      "p95_range_pips": 79.0,
+      "large_candle_freq_pct": 3.24,
+      "avg_body_pips": 16.9,
+      "body_wick_ratio": 0.464
+     },
+     "H1": {
+      "bars": 1542,
+      "realized_sigma_per_bar": 0.00091,
+      "atr14_pips": 121.8,
+      "avg_range_pips": 117.5,
+      "p95_range_pips": 245.0,
+      "large_candle_freq_pct": 2.33,
+      "avg_body_pips": 54.9,
+      "body_wick_ratio": 0.467
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": 0.0002,
+      "ema20_above_ema50_fraction": 0.612,
+      "trend_persistence_score": 0.112
+     },
+     "H1": {
+      "return_autocorr_lag1": 0.0262,
+      "ema20_above_ema50_fraction": 0.629,
+      "trend_persistence_score": 0.156
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 1991,
+      "extreme_reversal_rate": 0.503,
+      "mean_reversion_tendency": 0.503
+     },
+     "H1": {
+      "extreme_events": 338,
+      "extreme_reversal_rate": 0.521,
+      "mean_reversion_tendency": 0.521
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 598,
+      "continuation_rate": 0.465
+     },
+     "H1": {
+      "strong_body_events": 103,
+      "continuation_rate": 0.427
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 881,
+      "followthrough_rate": 0.605
+     },
+     "H1": {
+      "breakout_events": 133,
+      "followthrough_rate": 0.669
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 348,
+      "false_breakout_rate": 0.395
+     },
+     "H1": {
+      "failed_breakout_events": 44,
+      "false_breakout_rate": 0.331
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "TOKYO": 28.4,
+      "LONDON": 45.4,
+      "NEW_YORK": 26.1,
+      "SYDNEY": 56.1
+     },
+     "H1": {
+      "SYDNEY": 109.8,
+      "TOKYO": 100.3,
+      "LONDON": 148.4,
+      "NEW_YORK": 91.9
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 59,
+      "max_gap_pips": 139.0,
+      "avg_gap_pips": 1.84
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 22,
+      "max_gap_pips": 139.0,
+      "avg_gap_pips": 3.17
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 30.0,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "GOOD"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:18Z",
+    "dataset_hashes": {
+     "M5": "7fbd652687f74413",
+     "H1": "471fa06b83b2e772"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F2_ATR_BREAKOUT",
+     0.535,
+     "M5 followthrough=0.605; H1 followthrough=0.669"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.468,
+     "M5 followthrough=0.605; H1 followthrough=0.669"
+    ],
+    [
+     "F3_RSI_MEANREV",
+     0.417,
+     "H1 extreme_reversal=0.521"
+    ],
+    [
+     "F1_EMA_PULLBACK",
+     0.416,
+     "H1 trend_persistence=0.156"
+    ],
+    [
+     "F9_RANGE_SCALP",
+     0.365,
+     "H1 extreme_reversal=0.521"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.312,
+     "H1 trend_persistence=0.156"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 8496,
+    "H1": 1542
+   }
+  },
+  "GBPUSD": {
+   "fingerprint": {
+    "instrument_identity": "GBPUSD",
+    "broker_symbol": "GBPUSD",
+    "asset_class": "FX_MAJOR",
+    "contract_specs": {
+     "point": 1e-05
+    },
+    "available_history": {
+     "M5": 8529,
+     "H1": 1548
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 8529,
+      "realized_sigma_per_bar": 0.000222,
+      "atr14_pips": 9.9,
+      "avg_range_pips": 24.2,
+      "p95_range_pips": 56.0,
+      "large_candle_freq_pct": 3.92,
+      "avg_body_pips": 17.1,
+      "body_wick_ratio": 0.708
+     },
+     "H1": {
+      "bars": 1548,
+      "realized_sigma_per_bar": 0.000688,
+      "atr14_pips": 130.3,
+      "avg_range_pips": 119.9,
+      "p95_range_pips": 264.0,
+      "large_candle_freq_pct": 2.71,
+      "avg_body_pips": 63.9,
+      "body_wick_ratio": 0.533
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": 0.0197,
+      "ema20_above_ema50_fraction": 0.411,
+      "trend_persistence_score": 0.109
+     },
+     "H1": {
+      "return_autocorr_lag1": 0.0419,
+      "ema20_above_ema50_fraction": 0.385,
+      "trend_persistence_score": 0.157
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 1970,
+      "extreme_reversal_rate": 0.53,
+      "mean_reversion_tendency": 0.53
+     },
+     "H1": {
+      "extreme_events": 358,
+      "extreme_reversal_rate": 0.464,
+      "mean_reversion_tendency": 0.464
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 1432,
+      "continuation_rate": 0.492
+     },
+     "H1": {
+      "strong_body_events": 157,
+      "continuation_rate": 0.522
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 1198,
+      "followthrough_rate": 0.582
+     },
+     "H1": {
+      "breakout_events": 170,
+      "followthrough_rate": 0.706
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 501,
+      "false_breakout_rate": 0.418
+     },
+     "H1": {
+      "failed_breakout_events": 50,
+      "false_breakout_rate": 0.294
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "TOKYO": 18.7,
+      "LONDON": 32.2,
+      "NEW_YORK": 19.2,
+      "SYDNEY": 21.7
+     },
+     "H1": {
+      "SYDNEY": 71.7,
+      "TOKYO": 100.3,
+      "LONDON": 161.9,
+      "NEW_YORK": 93.2
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 2230,
+      "max_gap_pips": 631.0,
+      "avg_gap_pips": 9.58
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 61,
+      "max_gap_pips": 631.0,
+      "avg_gap_pips": 13.86
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 9.9,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "GOOD"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:18Z",
+    "dataset_hashes": {
+     "M5": "5aff832c8f87dc20",
+     "H1": "4b640fd43926c6e3"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F2_ATR_BREAKOUT",
+     0.565,
+     "H1 continuation_rate=0.522; M5 followthrough=0.582; H1 followthrough=0.706"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.494,
+     "M5 followthrough=0.582; H1 followthrough=0.706"
+    ],
+    [
+     "F3_RSI_MEANREV",
+     0.424,
+     "M5 extreme_reversal=0.53"
+    ],
+    [
+     "F1_EMA_PULLBACK",
+     0.419,
+     "H1 trend_persistence=0.157"
+    ],
+    [
+     "F4_SESSION_MOMENTUM",
+     0.418,
+     "H1 continuation_rate=0.522"
+    ],
+    [
+     "F9_RANGE_SCALP",
+     0.371,
+     "M5 extreme_reversal=0.53"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.314,
+     "H1 trend_persistence=0.157"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 8529,
+    "H1": 1548
+   }
+  },
+  "AUDUSD": {
+   "fingerprint": {
+    "instrument_identity": "AUDUSD",
+    "broker_symbol": "AUDUSD",
+    "asset_class": "FX_MAJOR",
+    "contract_specs": {
+     "point": 1e-05
+    },
+    "available_history": {
+     "M5": 8553,
+     "H1": 1551
+    },
+    "data_quality_status": "USABLE",
+    "freshness_status": "FRESH",
+    "volatility_profile": {
+     "M5": {
+      "bars": 8553,
+      "realized_sigma_per_bar": 0.000322,
+      "atr14_pips": 1.1,
+      "avg_range_pips": 12.0,
+      "p95_range_pips": 32.0,
+      "large_candle_freq_pct": 6.73,
+      "avg_body_pips": 10.8,
+      "body_wick_ratio": 0.898
+     },
+     "H1": {
+      "bars": 1551,
+      "realized_sigma_per_bar": 0.000967,
+      "atr14_pips": 66.3,
+      "avg_range_pips": 80.4,
+      "p95_range_pips": 168.0,
+      "large_candle_freq_pct": 3.03,
+      "avg_body_pips": 46.0,
+      "body_wick_ratio": 0.572
+     }
+    },
+    "spread_cost_profile": {
+     "samples": 0,
+     "source": "MISSING",
+     "note": "no measured spread available \u2014 cost analysis uses labelled ASSUMPTIONS only"
+    },
+    "trend_characteristics": {
+     "M5": {
+      "return_autocorr_lag1": 0.0093,
+      "ema20_above_ema50_fraction": 0.417,
+      "trend_persistence_score": 0.093
+     },
+     "H1": {
+      "return_autocorr_lag1": -0.0293,
+      "ema20_above_ema50_fraction": 0.332,
+      "trend_persistence_score": 0.198
+     }
+    },
+    "mean_reversion_characteristics": {
+     "M5": {
+      "extreme_events": 2141,
+      "extreme_reversal_rate": 0.506,
+      "mean_reversion_tendency": 0.506
+     },
+     "H1": {
+      "extreme_events": 368,
+      "extreme_reversal_rate": 0.448,
+      "mean_reversion_tendency": 0.448
+     }
+    },
+    "momentum_characteristics": {
+     "M5": {
+      "strong_body_events": 2010,
+      "continuation_rate": 0.454
+     },
+     "H1": {
+      "strong_body_events": 163,
+      "continuation_rate": 0.479
+     }
+    },
+    "breakout_characteristics": {
+     "M5": {
+      "breakout_events": 1246,
+      "followthrough_rate": 0.591
+     },
+     "H1": {
+      "breakout_events": 190,
+      "followthrough_rate": 0.7
+     }
+    },
+    "false_breakout_characteristics": {
+     "M5": {
+      "failed_breakout_events": 509,
+      "false_breakout_rate": 0.409
+     },
+     "H1": {
+      "failed_breakout_events": 57,
+      "false_breakout_rate": 0.3
+     }
+    },
+    "session_characteristics": {
+     "M5": {
+      "TOKYO": 12.4,
+      "LONDON": 13.9,
+      "NEW_YORK": 9.2,
+      "SYDNEY": 8.0
+     },
+     "H1": {
+      "SYDNEY": 47.1,
+      "TOKYO": 85.1,
+      "LONDON": 95.3,
+      "NEW_YORK": 58.2
+     }
+    },
+    "gap_discontinuity_characteristics": {
+     "M5": {
+      "gap_events_gt_half_atr": 4181,
+      "max_gap_pips": 305.0,
+      "avg_gap_pips": 9.36
+     },
+     "H1": {
+      "gap_events_gt_half_atr": 65,
+      "max_gap_pips": 242.0,
+      "avg_gap_pips": 11.3
+     }
+    },
+    "liquidity_proxies": {
+     "M5": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     },
+     "H1": {
+      "avg_volume": 0.0,
+      "zero_volume_bars_pct": 100.0
+     }
+    },
+    "scalping_suitability": {
+     "atr14_pips_primary_tf": 1.1,
+     "cost_transparency": "ASSUMPTION_ONLY",
+     "range_adequacy_vs_costs": null,
+     "scalping_window": "M1/M5/M15 (H1 context)",
+     "stop_distance_suitability": "POOR"
+    },
+    "known_execution_limitations": [
+     "spread distribution unmeasured (no broker feed)"
+    ],
+    "research_confidence": "HIGH",
+    "last_analysis_date": "2026-12-20T16:19:19Z",
+    "dataset_hashes": {
+     "M5": "f16ee0f947edc16c",
+     "H1": "b0aa78dcc2e0081b"
+    },
+    "profile_version": "fp-1.0.0",
+    "known_uncertainties": []
+   },
+   "families": [
+    [
+     "F2_ATR_BREAKOUT",
+     0.56,
+     "M5 followthrough=0.591; H1 followthrough=0.7"
+    ],
+    [
+     "F1_EMA_PULLBACK",
+     0.528,
+     "H1 trend_persistence=0.198"
+    ],
+    [
+     "F7_BREAKOUT_RETEST",
+     0.49,
+     "M5 followthrough=0.591; H1 followthrough=0.7"
+    ],
+    [
+     "F10_MTF_CONFLUENCE",
+     0.396,
+     "H1 trend_persistence=0.198"
+    ]
+   ],
+   "readiness": "RESEARCH_READY",
+   "bars": {
+    "M5": 8553,
+    "H1": 1551
+   }
+  }
+ },
+ "correlations": {
+  "XAUUSD|XAUUSD": 1.0,
+  "XAUUSD|EURUSD": -0.008,
+  "XAUUSD|USDJPY": -0.016,
+  "XAUUSD|USDCAD": 0.003,
+  "XAUUSD|USDCHF": -0.007,
+  "XAUUSD|GBPUSD": -0.019,
+  "XAUUSD|AUDUSD": -0.017,
+  "EURUSD|EURUSD": 1.0,
+  "EURUSD|USDJPY": -0.099,
+  "EURUSD|USDCAD": -0.038,
+  "EURUSD|USDCHF": -0.123,
+  "EURUSD|GBPUSD": 0.758,
+  "EURUSD|AUDUSD": 0.273,
+  "USDJPY|USDJPY": 1.0,
+  "USDJPY|USDCAD": 0.012,
+  "USDJPY|USDCHF": 0.349,
+  "USDJPY|GBPUSD": -0.093,
+  "USDJPY|AUDUSD": -0.047,
+  "USDCAD|USDCAD": 1.0,
+  "USDCAD|USDCHF": 0.033,
+  "USDCAD|GBPUSD": -0.033,
+  "USDCAD|AUDUSD": -0.02,
+  "USDCHF|USDCHF": 1.0,
+  "USDCHF|GBPUSD": -0.12,
+  "USDCHF|AUDUSD": -0.053,
+  "GBPUSD|GBPUSD": 1.0,
+  "GBPUSD|AUDUSD": 0.341,
+  "AUDUSD|AUDUSD": 1.0
+ },
+ "provenance": {
+  "data_class": "EXTERNAL_MARKET_DATA",
+  "source": "Yahoo Finance chart API (query1.finance.yahoo.com)",
+  "retrieved_utc": "2026-12-20T15:40:57.452310+00:00",
+  "note": "Real candles, DEEP history (M5 30d / H1 3mo) for walk-forward evidence. NOT synthetic. XAUUSD via GC=F."
+ }
+}

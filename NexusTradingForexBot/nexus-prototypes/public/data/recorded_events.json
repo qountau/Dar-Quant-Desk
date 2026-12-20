@@ -1,0 +1,448 @@
+{
+ "_meta": {
+  "data_class": "RECORDED_EVENT",
+  "provenance": "Extracted from real project artifacts: agents/bug_index.json (317 bugs), agents/error_ledger.yaml, agents/agent_handoffs/ (181 handoffs), agents/forensic_reports/, continuous execution ledger WU11-WU13. Historical playback \u2014 NOT a live event feed."
+ },
+ "events": [
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-001 BUG-001 \u2014 Legacy 18D Script Feature Dimension Truncation Crash [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-001 | tests: test_train_model_cli, test_train_model_cli_50d_contract",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-002 BUG-002 \u2014 Hot-Path Event Loop Synchronous Disk I/O Blocking [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-002 | tests: test_rule_matrix, test_rule_matrix_ttl_throttling",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-003 BUG-003 \u2014 Dead Legacy Order Manager File Ambiguity & Overhead [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-003 | tests: test_active_order_manager_imported, test_legacy_order_manager_deleted",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-004 BUG-004 \u2014 Cold-Start Higher Timeframe (HTF) Feature Neutral Default Fallback [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-004 | tests: test_htf_warmup_gate, tests/unit/test_htf_warmup_gate.py",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-005 BUG-005 \u2014 Inverse Class Weight Explosion & Model Validation Collapse [CRITICAL]",
+   "evidence": "agents/bug_index.json#BUG-005 | tests: test_walk_forward_trainer, tests/unit/test_walk_forward_trainer.py",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-006 BUG-006 \u2014 Toxicity Calculation Asymptote Overflow [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-006 | tests: test_adaptive_position_management, test_order_lifecycle",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_VERIFIED",
+   "message": "BUG-007 BUG-007 \u2014 Polars Bitwise Not Boolean Masking Exception [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-007 | tests: test_walk_forward_trainer, tests/unit/test_walk_forward_trainer.py",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-008 BUG-008 \u2014 AccountingCore Strategy Attribution Join Keyed on Empty Column [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-008 | tests: test_accounting_api, test_accounting_core",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-009 BUG-009 \u2014 ExperienceRetriever Mutated Caller's Confluence Token List [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-009 | tests: test_experience_intelligence, tests/unit/test_experience_intelligence.",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-010 BUG-010 \u2014 Experience Gate Gated Every Non-NO_TRADE Action [CRITICAL]",
+   "evidence": "agents/bug_index.json#BUG-010 | tests: test_experience_intelligence, tests/unit/test_experience_intelligence.",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-011 BUG-011 \u2014 Position Lifecycle Giveback Required Non-Negative Floating PnL [LOW]",
+   "evidence": "agents/bug_index.json#BUG-011 | tests: test_intelligence_phase09, test_profit_giveback_detection",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-012 BUG-012 \u2014 Phase 09 Gate WARN Tier Unreachable Without Evidence Path [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-012 | tests: test_intelligence_phase09, test_warn_tier_on_elevated_drawdown",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-013 BUG-013 \u2014 Hold Score Pegged at 97-100 During Deep Drawdown (Linear Penalty + Bonus Maski [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-013 | tests: test_dynamic_hold_score_calculation, test_log_autopsy_fixes",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-014 BUG-014 \u2014 Profit Giveback Closed Micro-Scalps at Break-Even (Noise Trip) [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-014 | tests: test_log_autopsy_fixes, tests/unit/test_log_autopsy_fixes.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-015 BUG-015 \u2014 Cold-Start Fallback Scaler Never Persisted Until First Accepted Fine-Tune [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-015 | tests: test_log_autopsy_fixes, tests/unit/test_log_autopsy_fixes.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-016 BUG-016 \u2014 Mono-Class Model Collapse Never Recovered (Broken Baseline Served Indefinitely [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-016 | tests: test_intelligence_api, tests/integration/test_intelligence_api.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-017 BUG-017 \u2014 Breakeven SL Did Not Include Live Spread in Stop-Distance Clearance [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-017 | tests: test_log_autopsy_fixes, tests/unit/test_log_autopsy_fixes.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-018 BUG-018 \u2014 Emergency Exit Suppressed on First Observation of a Restarted Split Leg [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-018 | tests: test_log_autopsy_fixes, tests/unit/test_log_autopsy_fixes.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-019 BUG-019 \u2014 Legacy Metrics Calculator Reversed Commission/Swap Sign (Duplicate Engine Drif [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-019 | tests: test_accounting_hedging, tests/unit/test_accounting_hedging.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-020 BUG-020 \u2014 Dashboard/API Served Synthetic Placeholder Numbers [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-020 | tests: test_account_summary_never_serves_synthetic_numbers, test_accounting_a",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-021 BUG-021 \u2014 Forensic Trace Quality Join Reused the BUG-008 Empty-Column Trap [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-021 | tests: test_accounting_core, tests/unit/test_accounting_core.py",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-022 BUG-022 \u2014 intelligence_worker_state Table Was Dead (Checkpoint Never Written) [MEDIUM]",
+   "evidence": "agents/bug_index.json#BUG-022 | tests: test_intelligence_phase09, test_worker_checkpoint_persists_across_rest",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-023 BUG-023 \u2014 No Real Market-Data Backtest / Validation Layer (Phase 09 gap) [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-023 | tests: test_research_api, test_research_phase09b",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-024 BUG-024 \u2014 No Controlled Training / Champion Protection Boundary (Phase 10 gap) [HIGH]",
+   "evidence": "agents/bug_index.json#BUG-024 | tests: test_model_lifecycle_api, test_model_lifecycle_phase10",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-025 BUG-025 \u2014 Shadow Decision INSERT 31 Values for 30 Columns (Silent Total Data Loss) [CRITICAL]",
+   "evidence": "agents/bug_index.json#BUG-025 | tests: test_shadow_outcomes_persisted, test_shadow_phase11",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-15T09:00:00+03:00",
+   "agent": "Forensic-Engineer",
+   "kind": "FORENSIC_DEFECT_RECORDED",
+   "message": "BUG-026 BUG-026 \u2014 Audit Queue Worker Never Calls task_done() on Insert Error (Permanent Deadlock [CRITICAL]",
+   "evidence": "agents/bug_index.json#BUG-026 | tests: test_shadow_outcomes_persisted, test_shadow_phase11",
+   "status": "RECORDED"
+  },
+  {
+   "ts": "2026-08-18T12:00:00+03:00",
+   "agent": "Hermes-Behavior",
+   "kind": "HANDOFF_RECORDED",
+   "message": "TASK-2 Handoff \u2014 Behavioral Intelligence / Anomaly Detection Forensic Repair",
+   "evidence": "agents/agent_handoffs/2026-08-18_TASK-2-behavior-anomaly-intelligence.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-18T12:00:00+03:00",
+   "agent": "Hermes-Forensic-02",
+   "kind": "HANDOFF_RECORDED",
+   "message": "AGENT HANDOFF \u2014 Trade Availability Forensics (zero-trade investigation)",
+   "evidence": "agents/agent_handoffs/2026-08-19_Hermes-Forensic-02_trade-availability.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-18T12:00:00+03:00",
+   "agent": "Hermes-Agent",
+   "kind": "HANDOFF_RECORDED",
+   "message": "AGENT HANDOFF \u2014 Liquidity Intelligence UI Contract Fix (BUG-116)",
+   "evidence": "agents/agent_handoffs/2026-08-19_Hermes-LiquidityUI-Forensic_TASK-14-LIQ-UI-CONTRACT.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-18T12:00:00+03:00",
+   "agent": "Hermes-Agent",
+   "kind": "HANDOFF_RECORDED",
+   "message": "Agent Handoff \u2014 Test Suite Safe Consolidation (2026-08-19)",
+   "evidence": "agents/agent_handoffs/2026-08-19_Hermes-TestConsolidation_test-suite.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-18T12:00:00+03:00",
+   "agent": "Hermes-Agent",
+   "kind": "HANDOFF_RECORDED",
+   "message": "SHADOW CHALLENGER VALIDATION / PROMOTION-EVIDENCE REPORT (CHG-0047)",
+   "evidence": "agents/agent_handoffs/2026-09-02_shadow_challenger_promotion_evidence.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-08-19T12:00:00+03:00",
+   "agent": "Hermes-Forensic-70D-UI",
+   "kind": "HANDOFF_RECORDED",
+   "message": "Agent Handoff \u2014 Debug 70D Forensic Console Upgrade (Hermes-Forensic-70D-UI)",
+   "evidence": "agents/agent_handoffs/2026-08-19_Hermes-Forensic-70D-UI_debug-console.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-09-02T14:30:00+03:00",
+   "agent": "Governance-Agent",
+   "kind": "PROMOTION_EVIDENCE_RECORDED",
+   "message": "Shadow challenger promotion evidence sealed (0 live orders, evidence-gated)",
+   "evidence": "agents/forensic_reports/2026-09-02_shadow_challenger_promotion_evidence.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-09-24T05:45:46+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-009 [CRITICAL] in configuration/runtime_config",
+   "evidence": "agents/error_ledger.yaml#RTF-009",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:45:46+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-011 [LOW] in doctor/data",
+   "evidence": "agents/error_ledger.yaml#RTF-011",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:45:47+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-001 [CRITICAL] in database/migration + adapters/audit_db",
+   "evidence": "agents/error_ledger.yaml#RTF-001",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:45:47+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-004 [MEDIUM] in model_lifecycle/learning_cycle",
+   "evidence": "agents/error_ledger.yaml#RTF-004",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:46:33+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-005 [HIGH] in adapters/audit_db (runtime_risk_state)",
+   "evidence": "agents/error_ledger.yaml#RTF-005",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:46:33+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-006 [MEDIUM] in observability/telegram",
+   "evidence": "agents/error_ledger.yaml#RTF-006",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:46:42+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-012 [MEDIUM] in application/live/runtime_loop",
+   "evidence": "agents/error_ledger.yaml#RTF-012",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:46:50+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-002 [CRITICAL] in adapters/audit_db (dead-letter store)",
+   "evidence": "agents/error_ledger.yaml#RTF-002",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:47:03+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-010 [MEDIUM] in hygiene",
+   "evidence": "agents/error_ledger.yaml#RTF-010",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:47:17+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-007 [MEDIUM] in incidents",
+   "evidence": "agents/error_ledger.yaml#RTF-007",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:47:17+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-014 [LOW] in adapters/broker_history_sync",
+   "evidence": "agents/error_ledger.yaml#RTF-014",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:47:18+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-008 [LOW] in web/debug_snapshot",
+   "evidence": "agents/error_ledger.yaml#RTF-008",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:47:28+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-003 [HIGH] in adapters/audit_db",
+   "evidence": "agents/error_ledger.yaml#RTF-003",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-09-24T05:47:31+03:30",
+   "agent": "always-on-runtime-fix",
+   "kind": "RUNTIME_ERROR_RECORDED",
+   "message": "RTF-013 [LOW] in news/ingest",
+   "evidence": "agents/error_ledger.yaml#RTF-013",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-12-15T08:00:00+03:00",
+   "agent": "Research-Agent",
+   "kind": "CANDIDATE_REGISTERED",
+   "message": "XAUUSD M15 breakout v1 registered (PF 1.0470, 15,224 trades) \u2014 RECORDED RESULT, not a claim",
+   "evidence": "gold research_runs / STRATEGY-248 doc",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-12-15T10:30:00+03:00",
+   "agent": "Backtest-Engine",
+   "kind": "BACKTEST_COMPLETED",
+   "message": "XAUUSD M15 breakout v2: PF 1.0496 / win 54.4% / 12,116 trades / final DD 43.1%",
+   "evidence": "backtest_artifacts/STRATEGY-248_v2",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-12-15T11:15:00+03:00",
+   "agent": "Research-Agent",
+   "kind": "CANDIDATE_REJECTED",
+   "message": "GOLD M5 trend rejected \u2014 trend_slow_exhaustion/ridge_exhaustion/stop_too_tight",
+   "evidence": "gold_dev/src/nexus_scalp/gold/candidates.py",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-12-15T15:40:00+03:00",
+   "agent": "WalkForward-Validator",
+   "kind": "WALK_FORWARD_ARRIVED",
+   "message": "WF equity curves arrived for 11 candidates (3,341 H1 bars); family C/D stratified low",
+   "evidence": "walk_forward_equity_curves.csv",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-12-16T09:20:00+03:00",
+   "agent": "Risk-Agent",
+   "kind": "RISK_VETO",
+   "message": "Online-train feed rejected \u2014 LIQUIDITY_SNAPSHOT_NOT_VALID (spread 0 vs test-data bound)",
+   "evidence": "feed_health.json / online_training.py",
+   "status": "BLOCKED"
+  },
+  {
+   "ts": "2026-12-16T14:00:00+03:00",
+   "agent": "Governance-Agent",
+   "kind": "GATE_APPROVED",
+   "message": "Full suite green: 144/144 gold modules, regression 50/50, baseline 12/12",
+   "evidence": "DAR_GOLD_TEST_EVIDENCE.md",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-12-17T10:30:00+03:00",
+   "agent": "Ops-Agent",
+   "kind": "DEFECT_FIX_TESTED",
+   "message": "DB health shim + launch-host fix + data-root override verified (9/9 tests)",
+   "evidence": "wu13_dev/tests/unit/test_wu13_fixes.py",
+   "status": "COMPLETED"
+  },
+  {
+   "ts": "2026-12-17T11:00:00+03:00",
+   "agent": "Ops-Agent",
+   "kind": "DATA_INGEST",
+   "message": "Real market candles captured: 7 instruments x M5/H1 (EXTERNAL_MARKET_DATA, Yahoo Finance)",
+   "evidence": "nexus-prototypes/public/data/real_candles.json",
+   "status": "COMPLETED"
+  }
+ ]
+}
