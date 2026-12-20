@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="1" failures="0" skipped="0" tests="1" time="175.419" timestamp="2026-12-15T04:41:33.339188+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_position_adviser_e2e" name="test_e2e_full_position_decision_chain" time="0.792"><error message="failed on setup with &quot;FileNotFoundError: [Errno 2] No such file or directory: '/var/tmp/dar-quant-local/.pytest-tmp/position-adviser-load-repro'&quot;">fixturedef = &lt;FixtureDef argname='_isolate_web_auth_secret_store' scope='session' baseid='tests'&gt;
+request = &lt;SubRequest '_isolate_web_auth_secret_store' for &lt;Function test_e2e_full_position_decision_chain&gt;&gt;
+
+    @pytest.hookimpl(wrapper=True)
+    def pytest_fixture_setup(fixturedef: FixtureDef, request) -&gt; object | None:
+        if (
+            fixturedef.argname == "event_loop_policy"
+            and fixturedef.func.__module__ != __name__
+        ):
+            warnings.warn(
+                PytestDeprecationWarning(_EVENT_LOOP_POLICY_FIXTURE_DEPRECATION_WARNING),
+            )
+        asyncio_mode = _get_asyncio_mode(request.config)
+        if not _is_asyncio_fixture_function(fixturedef.func):
+            if asyncio_mode == Mode.STRICT:
+                # Ignore async fixtures without explicit asyncio mark in strict mode
+                # This applies to pytest_trio fixtures, for example
+                return (yield)
+            if not _is_coroutine_or_asyncgen(fixturedef.func):
+&gt;               return (yield)
+                        ^^^^^
+
+.venv/lib/python3.11/site-packages/pytest_asyncio/plugin.py:936: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/conftest.py:383: in _isolate_web_auth_secret_store
+    run_dir = tmp_path_factory.mktemp("web_auth_secrets")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/position-adviser-load-repro')
+mode = 448, parents = False, exist_ok = False
+
+    def mkdir(self, mode=0o777, parents=False, exist_ok=False):
+        """
+        Create a new directory at this given path.
+        """
+        try:
+&gt;           os.mkdir(self, mode)
+E           FileNotFoundError: [Errno 2] No such file or directory: '/var/tmp/dar-quant-local/.pytest-tmp/position-adviser-load-repro'
+
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/pathlib.py:1116: FileNotFoundError</error></testcase></testsuite></testsuites>

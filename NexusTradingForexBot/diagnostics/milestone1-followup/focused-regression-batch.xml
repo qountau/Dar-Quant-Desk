@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="4" skipped="2" tests="100" time="66.887" timestamp="2026-12-14T21:22:24.425976+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_enabled_is_true_when_a_read_plane_is_registered" time="0.123" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_load_trades_reads_the_provider_not_an_empty_list" time="0.002" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_period_reports_report_real_data_under_postgresql" time="0.003" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_all_period_reports_covers_every_granularity" time="0.003" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_sub_day_snapshot_window_matches_on_iso_timestamps" time="0.002" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_drawdown_and_equity_curve_are_populated" time="0.002" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_ticket_cast_is_64_bit_safe" time="0.002" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_trade_trace_resolves_through_the_plane" time="0.002" /><testcase classname="tests.unit.test_accounting_core_pg_read_plane.TestAccountingCoreReadsProviderStore" name="test_sqlite_backend_is_unchanged" time="0.146" /><testcase classname="tests.unit.test_missing_outcome_backfill_bug174" name="test_gate_rejection_orphan_gets_not_dispatched_outcome" time="0.010"><failure message="ValueError: dictionary update sequence element #0 has length 7; 2 is required">sweep_db = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/focused-regression-batch/test_gate_rejection_orphan_get0/audit.db')
+
+    def test_gate_rejection_orphan_gets_not_dispatched_outcome(sweep_db):
+        """An orphan with a gate-rejection signal row is POSITIVE pre-dispatch
+        evidence -&gt; backfilled as NOT_DISPATCHED (not skipped as unknown)."""
+        ledger = _FakeLedger(existing_keys=set())
+        sweep = HistoricalOutcomeRecoverySweep(ledger=ledger)
+        sweep.repo = _FakeRepo(sweep_db)
+    
+&gt;       result = sweep.run(dry_run=False)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_missing_outcome_backfill_bug174.py:133: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/experience/outcome_recovery_sweep.py:317: in run
+    decisions = self._missing_outcome_decisions()
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/experience/outcome_recovery_sweep.py:210: in _missing_outcome_decisions
+    out = [dict(r) for r in rows]
+          ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = &lt;list_iterator object at 0x7f3461f33460&gt;
+
+&gt;   out = [dict(r) for r in rows]
+           ^^^^^^^
+E   ValueError: dictionary update sequence element #0 has length 7; 2 is required
+
+src/nexus_scalp/experience/outcome_recovery_sweep.py:210: ValueError</failure></testcase><testcase classname="tests.unit.test_missing_outcome_backfill_bug174" name="test_recovery_sweep_is_idempotent" time="0.010"><failure message="ValueError: dictionary update sequence element #0 has length 7; 2 is required">sweep_db = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/focused-regression-batch/test_recovery_sweep_is_idempot0/audit.db')
+
+    def test_recovery_sweep_is_idempotent(sweep_db):
+        """Re-running the sweep must not duplicate outcomes (UNIQUE key contract)."""
+        ledger = _FakeLedger(existing_keys=set())
+        sweep = HistoricalOutcomeRecoverySweep(ledger=ledger)
+        sweep.repo = _FakeRepo(sweep_db)
+    
+&gt;       sweep.run(dry_run=False)
+
+tests/unit/test_missing_outcome_backfill_bug174.py:148: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/experience/outcome_recovery_sweep.py:317: in run
+    decisions = self._missing_outcome_decisions()
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/experience/outcome_recovery_sweep.py:210: in _missing_outcome_decisions
+    out = [dict(r) for r in rows]
+          ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = &lt;list_iterator object at 0x7f3461f80640&gt;
+
+&gt;   out = [dict(r) for r in rows]
+           ^^^^^^^
+E   ValueError: dictionary update sequence element #0 has length 7; 2 is required
+
+src/nexus_scalp/experience/outcome_recovery_sweep.py:210: ValueError</failure></testcase><testcase classname="tests.unit.test_missing_outcome_backfill_bug174" name="test_dry_run_writes_nothing" time="0.010"><failure message="ValueError: dictionary update sequence element #0 has length 7; 2 is required">sweep_db = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/focused-regression-batch/test_dry_run_writes_nothing0/audit.db')
+
+    def test_dry_run_writes_nothing(sweep_db):
+        ledger = _FakeLedger(existing_keys=set())
+        sweep = HistoricalOutcomeRecoverySweep(ledger=ledger)
+        sweep.repo = _FakeRepo(sweep_db)
+    
+&gt;       result = sweep.run(dry_run=True)
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_missing_outcome_backfill_bug174.py:163: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/experience/outcome_recovery_sweep.py:317: in run
+    decisions = self._missing_outcome_decisions()
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/experience/outcome_recovery_sweep.py:210: in _missing_outcome_decisions
+    out = [dict(r) for r in rows]
+          ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+.0 = &lt;list_iterator object at 0x7f3461f65000&gt;
+
+&gt;   out = [dict(r) for r in rows]
+           ^^^^^^^
+E   ValueError: dictionary update sequence element #0 has length 7; 2 is required
+
+src/nexus_scalp/experience/outcome_recovery_sweep.py:210: ValueError</failure></testcase><testcase classname="tests.unit.test_missing_outcome_backfill_bug174" name="test_scalp_v3_50d_snapshot_label_is_expected_not_corruption" time="0.018" /><testcase classname="tests.unit.test_node_runtime_role" name="test_buildless_assets_present[index.html]" time="0.003" /><testcase classname="tests.unit.test_node_runtime_role" name="test_buildless_assets_present[app.js]" time="0.002" /><testcase classname="tests.unit.test_node_runtime_role" name="test_buildless_assets_present[styles.css]" time="0.002" /><testcase classname="tests.unit.test_node_runtime_role" name="test_buildless_assets_present[api_client.js]" time="0.002" /><testcase classname="tests.unit.test_node_runtime_role" name="test_buildless_assets_present[tailwind.css]" time="0.002" /><testcase classname="tests.unit.test_node_runtime_role" name="test_buildless_assets_present[tailwind_input.css]" time="0.002" /><testcase classname="tests.unit.test_node_runtime_role" name="test_browser_js_has_no_bundler_or_cdn_refs" time="0.682" /><testcase classname="tests.unit.test_node_runtime_role" name="test_web_ui_served_without_node" time="4.038" /><testcase classname="tests.unit.test_node_runtime_role" name="test_no_package_json_runtime_marker" time="5.053" /><testcase classname="tests.unit.test_node_runtime_role" name="test_build_tailwind_script_locatable" time="0.018" /><testcase classname="tests.unit.test_node_runtime_role" name="test_node_not_referenced_by_engine_runtime" time="6.306"><failure message="AssertionError: engine runtime must not depend on Node tooling:&#10;  invitations.py: vite&#10;assert not ['invitations.py: vite']">def test_node_not_referenced_by_engine_runtime() -&gt; None:
+        """No Python source may spawn node/npm/npx/vite as a runtime subprocess."""
+    
+        hits: list[str] = []
+        for py in (REPO_ROOT / "src").rglob("*.py"):
+            text = py.read_text(encoding="utf-8", errors="replace")
+            # Audit executable Python tokens, not explanatory comments. Terms such
+            # as ``vite`` legitimately appear in comments describing immutable
+            # build-generated assets; those comments do not launch Node tooling.
+            tokens = tokenize.generate_tokens(io.StringIO(text).readline)
+            uncommented = tokenize.untokenize(
+                (item.type, " " * len(item.string) if item.type == tokenize.COMMENT else item.string)
+                for item in tokens
+            )
+            low = uncommented.lower()
+            for token in ("node.exe", "npx ", "npm run", "vite", "webpack", "esbuild"):
+                if token in low:
+                    # ignore incidental words (e.g. 'nodes' contains 'node' -&gt; skip)
+                    if token == "node.exe" or token in (
+                        "npx ",
+                        "npm run",
+                        "vite",
+                        "webpack",
+                        "esbuild",
+                    ):
+                        hits.append(f"{py.name}: {token}")
+&gt;       assert not hits, "engine runtime must not depend on Node tooling:\n" + "\n".join(hits)
+E       AssertionError: engine runtime must not depend on Node tooling:
+E         invitations.py: vite
+E       assert not ['invitations.py: vite']
+
+tests/unit/test_node_runtime_role.py:169: AssertionError</failure></testcase><testcase classname="tests.unit.test_node_runtime_role" name="test_js_tests_workflow_declares_buildless" time="0.004" /><testcase classname="tests.unit.test_s6_dispatch_parity_golden.TestExecutionPlanContract" name="test_frozen_intent" time="0.002" /><testcase classname="tests.unit.test_s6_dispatch_parity_golden.TestExecutionPlanContract" name="test_validation_rules" time="0.005" /><testcase classname="tests.unit.test_s6_dispatch_parity_golden.TestDispatchParity" name="test_close_success_trace" time="1.089" /><testcase classname="tests.unit.test_s6_dispatch_parity_golden.TestDispatchParity" name="test_close_failure_pops_mechanism" time="1.028" /><testcase classname="tests.unit.test_s6_dispatch_parity_golden.TestDispatchParity" name="test_modify_sl_parity_and_safety_floor" time="1.029" /><testcase classname="tests.unit.test_official_model_publication" name="test_workflow_exists_pins_actions_and_guards_untrusted_input" time="0.012" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeUnderRepo" name="test_traversal_is_rejected" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeUnderRepo" name="test_absolute_outside_repo_is_rejected" time="0.010" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeUnderRepo" name="test_symlink_payload_is_rejected" time="0.019" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeUnderRepo" name="test_in_repo_artifact_is_accepted_and_resolved" time="0.009" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeUnderRepo" name="test_relative_in_repo_is_resolved_to_the_root" time="0.007" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestContainedArtifactPath" name="test_traversal_yields_none" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestContainedArtifactPath" name="test_absolute_outside_repo_yields_none" time="0.007" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestContainedArtifactPath" name="test_symlink_payload_yields_none" time="0.015" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestContainedArtifactPath" name="test_in_repo_artifact_is_accepted_and_resolved" time="0.008" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestContainedArtifactPath" name="test_repo_root_itself_is_accepted" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestServiceLoadRejectsAdversarialPaths" name="test_traversal_payload_is_rejected" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestServiceLoadRejectsAdversarialPaths" name="test_absolute_outside_payload_is_rejected" time="0.012" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[../../etc/passwd]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[..]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[a/b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[C:evil]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[sub/dir/model]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_unsafe_ids_are_refused[bad6]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_legitimate_ids_are_accepted[pos_adviser_1789000000]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_legitimate_ids_are_accepted[pos_adviser_tune_123_42_9999]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSafeModelId" name="test_legitimate_ids_are_accepted[adviser_v2]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[../../etc/passwd]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[..]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a/../../b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[C:evil]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[sub\\..\\dir]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[   ]" time="0.004" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a\x00b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a;b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a|b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a'b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a&quot;b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[$HOME/x]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_refuses_adversarial_input[a\nb]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_accepts_legitimate_input[artifacts/position_adviser/model.pt]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_accepts_legitimate_input[artifacts\\position_adviser\\model.pt]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_accepts_legitimate_input[pos_adviser_1789000000.pt]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_accepts_legitimate_input[data/positions/pos_ds_438479f6cdcd7668.parquet]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_rel_path_normalizes_redundant_separators" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[../../etc/passwd]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[..]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[...]" time="0.003" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[.]" time="0.003" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[a/../../b]" time="0.003" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[/etc/passwd]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[C:evil]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[]" time="0.004" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_refuses_traversal[   ]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_root_anchored_path_is_refused[/etc/passwd]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_root_anchored_path_is_refused[/artifacts/position_adviser]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_narrows_an_absolute_in_repo_path" time="0.008" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_repo_relative_rejects_an_absolute_outside_path" time="0.008" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[../../etc/passwd]" time="0.003" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[..]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[a/b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[C:evil]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[bad5]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[a;b]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_refuses_adversarial_input[a b/root]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_accepts_legitimate_input[pos_adviser_1789000000]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_accepts_legitimate_input[pos_adviser_tune_123_42_9999]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestSanitizers" name="test_name_accepts_legitimate_input[adviser_v2]" time="0.002" /><testcase classname="tests.unit.test_position_adviser_path_containment.TestTrainerWritesOnlySanitizedPaths" name="test_adversarial_model_id_cannot_escape_output_dir" time="0.002"><skipped type="pytest.skip" message="position dataset fixture absent: pos_ds_711e478443e88642.parquet">/home/user/NexusTradingForexBot/tests/unit/test_position_adviser_path_containment.py:454: position dataset fixture absent: pos_ds_711e478443e88642.parquet</skipped></testcase><testcase classname="tests.unit.test_position_adviser_path_containment.TestTrainerWritesOnlySanitizedPaths" name="test_adversarial_output_dir_is_refused" time="0.002"><skipped type="pytest.skip" message="position dataset fixture absent: pos_ds_711e478443e88642.parquet">/home/user/NexusTradingForexBot/tests/unit/test_position_adviser_path_containment.py:490: position dataset fixture absent: pos_ds_711e478443e88642.parquet</skipped></testcase><testcase classname="tests.unit.test_sec_wave_security.TestTrainerSinkContainment" name="test_sha256_file_rejects_outside_root" time="0.002" /><testcase classname="tests.unit.test_obs_trace_chain" name="test_market_dispatch_banner_gated_on_ticket" time="0.005" /></testsuite></testsuites>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="4.143" timestamp="2026-12-14T22:53:40.388118+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_state_truth_matrix" name="test_matrix_configured_mode_matches_snapshot" time="3.622"><failure message="AssertionError: assert 'UNKNOWN' == 'PAPER'&#10;  &#10;  - PAPER&#10;  + UNKNOWN">probe_payload = {'identity': {'product': 'NexusScalpEngine', 'product_display': 'Nexus Trading Forex Bot', 'version': '9.0.24', 'commi...roker; PAPER/SIMULATION do not (paper fills are simulated); SHADOW records parallel decisions without execution'}, ...}
+
+    def test_matrix_configured_mode_matches_snapshot(
+        probe_payload: dict[str, Any],
+    ) -&gt; None:
+        status, value = resolve_field("configured_mode")
+        assert status == "RESOLVED"
+&gt;       assert value == probe_payload["runtime_mode"]["configured_mode"]
+E       AssertionError: assert 'UNKNOWN' == 'PAPER'
+E         
+E         - PAPER
+E         + UNKNOWN
+
+tests/unit/test_state_truth_matrix.py:244: AssertionError</failure></testcase></testsuite></testsuites>

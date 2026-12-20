@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="13" time="56.635" timestamp="2026-12-15T04:51:59.594907+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_htf_warmup_gate" name="test_insufficient_history_results_in_not_ready[insufficient_h1]" time="21.324" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_insufficient_history_results_in_not_ready[insufficient_h4]" time="1.168" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_3_both_timeframes_sufficient_results_in_ready" time="1.275" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_4_normal_inference_blocked_while_warmup_incomplete" time="0.596" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_5_htf_fallback_caused_by_insufficient_history_is_detectable" time="0.617"><failure message="AssertionError: assert 'READY' == 'SAFE_NOT_READY'&#10;  &#10;  - SAFE_NOT_READY&#10;  + READY">base_config = AppConfig(execution=ExecutionConfig(symbol='XAUUSD', mode=&lt;ExecutionMode.SHADOW: 'SHADOW'&gt;, timeframe='M1', magic_numb...rt=None, database_hygiene=None, storage=None, freshness=FreshnessConfig(enabled=True, max_age_sec=30.0), learning=None)
+
+    @pytest.mark.asyncio
+    async def test_5_htf_fallback_caused_by_insufficient_history_is_detectable(base_config):
+        adapter = FakeMT5Adapter(
+            h1_count=14, h4_count=14, m1_count=50
+        )  # m1_count=50 means aggregated H1/H4 bars will be empty
+        audit = MagicMock()
+        engine = LiveEngine(
+            config=base_config, adapter=adapter, audit_repo=audit, force_fresh_model=True
+        )
+    
+        await engine._cold_start_warmup("XAUUSD")
+    
+&gt;       assert engine.warmup_state == "SAFE_NOT_READY"
+E       AssertionError: assert 'READY' == 'SAFE_NOT_READY'
+E         
+E         - SAFE_NOT_READY
+E         + READY
+
+tests/unit/test_htf_warmup_gate.py:203: AssertionError</failure></testcase><testcase classname="tests.unit.test_htf_warmup_gate" name="test_6_valid_htf_features_do_not_incorrectly_report_fallback" time="1.293" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_7_nan_inf_invalid_feature_fallback_remains_detectable" time="0.577" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_8_warmup_transitions_correctly_warming_up_to_ready" time="1.286" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_9_warmup_failure_remains_fail_safe" time="0.690" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_10_process_tick_pipeline_does_not_perform_blocking_historical_bootstrap" time="0.793" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_11_warmup_state_transitions_emit_expected_log_events" time="1.474" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_12_feature_status_labels_are_scope_honest" time="1.308" /><testcase classname="tests.unit.test_htf_warmup_gate" name="test_13_warmup_complete_never_contradicts_feature_status" time="1.243" /></testsuite></testsuites>

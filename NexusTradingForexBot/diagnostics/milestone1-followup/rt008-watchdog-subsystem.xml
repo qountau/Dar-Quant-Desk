@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="10" time="0.896" timestamp="2026-12-14T22:51:58.892411+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_reconnect_backoff_schedule_is_base_x2_capped" time="0.024" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_failing_connect_reconnects_once_per_backoff_window" time="0.089" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_backoff_escalates_across_consecutive_failures" time="0.104" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_new_fresh_tick_resets_backoff_and_recovers_immediately" time="0.043" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_restored_feed_resets_backoff_for_the_next_stall" time="0.075" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_reconnect_path_does_not_touch_stall_clock_in_source" time="0.001" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_watchdog_never_stamps_last_fresh_tick_at" time="0.039"><failure message="AssertionError: expected 1036.3499999999542, got 1057.8999999999537&#10;assert 1057.8999999999537 == 1036.3499999999542">@pytest.mark.asyncio
+    async def test_watchdog_never_stamps_last_fresh_tick_at() -&gt; None:
+        # Behavioural guard for the same invariant: a long dead feed keeps the
+        # stall clock frozen at its backdated value for the whole episode — the
+        # loop itself must never advance it.
+        h = _Harness(_STALL)
+        await h.run(until=12.0)
+        backdated = h.stall_backdated_at
+        assert backdated is not None, "the driver must backdate the stall clock"
+&gt;       _assert_equal(h.om._last_fresh_tick_at, backdated)
+
+tests/unit/test_rt008_watchdog_reconnect_backoff.py:545: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actual = 1057.8999999999537, expected = 1036.3499999999542
+
+    def _assert_equal(actual: Any, expected: Any) -&gt; None:
+&gt;       assert actual == expected, f"expected {expected!r}, got {actual!r}"
+E       AssertionError: expected 1036.3499999999542, got 1057.8999999999537
+E       assert 1057.8999999999537 == 1036.3499999999542
+
+tests/unit/test_rt008_watchdog_reconnect_backoff.py:66: AssertionError</failure></testcase><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_healthy_feed_never_reconnects" time="0.003" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_watchdog_stays_armed_and_backoff_state_is_bounded" time="0.097" /><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_quiet_feed_reports_stall_without_reconnect_storm" time="0.007" /></testsuite></testsuites>

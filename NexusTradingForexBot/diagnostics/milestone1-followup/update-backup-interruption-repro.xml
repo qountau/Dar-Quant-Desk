@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="1.985" timestamp="2026-12-14T22:54:28.146744+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_update_lifecycle_scenarios" name="test_sc2_backup_interruption_fails_update_install_intact" time="1.341"><failure message="AssertionError: assert 'AVAILABLE' in ('FAILED', 'INSTALLING', 'BACKING_UP', 'ROLLBACK_REQUIRED')">tmp_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/update-backup-interruption-repro/test_sc2_backup_interruption_f0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7fa7a56ce7d0&gt;
+
+    def test_sc2_backup_interruption_fails_update_install_intact(
+        tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -&gt; None:
+        app = _make_app(tmp_path)
+        user_root = _make_user_root(tmp_path)
+        home = tmp_path / "update-home"
+    
+        def _boom(self, plan: dict[str, Any], reason: str = "update") -&gt; dict[str, Any]:
+            raise OSError("disk I/O error mid-backup (simulated interruption)")
+    
+        monkeypatch.setattr(BackupEngine, "create", _boom)
+        orch = UpdateOrchestrator(
+            app_root=app,
+            user_root=user_root,
+            update_home=home,
+            installed_version="9.0.0",
+        )
+        # Drive run() into the backup stage via a crafted plan; network is
+        # unreachable so we inject the plan path directly by monkeypatching check.
+        monkeypatch.setattr(
+            type(orch),
+            "check",
+            lambda self, **kw: {
+                "status": "UPDATE_AVAILABLE",
+                "target_version": "9.1.0",
+                "artifact_name": "NexusScalpEngine-9.1.0-win-x64.zip",
+                "artifact_url": "http://127.0.0.1:1/payload.zip",
+                "artifact_sha256": "0" * 64,
+                "artifact_size": 10,
+                "release_id": 2,
+                "migration_required": False,
+            },
+        )
+        monkeypatch.setattr(
+            "nexus_scalp.release.update_engine.orchestrator.QuiesceProtocol",
+            type(
+                "_Q",
+                (ue.safety_guards.QuiesceProtocol,),
+                {"quiesce": lambda self, pidfile=None, timeout_s=30: True},
+            ),
+        )
+        report = orch.run(yes=True)
+        assert report["state"] in (STATE_FAILED, STATE_ROLLBACK_REQUIRED)
+        assert report.get("installation_status") in (None, "INCOMPLETE")
+        # old install intact + state file FAILED (next run must crash-recover)
+        assert (app / "NexusScalpEngine.exe").exists()
+        st = UpdateState(home).current_state()
+&gt;       assert st in (STATE_FAILED, STATE_INSTALLING, STATE_BACKING_UP, STATE_ROLLBACK_REQUIRED)
+E       AssertionError: assert 'AVAILABLE' in ('FAILED', 'INSTALLING', 'BACKING_UP', 'ROLLBACK_REQUIRED')
+
+tests/unit/test_update_lifecycle_scenarios.py:220: AssertionError</failure></testcase></testsuite></testsuites>

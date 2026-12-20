@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="2" time="41.573" timestamp="2026-12-15T05:38:18.577146+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_packaged_db_and_mode_bug146_149" name="test_engine_mode_override_beats_persisted_settings" time="37.823"><failure message="nexus_scalp.model_lifecycle.load_integrity.ArtifactIntegrityError: LOAD_REJECTED: artifact missing or empty (model.pt)">tmp_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/packaged-db-mode-open-cases-current/test_engine_mode_override_beat0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x7f781ca10c90&gt;
+
+    def test_engine_mode_override_beats_persisted_settings(tmp_path, monkeypatch) -&gt; None:
+        """BUG-148: LiveEngine(mode_override=PAPER) ignores a persisted LIVE value
+        in the settings DB (explicit operator authority at boot)."""
+        import os
+    
+        from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
+        from nexus_scalp.configuration.config import AppConfig
+        from nexus_scalp.domain.enums import ExecutionMode
+        from nexus_scalp.settings.service import SettingsDatabase, SettingsService
+    
+        # Isolate the settings DB for this test.
+        db_path = tmp_path / "databases" / "app_settings.db"
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+        monkeypatch.setenv("NEXUS_SETTINGS_DB", str(db_path))
+    
+        svc = SettingsService(db=SettingsDatabase(db_path))
+        svc.db.set("execution.mode", "LIVE", value_type="str", source="USER_SETTINGS", actor="test")
+    
+        cfg = AppConfig()
+        cfg.execution.mode = ExecutionMode.PAPER
+        LiveEngine = __import__(
+            "nexus_scalp.application.live_engine", fromlist=["LiveEngine"]
+        ).LiveEngine
+&gt;       engine = LiveEngine(
+            config=cfg,
+            adapter=PaperMT5Adapter(symbol="XAUUSD"),
+            mode_override=ExecutionMode.PAPER,
+        )
+
+tests/unit/test_packaged_db_and_mode_bug146_149.py:105: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/application/live_engine.py:1728: in __init__
+    self._bundle = self._load_or_create_bundle(
+src/nexus_scalp/application/live_engine.py:2003: in _load_or_create_bundle
+    return ModelBundleStore._load_or_create_bundle(self, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/application/live/model_bundle_store.py:131: in _load_or_create_bundle
+    verify_artifact_integrity(model_path, allow_legacy_unverified=allow_legacy)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+model_path = PosixPath('/home/user/NexusTradingForexBot/artifacts/models/scalp/XAUUSD/70d_liquidity/model.pt')
+allow_legacy_unverified = False
+
+    def verify_artifact_integrity(
+        model_path: Path | str,
+        *,
+        allow_legacy_unverified: bool = False,
+    ) -&gt; IntegrityVerdict:
+        """Verify the EXACT weight file against its integrity metadata.
+    
+        Classification (see module docstring). Raises ArtifactIntegrityError
+        when the verdict is not servable under the requested policy — callers
+        must surface the failure BEFORE weights become the serving model.
+        """
+        p = Path(model_path)
+        artifact_name = p.name
+        if not p.exists() or p.stat().st_size == 0:
+            verdict = IntegrityVerdict(
+                status=ArtifactIntegrityStatus.LOAD_REJECTED,
+                reason="artifact missing or empty",
+                artifact=artifact_name,
+            )
+            _log_verdict(verdict)
+&gt;           raise ArtifactIntegrityError(verdict)
+E           nexus_scalp.model_lifecycle.load_integrity.ArtifactIntegrityError: LOAD_REJECTED: artifact missing or empty (model.pt)
+
+src/nexus_scalp/model_lifecycle/load_integrity.py:149: ArtifactIntegrityError</failure></testcase><testcase classname="tests.unit.test_packaged_db_and_mode_bug146_149" name="test_set_execution_mode_hot_swaps_adapter_to_paper" time="2.986"><failure message="nexus_scalp.model_lifecycle.load_integrity.ArtifactIntegrityError: LOAD_REJECTED: artifact missing or empty (model.pt)">def test_set_execution_mode_hot_swaps_adapter_to_paper() -&gt; None:
+        """BUG-148: set_execution_mode records the override and swaps a real
+        adapter to the simulation boundary in PAPER (order authority unchanged)."""
+        from nexus_scalp.adapters.mt5.mt5_adapter import DirectMT5Adapter
+        from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
+        from nexus_scalp.configuration.config import AppConfig
+        from nexus_scalp.domain.enums import ExecutionMode
+    
+        LiveEngine = __import__(
+            "nexus_scalp.application.live_engine", fromlist=["LiveEngine"]
+        ).LiveEngine
+    
+        cfg = AppConfig()
+        cfg.execution.mode = ExecutionMode.LIVE
+        real = DirectMT5Adapter()
+&gt;       engine = LiveEngine(config=cfg, adapter=real, mode_override=ExecutionMode.LIVE)
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_packaged_db_and_mode_bug146_149.py:131: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/application/live_engine.py:1728: in __init__
+    self._bundle = self._load_or_create_bundle(
+src/nexus_scalp/application/live_engine.py:2003: in _load_or_create_bundle
+    return ModelBundleStore._load_or_create_bundle(self, **kw)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/application/live/model_bundle_store.py:131: in _load_or_create_bundle
+    verify_artifact_integrity(model_path, allow_legacy_unverified=allow_legacy)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+model_path = PosixPath('/home/user/NexusTradingForexBot/artifacts/models/scalp/XAUUSD/70d_liquidity/model.pt')
+allow_legacy_unverified = False
+
+    def verify_artifact_integrity(
+        model_path: Path | str,
+        *,
+        allow_legacy_unverified: bool = False,
+    ) -&gt; IntegrityVerdict:
+        """Verify the EXACT weight file against its integrity metadata.
+    
+        Classification (see module docstring). Raises ArtifactIntegrityError
+        when the verdict is not servable under the requested policy — callers
+        must surface the failure BEFORE weights become the serving model.
+        """
+        p = Path(model_path)
+        artifact_name = p.name
+        if not p.exists() or p.stat().st_size == 0:
+            verdict = IntegrityVerdict(
+                status=ArtifactIntegrityStatus.LOAD_REJECTED,
+                reason="artifact missing or empty",
+                artifact=artifact_name,
+            )
+            _log_verdict(verdict)
+&gt;           raise ArtifactIntegrityError(verdict)
+E           nexus_scalp.model_lifecycle.load_integrity.ArtifactIntegrityError: LOAD_REJECTED: artifact missing or empty (model.pt)
+
+src/nexus_scalp/model_lifecycle/load_integrity.py:149: ArtifactIntegrityError</failure></testcase></testsuite></testsuites>

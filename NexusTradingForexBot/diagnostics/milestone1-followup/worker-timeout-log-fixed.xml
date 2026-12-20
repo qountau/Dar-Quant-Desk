@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="3" time="17.941" timestamp="2026-12-14T22:47:36.962506+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_ld4_worker_kick_timeout.TestTimeoutLogVisibility" name="test_timeout_log_includes_last_cycle_duration" time="0.395"><failure message="AssertionError: a hung call must still log TIMEOUT and be detached&#10;assert []">self = &lt;tests.unit.test_ld4_worker_kick_timeout.TestTimeoutLogVisibility object at 0x7f9ec4aea810&gt;
+capfd = &lt;_pytest.capture.CaptureFixture object at 0x7f9ec4b02290&gt;
+
+    @pytest.mark.asyncio
+    async def test_timeout_log_includes_last_cycle_duration(self, capfd):
+        """LD-4 part 2: the line must say how long healthy cycles take."""
+        inflight: set[str] = set()
+        background: set = set()
+        # A worker whose previous healthy cycle took 132s — the operator needs
+        # to see that next to a 45s budget to read the log correctly.
+        worker = _SlowWorker(cycle_sec=0.4, last_cycle_duration=132.0)
+    
+        await _await_kick("RESEARCH", worker.tick, inflight, background, timeout_sec=0.1)
+    
+        timeout_lines = _collect_timeout_lines(capfd)
+&gt;       assert timeout_lines, "a hung call must still log TIMEOUT and be detached"
+E       AssertionError: a hung call must still log TIMEOUT and be detached
+E       assert []
+
+tests/unit/test_ld4_worker_kick_timeout.py:167: AssertionError</failure></testcase><testcase classname="tests.unit.test_ld4_worker_kick_timeout.TestTimeoutLogVisibility" name="test_timeout_log_unknown_when_worker_has_no_duration" time="0.300"><failure message="assert []">self = &lt;tests.unit.test_ld4_worker_kick_timeout.TestTimeoutLogVisibility object at 0x7f9ec4af0590&gt;
+capfd = &lt;_pytest.capture.CaptureFixture object at 0x7f9ec4aea2d0&gt;
+
+    @pytest.mark.asyncio
+    async def test_timeout_log_unknown_when_worker_has_no_duration(self, capfd):
+        """No duration attribute -&gt; an explicit `unknown`, never an exception."""
+        inflight: set[str] = set()
+        background: set = set()
+    
+        class _Bare:
+            def tick(self):
+                time.sleep(0.3)
+    
+        await _await_kick("CAL", _Bare().tick, inflight, background, timeout_sec=0.1)
+    
+        lines = _collect_timeout_lines(capfd)
+&gt;       assert lines
+E       assert []
+
+tests/unit/test_ld4_worker_kick_timeout.py:204: AssertionError</failure></testcase><testcase classname="tests.unit.test_ld4_worker_kick_timeout.TestFastPathUntouched" name="test_no_timeout_logged_for_completed_call" time="0.676" /></testsuite></testsuites>

@@ -1,0 +1,379 @@
+## tests/unit/test_experiment_registry.py::test_capture_git_revision_outside_repo_is_unresolved_not_crash
+
+BASELINE assertions:
+- sha == 'UNRESOLVED'
+- dirty is True
+- tree_hash == 'UNRESOLVED'
+
+CURRENT assertions:
+- sha == 'UNRESOLVED'
+- dirty is True
+- tree_hash == 'UNRESOLVED'
+- not Path(outside).resolve().is_relative_to(Path(__file__).resolve().parents[2])
+
+## tests/unit/test_lane_c_new_log_records.py::test_f1_runtime_mode_trade_allowed_probe_failure_is_loud
+
+BASELINE assertions:
+- result is None
+- eng._runtime_mode == 'LIVE'
+- any((m.startswith('RUNTIME_MODE_PROBE_FAILED') and 'trade_allowed' in m for m in msgs))
+
+CURRENT assertions:
+- result is None
+- eng._runtime_mode == 'LIVE / TRADE_BLOCKED'
+- any((m.startswith('RUNTIME_MODE_PROBE_FAILED') and 'trade_allowed' in m for m in msgs))
+
+## tests/unit/test_launcher_paper_boundary_bug212.py::test_hot_mode_switch_contract_unchanged
+
+BASELINE assertions:
+- result['success'] is True
+- isinstance(engine.adapter, PaperMT5Adapter)
+- engine.order_manager.adapter is engine.adapter
+
+CURRENT assertions:
+- result['success'] is True
+- isinstance(engine.adapter, PaperMT5Adapter)
+- engine.order_manager.adapter._inner is engine.adapter
+
+## tests/unit/test_ld4_worker_kick_timeout.py::TestTimeoutLogVisibility::test_timeout_log_includes_last_cycle_duration
+
+BASELINE assertions:
+- timeout_lines
+- 'last_cycle_duration_sec=132.0' in line
+- 'timeout_sec=0.1' in line
+- 'detaching hung call' in line
+
+CURRENT assertions:
+- probe.messages
+- 'last_cycle_duration_sec=132.0' in line
+- 'timeout_sec=0.1' in line
+- 'detaching hung call' in line
+
+## tests/unit/test_ld4_worker_kick_timeout.py::TestTimeoutLogVisibility::test_timeout_log_unknown_when_worker_has_no_duration
+
+BASELINE assertions:
+- lines
+- 'last_cycle_duration=unknown' in lines[0]
+
+CURRENT assertions:
+- probe.messages
+- 'last_cycle_duration=unknown' in probe.messages[0]
+
+## tests/unit/test_ml_qa_004_determinism_remediation.py::TestClockHelperIsNotAFlakySource::test_chain_clock_source_uses_no_wall_clock
+
+BASELINE assertions:
+- 'monotonic' not in code
+- 'perf_counter' not in code
+- code.count('process_time') == 2
+
+CURRENT assertions:
+- 'monotonic' not in code
+- 'perf_counter' not in code
+- owners.count('_process_time_floor_ms') == 2
+- owners.count('_Stopwatch.__enter__') == 1
+- owners.count('_Stopwatch.__exit__') == 1
+- len(owners) == 4
+
+## tests/unit/test_ml_qa_007_parity_latency_determinism.py::TestLoadIndependentInvariantsStayHard::test_round_trip_bound_is_asserted_on_cpu_time
+
+BASELINE assertions:
+- body is not None
+- re.search('consumed_ms\\s*<\\s*500\\.0', body)
+
+CURRENT assertions:
+- body is not None
+- re.search('consumed_ms\\s*<\\s*1000\\.0', body)
+
+## tests/unit/test_model_artifact_contract_bug141.py::TestDeclaredContractDim::test_141_01_declared_from_meta_70d
+
+BASELINE assertions:
+- LiveEngine._declared_contract_dim_for_path(None, ART / '70d_liquidity' / 'model.pt') == 70
+
+CURRENT assertions:
+- LiveEngine._declared_contract_dim_for_path(None, model_path) == 70
+
+## tests/unit/test_model_artifact_contract_bug141.py::TestDeclaredContractDim::test_141_02_declared_from_meta_50d
+
+BASELINE assertions:
+- LiveEngine._declared_contract_dim_for_path(None, ART / 'v1.0.0' / 'model.pt') == 50
+
+CURRENT assertions:
+- LiveEngine._declared_contract_dim_for_path(None, model_path) == 50
+
+## tests/unit/test_obs_trace_chain.py::test_market_dispatch_banner_gated_on_ticket
+
+BASELINE assertions:
+- idx != -1
+- ticket_if != -1
+- banner > ticket_if
+
+CURRENT assertions:
+- market_submit != -1
+- idx != -1
+- ticket_if != -1
+- banner > ticket_if
+
+## tests/unit/test_packaged_db_and_mode_bug146_149.py::test_set_execution_mode_hot_swaps_adapter_to_paper
+
+BASELINE assertions:
+- result['success'] is True
+- engine._mode_override == ExecutionMode.PAPER
+- isinstance(engine.adapter, PaperMT5Adapter)
+- engine.order_manager.adapter is engine.adapter
+- engine._runtime_mode == 'PAPER'
+
+CURRENT assertions:
+- result['success'] is True
+- engine._mode_override == ExecutionMode.PAPER
+- isinstance(engine.adapter, PaperMT5Adapter)
+- engine.order_manager.adapter._inner is engine.adapter
+- engine._runtime_mode == 'PAPER'
+
+## tests/unit/test_position_adviser_324d_regression.py::test_persisted_selection_round_trip_is_12d
+
+BASELINE assertions:
+- reloaded.model_id == PRODUCTION_MODEL_ID
+- manifest.is_file()
+- record['feature_dim'] == ADVISER_FEATURE_DIM
+- record['feature_order'] == list(ADVISER_FEATURE_ORDER)
+
+CURRENT assertions:
+- reloaded.model_id == model_id
+- Path(reloaded.weights_path) == weights_path
+- Path(reloaded.scaler_path) == scaler_path
+- manifest.is_file()
+- record['feature_dim'] == ADVISER_FEATURE_DIM
+- record['feature_order'] == list(ADVISER_FEATURE_ORDER)
+
+## tests/unit/test_position_adviser_path_containment.py::TestContainedArtifactPath::test_absolute_outside_repo_yields_none
+
+BASELINE assertions:
+- _contained_artifact_path(tmp_path / 'outside.pt') is None
+
+CURRENT assertions:
+- _contained_artifact_path(outside_repo_tmp_path / 'outside.pt') is None
+
+## tests/unit/test_provider_read_guard_observability_chg0067.py::TestProviderReadRouting::test_failed_route_degrades_observably
+
+BASELINE assertions:
+- repo.get_runtime_risk_state() is None
+- repo.provider_read_route_errors == 1
+- repo.provider_read_degraded_total == 1
+- repo.provider_reads_routed == 0
+- repo.provider_read_metrics()['read_plane_registered'] is True
+
+CURRENT assertions:
+- repo.provider_read_route_errors == 1
+- repo.provider_read_degraded_total == 1
+- repo.provider_reads_routed == 0
+- repo.provider_read_metrics()['read_plane_registered'] is True
+
+## tests/unit/test_release_auth_gate.py::test_missing_check_blocks
+
+BASELINE assertions:
+- not ok
+- missing == [REQUIRED_RELEASE_RUNTIME_CHECKS[-1]]
+
+CURRENT assertions:
+- not ok
+- missing == [missing_check]
+
+## tests/unit/test_release_auth_gate.py::test_release_blocked_without_runtime_certification
+
+BASELINE assertions:
+- not ok
+- sorted(missing) == sorted(REQUIRED_RELEASE_RUNTIME_CHECKS)
+
+CURRENT assertions:
+- not ok
+- sorted(missing) == sorted((*REQUIRED_RELEASE_RUNTIME_CHECKS, 'Successful Windows lane evidence (none of: ' + ', '.join(REQUIRED_RELEASE_WINDOWS_EVIDENCE) + ') — run tests-windows.yml on this SHA'))
+
+## tests/unit/test_research_task4_validation.py::test_rs21_audit_exposes_rejection_reasons
+
+BASELINE assertions:
+- audit['eligible'] == 0
+- audit['rejected'] == 2
+- reasons.get('MISSING_REALIZED_R', 0) == 1
+- reasons.get('MISSING_OUTCOME', 0) == 1
+- r['trade_id'] and r['strategy_id'] and r['rejection_reason']
+
+CURRENT assertions:
+- audit['eligible'] == 0
+- audit['rejected'] == 2
+- reasons.get('MISSING_REALIZED_R', 0) == 1
+- reasons.get('UNKNOWN_PROVENANCE', 0) == 1
+- reasons.get('MISSING_OUTCOME', 0) == 0
+- r['trade_id'] and r['strategy_id'] and r['rejection_reason']
+
+## tests/unit/test_rt007_learning_cycle_persistence.py::test_rt007_magicmock_double_resolves_to_a_file
+
+BASELINE assertions:
+- isinstance(resolved, str)
+
+CURRENT assertions:
+- db_path.is_file()
+
+## tests/unit/test_runtime_70d_p2_observability.py::test_p2_legacy_50d_vector_rejection_layers_observed
+
+BASELINE assertions:
+- not l1_accepts or True
+- snap.scaler_dim == 70
+
+CURRENT assertions:
+- l1_accepts is True
+- snap.scaler_dim == 70
+
+## tests/unit/test_runtime_failure_injection.py::test_fi5_corrupt_scaler_sidecar_end_to_end
+
+BASELINE assertions:
+- isinstance(bundle.scaler, ScalerBundle)
+- bundle.scaler.corrupt is True
+
+CURRENT assertions:
+
+## tests/unit/test_runtime_failure_injection.py::test_fi5_wrong_width_scaler_sidecar_is_flagged_corrupt
+
+BASELINE assertions:
+- bundle.scaler.corrupt is True
+- bundle.scaler.is_ready() is False
+
+CURRENT assertions:
+
+## tests/unit/test_runtime_gate.py::TestEndToEndSubprocess::test_evidence_artifact_written
+
+BASELINE assertions:
+- code == rg.EXIT_CERTIFIED
+- report['status'] == 'CERTIFIED'
+- report['feature_schema']['schema_id'] in ('scalp_v3', 'scalp_v1', None) or True
+- isinstance(report['failures'], list)
+
+CURRENT assertions:
+- proc.returncode == rg.EXIT_CERTIFIED
+- proc.stderr
+- report['status'] == 'TEST_FIXTURE_CERTIFIED'
+- report['environment']['tier'] == 'test-fixture'
+- report['model']['test_only'] is True
+- report['model']['model_source'] == 'test_only_deterministic_fixture'
+- isinstance(report['failures'], list)
+
+## tests/unit/test_runtime_gate.py::TestEndToEndSubprocess::test_fast_gate_certifies
+
+BASELINE assertions:
+- code == rg.EXIT_CERTIFIED
+- 'RUNTIME CERTIFIED' in out
+
+CURRENT assertions:
+- code == rg.EXIT_CERTIFIED
+- 'RUNTIME TEST FIXTURE CERTIFIED (NOT A PRODUCTION MODEL)' in out
+
+## tests/unit/test_runtime_gate.py::TestEndToEndSubprocess::test_full_gate_certifies_real_runtime
+
+BASELINE assertions:
+- code == rg.EXIT_CERTIFIED
+- 'RUNTIME CERTIFIED' in out
+- stage in out
+
+CURRENT assertions:
+- code == rg.EXIT_CERTIFIED
+- 'RUNTIME TEST FIXTURE CERTIFIED (NOT A PRODUCTION MODEL)' in out
+- stage in out
+
+## tests/unit/test_runtime_gate.py::TestFailureInjection::test_missing_model
+
+BASELINE assertions:
+- res.status == 'SKIP'
+- res.failure_class == 'MISSING_ARTIFACT'
+- 'artifact absent' in res.skipped_reason
+- res.evidence['artifact_path'].endswith('model.pt')
+
+CURRENT assertions:
+- res.status == 'FAIL'
+- res.failure_class == 'MISSING_ARTIFACT'
+- 'artifact absent' in res.reason
+- res.evidence['verification'] == 'NOT_VERIFIED'
+- res.evidence['artifact_path'].endswith('model.pt')
+- gate.exit_code() == rg.EXIT_ENVIRONMENT_BLOCKED
+
+## tests/unit/test_runtime_gate.py::TestJsonSchema::test_json_subprocess_output_is_pure_json
+
+BASELINE assertions:
+- code in (0, 3)
+- report['exit_code'] == code
+- report['status'] in ('CERTIFIED', 'BLOCKED')
+- names == sorted(names, key=lambda n: n)
+- [s['name'] for s in report['stages']][:3] == ['L0 STATIC', 'L1 IMPORT', 'L2 CONFIG']
+
+CURRENT assertions:
+- proc.returncode in (0, 3)
+- proc.stdout.lstrip().startswith('{')
+- report['exit_code'] == proc.returncode
+- report['status'] in ('CERTIFIED', 'BLOCKED')
+- names == sorted(names, key=lambda n: n)
+- [s['name'] for s in report['stages']][:3] == ['L0 STATIC', 'L1 IMPORT', 'L2 CONFIG']
+
+## tests/unit/test_sec_wave_security.py::TestTrainerSinkContainment::test_sha256_file_rejects_outside_root
+
+BASELINE assertions:
+
+CURRENT assertions:
+- outside.is_absolute()
+- not outside.is_relative_to(_ADVISER_ROOT.resolve())
+
+## tests/unit/test_shadow_phase11.py::TestWorkerRestartsNextRun::test_next_run_failure_is_isolated
+
+BASELINE assertions:
+- 'NEXT_RUN_FAILED' in out
+- 'simulated start_run failure' in out
+
+CURRENT assertions:
+- failed
+- failed[-1].get('error') == 'simulated start_run failure'
+
+## tests/unit/test_silent_pass_observability_lanes_a.py::test_f1_runtime_mode_probe_failure_loud_and_permissive
+
+BASELINE assertions:
+- 'permissive default' in msg
+- engine._runtime_mode == 'LIVE'
+
+CURRENT assertions:
+- 'denying live mode' in msg
+- engine._runtime_mode == 'LIVE / TRADE_BLOCKED'
+
+## tests/unit/test_silent_pass_observability_lanes_a.py::test_f3_hot_swap_identity_failure_loud_and_swap_completes
+
+BASELINE assertions:
+- result['success'] is True
+- result['adapter_swapped'] is True
+- eng.adapter is boom_adapter
+- eng.order_manager.adapter is boom_adapter
+- boom_adapter.connected is True
+- 'STALE magic' in msg
+- boom_adapter.magic == 'ORIGINAL_MAGIC'
+
+CURRENT assertions:
+- result['success'] is True
+- result['adapter_swapped'] is True
+- eng.adapter is boom_adapter
+- eng.order_manager.adapter is boom_adapter
+- eng.order_manager.mt5_adapter is boom_adapter
+- boom_adapter.connected is True
+- 'STALE magic' in msg
+- boom_adapter.magic == 'ORIGINAL_MAGIC'
+
+## tests/unit/test_smoke_self.py::TestDurationGuard::test_full_smoke_under_budget
+
+BASELINE assertions:
+- rpt.duration_ms < 120000
+- len(rpt.checks) >= 40
+
+CURRENT assertions:
+- rpt.duration_ms < 120000
+- len(rpt.checks) >= 40
+- len(executed) >= 40
+- len(set(check_ids)) == len(check_ids)
+- by_id['MODEL-05'].evidence['test_only'] is True
+- by_id['MODEL-05'].evidence['champion_verification'] == 'NOT_VERIFIED'
+- deploy['status'] != 'UNAVAILABLE'
+- isinstance(deploy['blocking'], list)
+- check_id in by_id
+- by_id[check_id].status == 'PASS'

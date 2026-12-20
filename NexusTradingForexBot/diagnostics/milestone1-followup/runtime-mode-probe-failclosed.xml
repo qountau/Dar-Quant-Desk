@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="26" time="10.361" timestamp="2026-12-14T21:27:40.055590+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f1_runtime_mode_trade_allowed_probe_failure_is_loud" time="8.655" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f2_dispatch_clamp_symbol_info_failure_warns_and_defaults" time="0.019" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f2_dispatch_clamp_account_info_failure_warns_and_defaults" time="0.021" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f3_mode_swap_broker_identity_failure_is_loud" time="0.066"><failure message="assert False is True">cap_capture = &lt;_CaptureHandler (DEBUG)&gt;
+
+    def test_f3_mode_swap_broker_identity_failure_is_loud(cap_capture):
+        """PAPER-&gt;LIVE hot-swap must log MODE_CONFIGURE_BROKER_IDENTITY_FAILED when
+        the fresh adapter identity re-stamp raises, and still succeed (isolated)."""
+        from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
+        from nexus_scalp.application.live.runtime_mode import RuntimeModeService
+    
+        class _BoomIdentMT5:
+            current_account_source = None
+    
+            def __init__(self, account=None, password=None, server=None, timeout=5000, retries=3):
+                pass
+    
+            def configure_broker_identity(self, magic=None, bot_symbol=None):
+                raise RuntimeError("identity stamp boom")
+    
+            def connect(self):
+                return False
+    
+            def disconnect(self):
+                pass
+    
+        class _Exec:
+            mode = ExecutionMode.PAPER
+            symbol = "XAUUSD"
+            magic_number = 999101
+    
+        class _OM:
+            adapter = None
+            mt5_adapter = None
+    
+        eng = SimpleNamespace()
+        eng.config = SimpleNamespace(
+            execution=_Exec(),
+            mt5=SimpleNamespace(account=None, password=None, server=None, timeout_ms=1000, retries=0),
+            paper_data=None,
+        )
+        eng.adapter = PaperMT5Adapter()
+        eng.order_manager = _OM()
+        eng._mode_override = None
+        eng._runtime_mode = "PAPER"
+        eng._last_balance = 10_000.0
+        eng._invalidate_cross_mode_state = lambda *a, **k: None
+        eng._update_runtime_mode = lambda *a, **k: None
+    
+        with patch(
+            "nexus_scalp.adapters.mt5.mt5_adapter.DirectMT5Adapter",
+            _BoomIdentMT5,
+        ):
+            res = RuntimeModeService.set_execution_mode(eng, ExecutionMode.LIVE)
+&gt;       assert res["success"] is True  # legacy outcome: swap proceeds, error-isolated
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       assert False is True
+
+tests/unit/test_lane_c_new_log_records.py:249: AssertionError</failure></testcase><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f4_ai_flip_prob_assembly_failure_is_error_logged" time="0.016" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f5_paper_tick_processing_failure_falls_back_to_stdlib_logging" time="0.017" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f6_gateway_secret_store_failure_warns" time="0.587" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f7_gateway_demo_guard_probe_failure_fails_closed_loudly" time="0.023" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f8_adviser_forget_failure_warns_rate_limited" time="0.017" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f8_adviser_forget_success_produces_no_record" time="0.002" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f9_broker_close_verification_unavailable_warns_and_trusts" time="0.020" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f9_broker_close_verification_present_no_record" time="0.002" /><testcase classname="tests.unit.test_lane_c_new_log_records" name="test_f9_broker_close_verification_failed_open_when_live_position_seen" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f1_runtime_mode_probe_failure_loud_and_permissive" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f2_dispatch_clamp_symbol_info_failure_warns_keeps_default" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f2_dispatch_clamp_account_info_failure_warns_keeps_default" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f3_hot_swap_identity_failure_loud_and_swap_completes" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f4_ai_flip_prob_assembly_failure_loud_and_chain_continues" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f5_paper_adapter_observability_failure_falls_back_to_stdlib" time="0.021" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f5_observability_primary_path_emits_structured_error" time="0.016" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f6_gateway_secret_store_failure_warns_and_falls_through" time="0.003" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f7_gateway_account_snapshot_probe_failure_fails_closed" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f8_adviser_forget_failure_warns" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f8_adviser_forget_rate_limit_silences_immediate_repeat" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f8_adviser_forget_success_is_silent" time="0.002" /><testcase classname="tests.unit.test_silent_pass_observability_lanes_a" name="test_f9_close_verification_unavailable_warns_and_trusts" time="0.002" /></testsuite></testsuites>

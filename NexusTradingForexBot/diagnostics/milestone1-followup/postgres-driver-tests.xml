@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="6" tests="63" time="229.404" timestamp="2026-12-14T18:30:26.874045+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_local_build_script_collects_psycopg[packaged_main.py]" time="0.010" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_local_build_script_collects_psycopg[cli_shim.py]" time="0.006" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_ci_workflow_collects_psycopg[packaged_main.py]" time="0.123" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_ci_workflow_collects_psycopg[cli_shim.py]" time="0.003" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_psycopg_pool_hidden_import_is_explicit" time="0.005" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_release_extra_pulls_psycopg" time="0.004" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_local_build_script_installs_psycopg" time="0.002" /><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_real_bundle_carries_psycopg" time="0.000"><skipped type="pytest.skip" message="PyInstaller not installed">/home/user/NexusTradingForexBot/tests/unit/test_pg_bundled_packaging.py:317: PyInstaller not installed</skipped></testcase><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_bundle_without_flags_drops_the_pool" time="0.000"><skipped type="pytest.skip" message="PyInstaller not installed">/home/user/NexusTradingForexBot/tests/unit/test_pg_bundled_packaging.py:357: PyInstaller not installed</skipped></testcase><testcase classname="tests.unit.test_pg_bundled_packaging" name="test_psycopg_pool_importable_in_dev_env" time="3.978" /><testcase classname="tests.unit.test_pg_query_logging" name="test_failed_write_logs_error_with_sql_and_arity" time="0.021" /><testcase classname="tests.unit.test_pg_query_logging" name="test_batch_arity_mismatch_is_provable" time="0.018" /><testcase classname="tests.unit.test_pg_query_logging" name="test_slow_query_warns_with_duration_and_rows" time="0.016" /><testcase classname="tests.unit.test_pg_query_logging" name="test_fast_query_emits_nothing" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_timer_is_monotonic_and_lazy" time="0.015" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_timer_does_not_warn_on_exception" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_degraded_read_deduplicates_and_escalates" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_degraded_read_trackers_are_independent" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_degraded_read_counter_is_cumulative" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_note_degraded_read_never_raises" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_pool_failure_classification" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_pool_failure_error_carries_stats" time="0.021" /><testcase classname="tests.unit.test_pg_query_logging" name="test_pool_failure_guard_reraises_and_classifies" time="0.018" /><testcase classname="tests.unit.test_pg_query_logging" name="test_pool_failure_guard_logs_statement_errors" time="0.018" /><testcase classname="tests.unit.test_pg_query_logging" name="test_logging_never_raises_with_a_broken_logger" time="0.020" /><testcase classname="tests.unit.test_pg_query_logging" name="test_no_parameter_value_is_logged[INSERT INTO t (a) VALUES (?)]" time="0.018" /><testcase classname="tests.unit.test_pg_query_logging" name="test_no_parameter_value_is_logged[SELECT * FROM t WHERE token=[REDACTED]]" time="0.018" /><testcase classname="tests.unit.test_pg_query_logging" name="test_no_parameter_value_is_logged[SELECT * FROM t WHERE password='n0tT0b3L0gg3d-SECRET-token-AB12']" time="0.016" /><testcase classname="tests.unit.test_pg_query_logging" name="test_no_parameter_value_is_logged[SELECT * FROM t WHERE url = 'https://user:n0tT0b3L0gg3d-SECRET-token-AB12@db.internal/app']" time="0.016" /><testcase classname="tests.unit.test_pg_query_logging" name="test_no_parameter_value_is_logged[SELECT * FROM audit_signals WHERE id = $1]" time="0.017" /><testcase classname="tests.unit.test_pg_query_logging" name="test_mask_query_text_keeps_shape_but_drops_secret" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_mask_query_text_handles_non_strings" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_mask_query_text_bounds_a_pathological_statement" time="0.203" /><testcase classname="tests.unit.test_pg_query_logging" name="test_mask_query_text_userinfo_redaction_is_not_polynomial" time="0.006" /><testcase classname="tests.unit.test_pg_query_logging" name="test_mask_query_text_userinfo_masking_matches_previous_semantics" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_arg_count_never_renders_values" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_logging_is_not_imported_by_the_engine_hot_path" time="0.005" /><testcase classname="tests.unit.test_pg_query_logging" name="test_pg_planes_pool_failure_logging_wires_through" time="0.015" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_metrics_off_by_default_and_records_nothing" time="0.003" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_metrics_aggregates_calls_total_mean_min_max_rows" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_metrics_rankings_stay_separate" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_metrics_never_raises_on_recorder_failure" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_metrics_masks_the_sql_shape" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_name_is_provider_agnostic_and_stable" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_query_metrics_bounded_query_name_cardinality" time="0.001" /><testcase classname="tests.unit.test_pg_query_logging" name="test_infra_swallow_uses_a_stdlib_logger_that_cannot_reenter_pipeline" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_infra_swallow_logs_only_the_exception_type" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_infra_swallow_is_reentrancy_guarded" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_persist_event_drop_counter_failure_is_observable" time="0.009" /><testcase classname="tests.unit.test_pg_query_logging" name="test_mask_failure_is_observable_and_still_returns_placeholder" time="0.002" /><testcase classname="tests.unit.test_pg_query_logging" name="test_emit_failure_falls_back_to_the_infra_logger" time="0.014" /><testcase classname="tests.unit.test_postgres_failure_isolation" name="test_provider_decision_store_records_failure_not_sqlite" time="30.603" /><testcase classname="tests.unit.test_postgres_failure_isolation" name="test_fabric_provisioning_reports_unreachable_provider" time="20.069" /><testcase classname="tests.unit.test_postgres_failure_isolation" name="test_audit_repository_write_fails_loudly_without_sqlite_escape" time="172.071" /><testcase classname="tests.unit.test_postgres_failure_isolation" name="test_unprovisioned_domain_refuses_to_write_instead_of_using_sqlite" time="0.003" /><testcase classname="tests.unit.test_postgres_failure_isolation" name="test_provider_decision_store_without_dsn_stays_in_memory_and_logs" time="0.021" /><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_persisted_min_max_reach_the_real_pool" time="0.002"><skipped type="pytest.skip" message="no PostgreSQL password in the OS secret store">/home/user/NexusTradingForexBot/tests/unit/test_pg_pool_config_reaches_pool.py:163: no PostgreSQL password in the OS secret store</skipped></testcase><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_persisted_statement_timeout_reaches_a_checked_out_connection" time="0.002"><skipped type="pytest.skip" message="no PostgreSQL password in the OS secret store">/home/user/NexusTradingForexBot/tests/unit/test_pg_pool_config_reaches_pool.py:215: no PostgreSQL password in the OS secret store</skipped></testcase><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_persisted_idle_and_lifetime_bounds_reach_the_pool" time="0.002"><skipped type="pytest.skip" message="no PostgreSQL password in the OS secret store">/home/user/NexusTradingForexBot/tests/unit/test_pg_pool_config_reaches_pool.py:263: no PostgreSQL password in the OS secret store</skipped></testcase><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_without_a_persisted_row_the_call_site_literals_win" time="0.002"><skipped type="pytest.skip" message="no PostgreSQL password in the OS secret store">/home/user/NexusTradingForexBot/tests/unit/test_pg_pool_config_reaches_pool.py:318: no PostgreSQL password in the OS secret store</skipped></testcase><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_persisted_config_never_breaks_a_dead_dsn" time="0.002" /><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_sqlite_provider_never_enters_the_pool_path" time="0.011" /><testcase classname="tests.unit.test_pg_pool_config_reaches_pool" name="test_build_postgres_url_uses_the_persisted_row" time="0.010"><failure message="RuntimeError: PostgreSQL password not found in secret store under 'db.postgresql.password'. Set it via `nexus db postgres set-password`, the DATABASE MANAGEMENT UI, or NSE_DATABASE__PG_PASSWORD for an isolated CI cluster.">_isolated_settings = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/postgres-driver-tests/test_build_postgres_url_uses_t0/app_settings.db')
+
+    def test_build_postgres_url_uses_the_persisted_row(_isolated_settings: Path) -&gt; None:
+        """Sanity: the URL the pool is handed comes from the same resolved config."""
+        _persist_pg_config(
+            _isolated_settings,
+            {
+                "provider": "postgresql",
+                "domain": DOMAIN,
+                "host": "localhost",
+                "port": 5432,
+                "database": "nexus_does_not_exist",
+                "username": "postgres",
+                "password_secret": "db.postgresql.password",
+                "command_timeout_sec": 0,
+                "migrate_on_startup": True,
+                "pooling_enabled": True,
+                "connect_timeout_sec": 10,
+            },
+        )
+        cfg = load_database_config(DOMAIN)
+&gt;       url = build_postgres_url(cfg)
+              ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_pg_pool_config_reaches_pool.py:429: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/database/config.py:680: in build_postgres_url
+    pw = resolve_password(cfg, secret_store)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+cfg = DatabaseConfig(provider=&lt;DatabaseProvider.POSTGRESQL: 'postgresql'&gt;, domain='news', host='localhost', port=5432, datab...errode_persisted=False, pool_min_size=None, pool_max_size=None, pool_idle_timeout_sec=None, pool_max_lifetime_sec=None)
+secret_store = None
+
+    def resolve_password(cfg: DatabaseConfig, secret_store: SecureSecretStore | None = None) -&gt; str:
+        """Resolve the PostgreSQL password for ``cfg``; never logged.
+    
+        Resolution order — the first source yielding a non-empty value wins:
+    
+        1. ``cfg.password_secret`` in the OS SecretStore (the production path).
+        2. ``NSE_DATABASE__PG_PASSWORD`` / ``NSE_PG_TEST_PASSWORD`` in the
+           environment — the seam CI already publishes its disposable cluster
+           credentials through. Only consulted when the config carries no secret
+           key of its own, so it cannot shadow the live credential.
+        3. an explicit ``secret_store`` override (tests).
+    
+        Raises ``RuntimeError`` when PostgreSQL is configured but no source
+        yields a password (secure-configuration contract: no silent empty
+        credentials).
+        """
+        if not cfg.is_postgresql:
+            return ""
+        if cfg.password_secret:
+            store = secret_store or SecureSecretStore()
+            pw = store.get_secret(cfg.password_secret)
+            if pw:
+                return pw
+        pw = os.environ.get("NSE_DATABASE__PG_PASSWORD") or os.environ.get("NSE_PG_TEST_PASSWORD") or ""
+        if pw:
+            return pw
+&gt;       raise RuntimeError(
+            f"PostgreSQL password not found in secret store under "
+            f"'{cfg.password_secret or PG_PASSWORD_SECRET_KEY}'. Set it via "
+            "`nexus db postgres set-password`, the DATABASE MANAGEMENT UI, or "
+            "NSE_DATABASE__PG_PASSWORD for an isolated CI cluster."
+        )
+E       RuntimeError: PostgreSQL password not found in secret store under 'db.postgresql.password'. Set it via `nexus db postgres set-password`, the DATABASE MANAGEMENT UI, or NSE_DATABASE__PG_PASSWORD for an isolated CI cluster.
+
+src/nexus_scalp/database/config.py:670: RuntimeError</failure></testcase></testsuite></testsuites>

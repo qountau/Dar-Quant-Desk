@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="10" time="80.680" timestamp="2026-12-15T05:31:33.821548+00:00" hostname="e2b.local"><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_default_gate_blocks_missing_model_without_minting_one" time="7.400" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_full_chain_certified" time="17.175" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_json_report_proves_every_pipeline_stage" time="42.048" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_model_and_feature_contract_evidence" time="0.002" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_decision_cycle_completed_without_order" time="0.001" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_health_and_shutdown_evidence" time="0.001" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_database_isolation_evidence" time="0.001" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_invariants_block_carries_order_isolation" time="0.002"><failure message="KeyError: 'forensic_deploy_gate'">self = &lt;test_runtime_gate_e2e.TestRuntimeGateE2E object at 0x7f8400c3be10&gt;
+gate_report = {'gate_version': '1.0.0', 'timestamp': '2026-12-15T05:32:40.630204+00:00', 'git_commit': '5bc2a003', 'application_version': '9.0.24', ...}
+
+    def test_invariants_block_carries_order_isolation(self, gate_report):
+        report = gate_report
+        inv = report["invariants"][0]
+        assert inv["name"] == "order_send_isolation"
+        assert inv["status"] == "PASS"
+&gt;       deploy = inv["forensic_deploy_gate"]
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'forensic_deploy_gate'
+
+tests/integration/test_runtime_gate_e2e.py:192: KeyError</failure></testcase><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_failure_report_has_owner_and_class" time="0.002" /><testcase classname="tests.integration.test_runtime_gate_e2e.TestRuntimeGateE2E" name="test_json_stdout_purity_is_a_contract" time="13.587" /></testsuite></testsuites>

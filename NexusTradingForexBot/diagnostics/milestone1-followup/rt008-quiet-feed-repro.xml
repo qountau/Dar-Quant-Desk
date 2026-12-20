@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="1.677" timestamp="2026-12-14T22:51:12.351920+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_rt008_watchdog_reconnect_backoff" name="test_quiet_feed_reports_stall_without_reconnect_storm" time="0.976"><failure message="AssertionError: assert 1 &gt; 1&#10; +  where 1 = len([{'age': 20.0, 'connected': True, 'at': 1000.05}])&#10; +    where [{'age': 20.0, 'connected': True, 'at': 1000.05}] = &lt;tests.unit.test_rt008_watchdog_reconnect_backoff._Harness object at 0x7f4ea83772d0&gt;.stall_notices">@pytest.mark.asyncio
+    async def test_quiet_feed_reports_stall_without_reconnect_storm() -&gt; None:
+        # BUGFIX-G29 path: is_connected() True but no new ticks. The watchdog must
+        # report the stall and force a resubscribe — but never hammer connect().
+        h = _Harness(_quiet_phases(12.0))
+        await h.run(until=12.0)
+        _assert_equal(h.adapter.watchdog_connects, [])
+        assert h.adapter.resubscribe_calls, "a quiet feed must force a resubscribe"
+&gt;       assert len(h.stall_notices) &gt; 1
+E       AssertionError: assert 1 &gt; 1
+E        +  where 1 = len([{'age': 20.0, 'connected': True, 'at': 1000.05}])
+E        +    where [{'age': 20.0, 'connected': True, 'at': 1000.05}] = &lt;tests.unit.test_rt008_watchdog_reconnect_backoff._Harness object at 0x7f4ea83772d0&gt;.stall_notices
+
+tests/unit/test_rt008_watchdog_reconnect_backoff.py:580: AssertionError</failure></testcase></testsuite></testsuites>

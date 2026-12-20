@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="767.399" timestamp="2026-12-14T18:39:50.393390+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_gate_bypass_detection" name="test_modified_gate_file_forces_full_tree" time="423.491"><failure message="subprocess.TimeoutExpired: Command '['/home/user/NexusTradingForexBot/.venv/bin/python', '/var/tmp/dar-quant-local/.pytest-tmp/gate-bypass-full-integration-v2/bypass10/tree/scripts/ci/check_local.py', '--json', '--prepush', '--json']' timed out after 420 seconds">tree_factory = &lt;function tree_factory.&lt;locals&gt;.make at 0x7faddef760c0&gt;
+
+    def test_modified_gate_file_forces_full_tree(tree_factory) -&gt; None:
+        tree = tree_factory()
+        gate = tree / "scripts" / "ci" / "check_local.py"
+        text = gate.read_text(encoding="utf-8")
+        gate.write_text(text + "\n# agent tweak\n", encoding="utf-8", newline="\n")
+&gt;       rc, data = _gate(tree, "--prepush", "--json")
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_gate_bypass_detection.py:117: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/unit/test_gate_bypass_detection.py:80: in _gate
+    r = subprocess.run(
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/subprocess.py:550: in run
+    stdout, stderr = process.communicate(input, timeout=timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/subprocess.py:1209: in communicate
+    stdout, stderr = self._communicate(input, endtime, timeout)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/subprocess.py:2116: in _communicate
+    self._check_timeout(endtime, orig_timeout, stdout, stderr)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;Popen: returncode: -9 args: ['/home/user/NexusTradingForexBot/.venv/bin/pyt...&gt;
+endtime = 29550.174578175, orig_timeout = 420, stdout_seq = [], stderr_seq = []
+skip_check_and_raise = False
+
+    def _check_timeout(self, endtime, orig_timeout, stdout_seq, stderr_seq,
+                       skip_check_and_raise=False):
+        """Convenience for checking if a timeout has expired."""
+        if endtime is None:
+            return
+        if skip_check_and_raise or _time() &gt; endtime:
+&gt;           raise TimeoutExpired(
+                    self.args, orig_timeout,
+                    output=b''.join(stdout_seq) if stdout_seq else None,
+                    stderr=b''.join(stderr_seq) if stderr_seq else None)
+E           subprocess.TimeoutExpired: Command '['/home/user/NexusTradingForexBot/.venv/bin/python', '/var/tmp/dar-quant-local/.pytest-tmp/gate-bypass-full-integration-v2/bypass10/tree/scripts/ci/check_local.py', '--json', '--prepush', '--json']' timed out after 420 seconds
+
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/subprocess.py:1253: TimeoutExpired</failure></testcase></testsuite></testsuites>

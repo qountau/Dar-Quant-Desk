@@ -1,0 +1,366 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="5" skipped="0" tests="5" time="0.601" timestamp="2026-12-14T22:46:20.680330+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_remote_gateway" name="test_verify_request_signature_valid" time="0.019"><failure message="RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).">def test_verify_request_signature_valid():
+        secret = "test_secret_123"
+&gt;       adapter = RemoteMT5GatewayAdapter(secret_token=secret)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_remote_gateway.py:13: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nexus_scalp.adapters.mt5.remote_gateway.RemoteMT5GatewayAdapter object at 0x7fe6e0a4eb90&gt;
+gateway_url = None, api_key = None, secret_token = 'test_secret_123'
+timeout_seconds = 3.0
+
+    def __init__(
+        self,
+        gateway_url: str | None = None,
+        api_key: str | None = None,
+        secret_token: str | None = None,
+        timeout_seconds: float = 3.0,
+    ) -&gt; None:
+        """Constructs the remote gateway client.
+    
+        MT5-PARITY T4 (H-03): credentials/URL now resolve the SAME chain the
+        server resolves (``gateway/server._expected_keys``): explicit args -&gt;
+        NSE_GATEWAY_URL / NSE_GATEWAY_API_KEY / NSE_GATEWAY_SECRET env -&gt;
+        SecureSecretStore (DPAPI) -&gt; well-known demo defaults, and ONLY the
+        last fallback under the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo
+        opt-in when live trading is not allowed. Previously every production
+        construction passed no arguments, so the client could never
+        authenticate against a properly provisioned server (documented
+        Linux path dead) and ran on publicly-known constants otherwise.
+        """
+        resolved_url = gateway_url or os.environ.get("NSE_GATEWAY_URL", "").strip()
+        self._gateway_url = (resolved_url or self._DEFAULT_GATEWAY_URL).rstrip("/")
+        resolved_key = api_key
+        resolved_secret = secret_token
+        if not resolved_key or not resolved_secret:
+            resolved_key = resolved_key or os.environ.get("NSE_GATEWAY_API_KEY", "").strip()
+            resolved_secret = resolved_secret or os.environ.get("NSE_GATEWAY_SECRET", "").strip()
+        if not resolved_key or not resolved_secret:
+            try:
+                from nexus_scalp.settings.secret_store import SecureSecretStore
+    
+                store = SecureSecretStore()
+                s_key = store.get_secret("gateway_api_key")
+                s_secret = store.get_secret("gateway_secret")
+                if s_key and s_secret:
+                    resolved_key = resolved_key or s_key.strip()
+                    resolved_secret = resolved_secret or s_secret.strip()
+            except Exception as exc:
+                # Secret-store read failed (DPAPI unavailable, corrupt store):
+                # fall through to the allow-defaults check / explicit refusal.
+                # error_type only — the exception may name key material paths.
+                logger.info(
+                    "[MT5-GATEWAY] event=MT5_GATEWAY_SECRET_STORE_READ_FAILED "
+                    "error_type=%s (secure secret store unavailable; credentials "
+                    "fall back to env or explicit refusal)",
+                    exc.__class__.__name__,
+                )
+        if not resolved_key or not resolved_secret:
+            allow_defaults = os.environ.get("NSE_GATEWAY_ALLOW_DEFAULTS", "").strip() == "1"
+            if allow_defaults:
+                resolved_key = resolved_key or self._DEFAULT_API_KEY
+                resolved_secret = resolved_secret or self._DEFAULT_SECRET
+            else:
+&gt;               raise RuntimeError(
+                    "GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and "
+                    "NSE_GATEWAY_SECRET (env or secure secret store), or pass "
+                    "them explicitly. Client-side defaults are refused without "
+                    "the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in "
+                    "(mirrors gateway/server._expected_keys, audit B2)."
+                )
+E               RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).
+
+src/nexus_scalp/adapters/mt5/remote_gateway.py:115: RuntimeError</failure></testcase><testcase classname="tests.unit.test_remote_gateway" name="test_verify_request_signature_invalid" time="0.001"><failure message="RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).">def test_verify_request_signature_invalid():
+        secret = "test_secret_123"
+&gt;       adapter = RemoteMT5GatewayAdapter(secret_token=secret)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_remote_gateway.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nexus_scalp.adapters.mt5.remote_gateway.RemoteMT5GatewayAdapter object at 0x7fe6e0b43310&gt;
+gateway_url = None, api_key = None, secret_token = 'test_secret_123'
+timeout_seconds = 3.0
+
+    def __init__(
+        self,
+        gateway_url: str | None = None,
+        api_key: str | None = None,
+        secret_token: str | None = None,
+        timeout_seconds: float = 3.0,
+    ) -&gt; None:
+        """Constructs the remote gateway client.
+    
+        MT5-PARITY T4 (H-03): credentials/URL now resolve the SAME chain the
+        server resolves (``gateway/server._expected_keys``): explicit args -&gt;
+        NSE_GATEWAY_URL / NSE_GATEWAY_API_KEY / NSE_GATEWAY_SECRET env -&gt;
+        SecureSecretStore (DPAPI) -&gt; well-known demo defaults, and ONLY the
+        last fallback under the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo
+        opt-in when live trading is not allowed. Previously every production
+        construction passed no arguments, so the client could never
+        authenticate against a properly provisioned server (documented
+        Linux path dead) and ran on publicly-known constants otherwise.
+        """
+        resolved_url = gateway_url or os.environ.get("NSE_GATEWAY_URL", "").strip()
+        self._gateway_url = (resolved_url or self._DEFAULT_GATEWAY_URL).rstrip("/")
+        resolved_key = api_key
+        resolved_secret = secret_token
+        if not resolved_key or not resolved_secret:
+            resolved_key = resolved_key or os.environ.get("NSE_GATEWAY_API_KEY", "").strip()
+            resolved_secret = resolved_secret or os.environ.get("NSE_GATEWAY_SECRET", "").strip()
+        if not resolved_key or not resolved_secret:
+            try:
+                from nexus_scalp.settings.secret_store import SecureSecretStore
+    
+                store = SecureSecretStore()
+                s_key = store.get_secret("gateway_api_key")
+                s_secret = store.get_secret("gateway_secret")
+                if s_key and s_secret:
+                    resolved_key = resolved_key or s_key.strip()
+                    resolved_secret = resolved_secret or s_secret.strip()
+            except Exception as exc:
+                # Secret-store read failed (DPAPI unavailable, corrupt store):
+                # fall through to the allow-defaults check / explicit refusal.
+                # error_type only — the exception may name key material paths.
+                logger.info(
+                    "[MT5-GATEWAY] event=MT5_GATEWAY_SECRET_STORE_READ_FAILED "
+                    "error_type=%s (secure secret store unavailable; credentials "
+                    "fall back to env or explicit refusal)",
+                    exc.__class__.__name__,
+                )
+        if not resolved_key or not resolved_secret:
+            allow_defaults = os.environ.get("NSE_GATEWAY_ALLOW_DEFAULTS", "").strip() == "1"
+            if allow_defaults:
+                resolved_key = resolved_key or self._DEFAULT_API_KEY
+                resolved_secret = resolved_secret or self._DEFAULT_SECRET
+            else:
+&gt;               raise RuntimeError(
+                    "GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and "
+                    "NSE_GATEWAY_SECRET (env or secure secret store), or pass "
+                    "them explicitly. Client-side defaults are refused without "
+                    "the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in "
+                    "(mirrors gateway/server._expected_keys, audit B2)."
+                )
+E               RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).
+
+src/nexus_scalp/adapters/mt5/remote_gateway.py:115: RuntimeError</failure></testcase><testcase classname="tests.unit.test_remote_gateway" name="test_verify_request_signature_wrong_body" time="0.001"><failure message="RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).">def test_verify_request_signature_wrong_body():
+        secret = "test_secret_123"
+&gt;       adapter = RemoteMT5GatewayAdapter(secret_token=secret)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_remote_gateway.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nexus_scalp.adapters.mt5.remote_gateway.RemoteMT5GatewayAdapter object at 0x7fe6e08e2810&gt;
+gateway_url = None, api_key = None, secret_token = 'test_secret_123'
+timeout_seconds = 3.0
+
+    def __init__(
+        self,
+        gateway_url: str | None = None,
+        api_key: str | None = None,
+        secret_token: str | None = None,
+        timeout_seconds: float = 3.0,
+    ) -&gt; None:
+        """Constructs the remote gateway client.
+    
+        MT5-PARITY T4 (H-03): credentials/URL now resolve the SAME chain the
+        server resolves (``gateway/server._expected_keys``): explicit args -&gt;
+        NSE_GATEWAY_URL / NSE_GATEWAY_API_KEY / NSE_GATEWAY_SECRET env -&gt;
+        SecureSecretStore (DPAPI) -&gt; well-known demo defaults, and ONLY the
+        last fallback under the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo
+        opt-in when live trading is not allowed. Previously every production
+        construction passed no arguments, so the client could never
+        authenticate against a properly provisioned server (documented
+        Linux path dead) and ran on publicly-known constants otherwise.
+        """
+        resolved_url = gateway_url or os.environ.get("NSE_GATEWAY_URL", "").strip()
+        self._gateway_url = (resolved_url or self._DEFAULT_GATEWAY_URL).rstrip("/")
+        resolved_key = api_key
+        resolved_secret = secret_token
+        if not resolved_key or not resolved_secret:
+            resolved_key = resolved_key or os.environ.get("NSE_GATEWAY_API_KEY", "").strip()
+            resolved_secret = resolved_secret or os.environ.get("NSE_GATEWAY_SECRET", "").strip()
+        if not resolved_key or not resolved_secret:
+            try:
+                from nexus_scalp.settings.secret_store import SecureSecretStore
+    
+                store = SecureSecretStore()
+                s_key = store.get_secret("gateway_api_key")
+                s_secret = store.get_secret("gateway_secret")
+                if s_key and s_secret:
+                    resolved_key = resolved_key or s_key.strip()
+                    resolved_secret = resolved_secret or s_secret.strip()
+            except Exception as exc:
+                # Secret-store read failed (DPAPI unavailable, corrupt store):
+                # fall through to the allow-defaults check / explicit refusal.
+                # error_type only — the exception may name key material paths.
+                logger.info(
+                    "[MT5-GATEWAY] event=MT5_GATEWAY_SECRET_STORE_READ_FAILED "
+                    "error_type=%s (secure secret store unavailable; credentials "
+                    "fall back to env or explicit refusal)",
+                    exc.__class__.__name__,
+                )
+        if not resolved_key or not resolved_secret:
+            allow_defaults = os.environ.get("NSE_GATEWAY_ALLOW_DEFAULTS", "").strip() == "1"
+            if allow_defaults:
+                resolved_key = resolved_key or self._DEFAULT_API_KEY
+                resolved_secret = resolved_secret or self._DEFAULT_SECRET
+            else:
+&gt;               raise RuntimeError(
+                    "GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and "
+                    "NSE_GATEWAY_SECRET (env or secure secret store), or pass "
+                    "them explicitly. Client-side defaults are refused without "
+                    "the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in "
+                    "(mirrors gateway/server._expected_keys, audit B2)."
+                )
+E               RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).
+
+src/nexus_scalp/adapters/mt5/remote_gateway.py:115: RuntimeError</failure></testcase><testcase classname="tests.unit.test_remote_gateway" name="test_verify_request_signature_wrong_timestamp" time="0.001"><failure message="RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).">def test_verify_request_signature_wrong_timestamp():
+        secret = "test_secret_123"
+&gt;       adapter = RemoteMT5GatewayAdapter(secret_token=secret)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_remote_gateway.py:61: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nexus_scalp.adapters.mt5.remote_gateway.RemoteMT5GatewayAdapter object at 0x7fe6e089cdd0&gt;
+gateway_url = None, api_key = None, secret_token = 'test_secret_123'
+timeout_seconds = 3.0
+
+    def __init__(
+        self,
+        gateway_url: str | None = None,
+        api_key: str | None = None,
+        secret_token: str | None = None,
+        timeout_seconds: float = 3.0,
+    ) -&gt; None:
+        """Constructs the remote gateway client.
+    
+        MT5-PARITY T4 (H-03): credentials/URL now resolve the SAME chain the
+        server resolves (``gateway/server._expected_keys``): explicit args -&gt;
+        NSE_GATEWAY_URL / NSE_GATEWAY_API_KEY / NSE_GATEWAY_SECRET env -&gt;
+        SecureSecretStore (DPAPI) -&gt; well-known demo defaults, and ONLY the
+        last fallback under the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo
+        opt-in when live trading is not allowed. Previously every production
+        construction passed no arguments, so the client could never
+        authenticate against a properly provisioned server (documented
+        Linux path dead) and ran on publicly-known constants otherwise.
+        """
+        resolved_url = gateway_url or os.environ.get("NSE_GATEWAY_URL", "").strip()
+        self._gateway_url = (resolved_url or self._DEFAULT_GATEWAY_URL).rstrip("/")
+        resolved_key = api_key
+        resolved_secret = secret_token
+        if not resolved_key or not resolved_secret:
+            resolved_key = resolved_key or os.environ.get("NSE_GATEWAY_API_KEY", "").strip()
+            resolved_secret = resolved_secret or os.environ.get("NSE_GATEWAY_SECRET", "").strip()
+        if not resolved_key or not resolved_secret:
+            try:
+                from nexus_scalp.settings.secret_store import SecureSecretStore
+    
+                store = SecureSecretStore()
+                s_key = store.get_secret("gateway_api_key")
+                s_secret = store.get_secret("gateway_secret")
+                if s_key and s_secret:
+                    resolved_key = resolved_key or s_key.strip()
+                    resolved_secret = resolved_secret or s_secret.strip()
+            except Exception as exc:
+                # Secret-store read failed (DPAPI unavailable, corrupt store):
+                # fall through to the allow-defaults check / explicit refusal.
+                # error_type only — the exception may name key material paths.
+                logger.info(
+                    "[MT5-GATEWAY] event=MT5_GATEWAY_SECRET_STORE_READ_FAILED "
+                    "error_type=%s (secure secret store unavailable; credentials "
+                    "fall back to env or explicit refusal)",
+                    exc.__class__.__name__,
+                )
+        if not resolved_key or not resolved_secret:
+            allow_defaults = os.environ.get("NSE_GATEWAY_ALLOW_DEFAULTS", "").strip() == "1"
+            if allow_defaults:
+                resolved_key = resolved_key or self._DEFAULT_API_KEY
+                resolved_secret = resolved_secret or self._DEFAULT_SECRET
+            else:
+&gt;               raise RuntimeError(
+                    "GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and "
+                    "NSE_GATEWAY_SECRET (env or secure secret store), or pass "
+                    "them explicitly. Client-side defaults are refused without "
+                    "the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in "
+                    "(mirrors gateway/server._expected_keys, audit B2)."
+                )
+E               RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).
+
+src/nexus_scalp/adapters/mt5/remote_gateway.py:115: RuntimeError</failure></testcase><testcase classname="tests.unit.test_remote_gateway" name="test_verify_request_signature_empty_body" time="0.001"><failure message="RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).">def test_verify_request_signature_empty_body():
+        secret = "test_secret_123"
+&gt;       adapter = RemoteMT5GatewayAdapter(secret_token=secret)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_remote_gateway.py:79: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;nexus_scalp.adapters.mt5.remote_gateway.RemoteMT5GatewayAdapter object at 0x7fe6e0ae3890&gt;
+gateway_url = None, api_key = None, secret_token = 'test_secret_123'
+timeout_seconds = 3.0
+
+    def __init__(
+        self,
+        gateway_url: str | None = None,
+        api_key: str | None = None,
+        secret_token: str | None = None,
+        timeout_seconds: float = 3.0,
+    ) -&gt; None:
+        """Constructs the remote gateway client.
+    
+        MT5-PARITY T4 (H-03): credentials/URL now resolve the SAME chain the
+        server resolves (``gateway/server._expected_keys``): explicit args -&gt;
+        NSE_GATEWAY_URL / NSE_GATEWAY_API_KEY / NSE_GATEWAY_SECRET env -&gt;
+        SecureSecretStore (DPAPI) -&gt; well-known demo defaults, and ONLY the
+        last fallback under the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo
+        opt-in when live trading is not allowed. Previously every production
+        construction passed no arguments, so the client could never
+        authenticate against a properly provisioned server (documented
+        Linux path dead) and ran on publicly-known constants otherwise.
+        """
+        resolved_url = gateway_url or os.environ.get("NSE_GATEWAY_URL", "").strip()
+        self._gateway_url = (resolved_url or self._DEFAULT_GATEWAY_URL).rstrip("/")
+        resolved_key = api_key
+        resolved_secret = secret_token
+        if not resolved_key or not resolved_secret:
+            resolved_key = resolved_key or os.environ.get("NSE_GATEWAY_API_KEY", "").strip()
+            resolved_secret = resolved_secret or os.environ.get("NSE_GATEWAY_SECRET", "").strip()
+        if not resolved_key or not resolved_secret:
+            try:
+                from nexus_scalp.settings.secret_store import SecureSecretStore
+    
+                store = SecureSecretStore()
+                s_key = store.get_secret("gateway_api_key")
+                s_secret = store.get_secret("gateway_secret")
+                if s_key and s_secret:
+                    resolved_key = resolved_key or s_key.strip()
+                    resolved_secret = resolved_secret or s_secret.strip()
+            except Exception as exc:
+                # Secret-store read failed (DPAPI unavailable, corrupt store):
+                # fall through to the allow-defaults check / explicit refusal.
+                # error_type only — the exception may name key material paths.
+                logger.info(
+                    "[MT5-GATEWAY] event=MT5_GATEWAY_SECRET_STORE_READ_FAILED "
+                    "error_type=%s (secure secret store unavailable; credentials "
+                    "fall back to env or explicit refusal)",
+                    exc.__class__.__name__,
+                )
+        if not resolved_key or not resolved_secret:
+            allow_defaults = os.environ.get("NSE_GATEWAY_ALLOW_DEFAULTS", "").strip() == "1"
+            if allow_defaults:
+                resolved_key = resolved_key or self._DEFAULT_API_KEY
+                resolved_secret = resolved_secret or self._DEFAULT_SECRET
+            else:
+&gt;               raise RuntimeError(
+                    "GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and "
+                    "NSE_GATEWAY_SECRET (env or secure secret store), or pass "
+                    "them explicitly. Client-side defaults are refused without "
+                    "the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in "
+                    "(mirrors gateway/server._expected_keys, audit B2)."
+                )
+E               RuntimeError: GATEWAY SECRETS REQUIRED: set NSE_GATEWAY_API_KEY and NSE_GATEWAY_SECRET (env or secure secret store), or pass them explicitly. Client-side defaults are refused without the explicit NSE_GATEWAY_ALLOW_DEFAULTS=1 demo opt-in (mirrors gateway/server._expected_keys, audit B2).
+
+src/nexus_scalp/adapters/mt5/remote_gateway.py:115: RuntimeError</failure></testcase></testsuite></testsuites>

@@ -1,0 +1,1736 @@
+{
+  "scope_count": 33,
+  "scope_origin": "The frozen original 31 nodes flagged by the first explicit-assert/pytest.raises comparison plus the two exact liquidity default nodes omitted because their expected assertions had been restored to match HEAD. The current test02_02 assertion includes an additional runtime-fallback proof added after the original scope was frozen; it does not add a 34th review case.",
+  "comparison_base": "Git HEAD test function AST versus current worktree; historical baseline JUnit remains immutable and separate.",
+  "counts": {
+    "assertion_contract_changed": 32,
+    "raises_contract_changed": 3,
+    "function_ast_changed": 33,
+    "mapped_original_nonpass_cases": 33
+  },
+  "limitations": [
+    "AST identity/digests detect syntax-structure changes, not semantic equivalence, reachability, runtime coverage, or whether a passing branch executes the original behavior.",
+    "This extractor records pytest.raises calls, assert statements, unittest-style self.assert* calls, decorators, direct fixture parameters, and basic control-flow counts. It may miss custom assertion helpers, fixtures defined outside the function, indirect imports, monkeypatch side effects, dynamically generated tests, and behavior hidden in external services.",
+    "A function AST can remain unchanged while a referenced fixture, helper, production implementation, environment, or test collection changes. Those must be reviewed separately; AST matching cannot establish authentic data/model provenance or external platform execution.",
+    "The 33-case scope review is not a substitute for acceptance review of all 13,394 tests. Exact JUnit identity confirms the node executed, not the adequacy of its oracle."
+  ],
+  "cases": [
+    {
+      "nodeid": "tests/unit/test_experiment_registry.py::test_capture_git_revision_outside_repo_is_unresolved_not_crash",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/db-path-tests.xml",
+      "original_assertion_contract": [
+        "assert dirty is True",
+        "assert sha == 'UNRESOLVED'",
+        "assert tree_hash == 'UNRESOLVED'"
+      ],
+      "current_assertion_contract": [
+        "assert dirty is True",
+        "assert not Path(outside).resolve().is_relative_to(Path(__file__).resolve().parents[2])",
+        "assert sha == 'UNRESOLVED'",
+        "assert tree_hash == 'UNRESOLVED'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "e83bea30d86ad7dd166fec7ae3e8d08ebc4a4d76ae14265fb077251480165147",
+      "current_function_ast_sha256": "b1d759e5f41b038c67968e6fd8ed801c2267f6c3fba30122bb2f1aeca304f3e4",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "monkeypatch"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_lane_c_new_log_records.py::test_f1_runtime_mode_trade_allowed_probe_failure_is_loud",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-mode-probe-failclosed-v3.xml",
+      "original_assertion_contract": [
+        "assert any((m.startswith('RUNTIME_MODE_PROBE_FAILED') and 'trade_allowed' in m for m in msgs)), msgs",
+        "assert eng._runtime_mode == 'LIVE'",
+        "assert result is None"
+      ],
+      "current_assertion_contract": [
+        "assert any((m.startswith('RUNTIME_MODE_PROBE_FAILED') and 'trade_allowed' in m for m in msgs)), msgs",
+        "assert eng._runtime_mode == 'LIVE / TRADE_BLOCKED'",
+        "assert result is None"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "5f7dd91ae61724969bdc9589c8eedfbb64b6457a0134057a7de6d39f6c76ead0",
+      "current_function_ast_sha256": "c976ef3592050036bc559f093edf11189e6406c5a55a1da818f0915a43cec77b",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "cap_capture"
+      ],
+      "current_fixture_parameters": [
+        "cap_capture"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 1,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "control_flow_counts_current": {
+        "If": 1,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_launcher_paper_boundary_bug212.py::test_hot_mode_switch_contract_unchanged",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/launcher-paper-boundary-final.xml",
+      "original_assertion_contract": [
+        "assert engine.order_manager.adapter is engine.adapter",
+        "assert isinstance(engine.adapter, PaperMT5Adapter)",
+        "assert result['success'] is True"
+      ],
+      "current_assertion_contract": [
+        "assert engine.order_manager.adapter._inner is engine.adapter",
+        "assert isinstance(engine.adapter, PaperMT5Adapter)",
+        "assert result['success'] is True"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "8442395e928012e54b3a3ed0e5e9dc621ed6c5b163cf9d60351dca4d3f050695",
+      "current_function_ast_sha256": "dec5e5c13cc9892fdeef6332429fbbb131521a0a1ea5eac9cb0357a314cbc94e",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_ld4_worker_kick_timeout.py::TestTimeoutLogVisibility::test_timeout_log_includes_last_cycle_duration",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/worker-kick-timeout-subsystem.xml",
+      "original_assertion_contract": [
+        "assert 'detaching hung call' in line",
+        "assert 'last_cycle_duration_sec=132.0' in line",
+        "assert 'timeout_sec=0.1' in line",
+        "assert timeout_lines, 'a hung call must still log TIMEOUT and be detached'"
+      ],
+      "current_assertion_contract": [
+        "assert 'detaching hung call' in line",
+        "assert 'last_cycle_duration_sec=132.0' in line",
+        "assert 'timeout_sec=0.1' in line",
+        "assert probe.messages, 'a hung call must still log TIMEOUT and be detached'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "1add2d1c6130284db58b161e754dddfa64b878dc88b620d16125ecda531be3ea",
+      "current_function_ast_sha256": "362a0684ff756817ac52b50043f7e1ea34d22ef0a12b41d9e0699e185dc8c3f0",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "capsys"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "monkeypatch"
+      ],
+      "decorators_current": [
+        "pytest.mark.asyncio"
+      ],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_ld4_worker_kick_timeout.py::TestTimeoutLogVisibility::test_timeout_log_unknown_when_worker_has_no_duration",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/worker-kick-timeout-subsystem.xml",
+      "original_assertion_contract": [
+        "assert 'last_cycle_duration=unknown' in lines[0]",
+        "assert lines"
+      ],
+      "current_assertion_contract": [
+        "assert 'last_cycle_duration=unknown' in probe.messages[0]",
+        "assert probe.messages"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "764aec9fc84dfd76dee904e6fb3241401ce019e78713f4f1e905f8602eaf0a06",
+      "current_function_ast_sha256": "c0846dfb4449157a528ac6fd7873ae34cc0c7815f50c8e9b65db218f885ad283",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "capsys"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "monkeypatch"
+      ],
+      "decorators_current": [
+        "pytest.mark.asyncio"
+      ],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_liquidity_task02_integration.py::test_task02_01_default_liquidity_off",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/liquidity-safe-default-and-neighbors-current.xml",
+      "original_assertion_contract": [
+        "assert cfg.model.liquidity_features_enabled is False"
+      ],
+      "current_assertion_contract": [
+        "assert cfg.model.liquidity_features_enabled is False"
+      ],
+      "assertion_contract_changed": false,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "ec1668f52e29db849d62c14878599d83e95db25c0388789bbf2943cb427a9763",
+      "current_function_ast_sha256": "65678531a8ea2427baedf407f36a014d6cd18227437d4440331bf4c579f77c12",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_liquidity_task02_integration.py::test_task02_02_missing_setting_resolves_off",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/liquidity-missing-setting-runtime-fallback-current.xml",
+      "original_assertion_contract": [
+        "assert cfg.model.liquidity_features_enabled is False",
+        "assert row is None"
+      ],
+      "current_assertion_contract": [
+        "assert cfg.model.liquidity_features_enabled is False",
+        "assert row is None",
+        "assert runtime.get_snapshot().model.liquidity_features_enabled is False"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "77ba8aba58cf9a7e66f6ae9a35f8325cc186392a0e11bbc073d76b091080a808",
+      "current_function_ast_sha256": "6aea01da4a9698b516e7c6113d66af73907c60fa167f13038103ee32f2fbdb48",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_ml_qa_004_determinism_remediation.py::TestClockHelperIsNotAFlakySource::test_chain_clock_source_uses_no_wall_clock",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/mlqa-determinism-coverage.xml",
+      "original_assertion_contract": [
+        "assert 'monotonic' not in code, 'instrumentation clock must not read a wall clock'",
+        "assert 'perf_counter' not in code, 'instrumentation clock must not read a wall clock'",
+        "assert code.count('process_time') == 2"
+      ],
+      "current_assertion_contract": [
+        "assert 'monotonic' not in code, 'instrumentation clock must not read a wall clock'",
+        "assert 'perf_counter' not in code, 'instrumentation clock must not read a wall clock'",
+        "assert len(owners) == 4, f'unexpected process_time call sites: {owners}'",
+        "assert owners.count('_Stopwatch.__enter__') == 1",
+        "assert owners.count('_Stopwatch.__exit__') == 1",
+        "assert owners.count('_process_time_floor_ms') == 2"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "354842138c7544908abf0d84a5f0912d275f497861e3d849b6f66df36cfecd61",
+      "current_function_ast_sha256": "b5d8904b6ae097e60b2ac606d54b5beae95fd6b4926ecb8682ac911ea2d882b9",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "control_flow_counts_current": {
+        "If": 1,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 6
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_ml_qa_007_parity_latency_determinism.py::TestLoadIndependentInvariantsStayHard::test_round_trip_bound_is_asserted_on_cpu_time",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/model-news-state-contracts.xml",
+      "original_assertion_contract": [
+        "assert body is not None",
+        "assert re.search('consumed_ms\\\\s*<\\\\s*500\\\\.0', body), 'loopback round-trip bound must be asserted on the CPU-time budget'"
+      ],
+      "current_assertion_contract": [
+        "assert body is not None",
+        "assert re.search('consumed_ms\\\\s*<\\\\s*1000\\\\.0', body), 'loopback round-trip bound must retain its 1000 ms CPU-time limit'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "0e161cbd9ce4e10b647eca90849f7e8cbaa3084f52425dec1829d543327e8541",
+      "current_function_ast_sha256": "c88f2bbf3913fe4eb75e49e60a44bbd714d4a7362a7111fa7d94a9ab4a38a652",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_model_artifact_contract_bug141.py::TestDeclaredContractDim::test_141_01_declared_from_meta_70d",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/model-artifact-dimension-contract.xml",
+      "original_assertion_contract": [
+        "assert LiveEngine._declared_contract_dim_for_path(None, ART / '70d_liquidity' / 'model.pt') == 70"
+      ],
+      "current_assertion_contract": [
+        "assert LiveEngine._declared_contract_dim_for_path(None, model_path) == 70"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "c8f8ed02b11fa97018492c5891843bee5578227a93ba2be2d315795c9dbb4647",
+      "current_function_ast_sha256": "0aab82cd2c995a42bee9f500f14b0d9f51429f3e32c7ecaed6087ce948bde055",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_model_artifact_contract_bug141.py::TestDeclaredContractDim::test_141_02_declared_from_meta_50d",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/model-artifact-dimension-contract.xml",
+      "original_assertion_contract": [
+        "assert LiveEngine._declared_contract_dim_for_path(None, ART / 'v1.0.0' / 'model.pt') == 50"
+      ],
+      "current_assertion_contract": [
+        "assert LiveEngine._declared_contract_dim_for_path(None, model_path) == 50"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "ba54223aa9462dffac4294764881478979f903b13509b01fa8a07dc1b0ce6e2d",
+      "current_function_ast_sha256": "7d130727188a24e9c4c2ecedc8979018ac49c458c7f37567c7b02a85999bcf12",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_obs_trace_chain.py::test_market_dispatch_banner_gated_on_ticket",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/focused-regression-batch.xml",
+      "original_assertion_contract": [
+        "assert banner > ticket_if, 'banner logs success BEFORE broker ticket is verified'",
+        "assert idx != -1",
+        "assert ticket_if != -1, 'ticket>0 verification missing on market dispatch'"
+      ],
+      "current_assertion_contract": [
+        "assert banner > ticket_if, 'banner logs success BEFORE broker ticket is verified'",
+        "assert idx != -1",
+        "assert market_submit != -1, 'market dispatch must call the broker adapter'",
+        "assert ticket_if != -1, 'ticket>0 verification missing on market dispatch'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "5ed67efba31f5636e86abf6e1aa7b515a450c3344cfa4da44bd61d85fa1e48fe",
+      "current_function_ast_sha256": "18d969b03ec357f7a767741977ad8b06503373564cc81b0eb5368a4b5e7ed4a3",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 1,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_packaged_db_and_mode_bug146_149.py::test_set_execution_mode_hot_swaps_adapter_to_paper",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/official-model-packaged-neighbors-current.xml",
+      "original_assertion_contract": [
+        "assert engine._mode_override == ExecutionMode.PAPER",
+        "assert engine._runtime_mode == 'PAPER'",
+        "assert engine.order_manager.adapter is engine.adapter",
+        "assert isinstance(engine.adapter, PaperMT5Adapter)",
+        "assert result['success'] is True"
+      ],
+      "current_assertion_contract": [
+        "assert engine._mode_override == ExecutionMode.PAPER",
+        "assert engine._runtime_mode == 'PAPER'",
+        "assert engine.order_manager.adapter._inner is engine.adapter",
+        "assert isinstance(engine.adapter, PaperMT5Adapter)",
+        "assert result['success'] is True"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "72b0877e98ee9633a27e2790f4a8e68c11af07f2e1b05a00560c5ed6bc74eaf5",
+      "current_function_ast_sha256": "f98a9e53f5f00106ed0148f90085323bc73fe450bbc05bac9df34b8f9d6eba4d",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 5
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 5
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_position_adviser_324d_regression.py::test_persisted_selection_round_trip_is_12d",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/position-adviser-open-cases-test-fixture.xml",
+      "original_assertion_contract": [
+        "assert manifest.is_file()",
+        "assert record['feature_dim'] == ADVISER_FEATURE_DIM, f\"persisted adviser selection {reloaded.model_id} resolves to a {record['feature_dim']}D checkpoint — a restart rehydrates a non-production contract\"",
+        "assert record['feature_order'] == list(ADVISER_FEATURE_ORDER)",
+        "assert reloaded.model_id == PRODUCTION_MODEL_ID"
+      ],
+      "current_assertion_contract": [
+        "assert Path(reloaded.scaler_path) == scaler_path",
+        "assert Path(reloaded.weights_path) == weights_path",
+        "assert manifest.is_file()",
+        "assert record['feature_dim'] == ADVISER_FEATURE_DIM, f\"persisted adviser selection {reloaded.model_id} resolves to a {record['feature_dim']}D checkpoint — a restart rehydrates a non-production contract\"",
+        "assert record['feature_order'] == list(ADVISER_FEATURE_ORDER)",
+        "assert reloaded.model_id == model_id"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "c70b015f098bb37e00b1a1a0a04640fca58018d1d9a02a45dc5857b819915393",
+      "current_function_ast_sha256": "eb2b611dcb476a2f7a72ae21675be0db0fc56d5dabf7fb0c4e0844098002e5e0",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "artifact_dir"
+      ],
+      "current_fixture_parameters": [
+        "test_only_adviser_bundle"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 6
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_position_adviser_path_containment.py::TestContainedArtifactPath::test_absolute_outside_repo_yields_none",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/focused-regression-batch.xml",
+      "original_assertion_contract": [
+        "assert _contained_artifact_path(tmp_path / 'outside.pt') is None"
+      ],
+      "current_assertion_contract": [
+        "assert _contained_artifact_path(outside_repo_tmp_path / 'outside.pt') is None"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "7c5ffea3385cd675ef0413e95e4153c2735b4f881a468260698471e55ce33223",
+      "current_function_ast_sha256": "a42b615fc2672846705012a717d602ef4ca47245ba98216c30fcbb966d4fd61e",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "outside_repo_tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_provider_read_guard_observability_chg0067.py::TestProviderReadRouting::test_failed_route_degrades_observably",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/provider-read-failclosed-current.xml",
+      "original_assertion_contract": [
+        "assert repo.get_runtime_risk_state() is None",
+        "assert repo.provider_read_degraded_total == 1",
+        "assert repo.provider_read_metrics()['read_plane_registered'] is True",
+        "assert repo.provider_read_route_errors == 1",
+        "assert repo.provider_reads_routed == 0"
+      ],
+      "current_assertion_contract": [
+        "assert repo.provider_read_degraded_total == 1",
+        "assert repo.provider_read_metrics()['read_plane_registered'] is True",
+        "assert repo.provider_read_route_errors == 1",
+        "assert repo.provider_reads_routed == 0",
+        "pytest.raises(RuntimeRiskStateReadError, match='read failed')"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [
+        "pytest.raises(RuntimeRiskStateReadError, match='read failed')"
+      ],
+      "raises_contract_changed": true,
+      "original_function_ast_sha256": "bc9e1b4273a701182b491bbf73a8e5cc7c3c515637fa01db6b8c45c6ab618a9d",
+      "current_function_ast_sha256": "5cc9423c31d150d23a33de277fbdc5b356d8b343a7be933ad5a7213ff430b7fe",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "monkeypatch"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "monkeypatch"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 5
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_release_auth_gate.py::test_missing_check_blocks",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/release-auth-gate.xml",
+      "original_assertion_contract": [
+        "assert missing == [REQUIRED_RELEASE_RUNTIME_CHECKS[-1]]",
+        "assert not ok"
+      ],
+      "current_assertion_contract": [
+        "assert missing == [missing_check]",
+        "assert not ok"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "ac926bd56ac10b5b80a021e53fa403b19fa955bba3f0877dcf3737574b72db2f",
+      "current_function_ast_sha256": "c4e61cf386b0d76ffe8dab5f7ac2de361abc5867f92fbc1e3232ec5195ce7b0e",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_release_auth_gate.py::test_release_blocked_without_runtime_certification",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/release-auth-gate.xml",
+      "original_assertion_contract": [
+        "assert not ok",
+        "assert sorted(missing) == sorted(REQUIRED_RELEASE_RUNTIME_CHECKS)"
+      ],
+      "current_assertion_contract": [
+        "assert not ok",
+        "assert sorted(missing) == sorted((*REQUIRED_RELEASE_RUNTIME_CHECKS, 'Successful Windows lane evidence (none of: ' + ', '.join(REQUIRED_RELEASE_WINDOWS_EVIDENCE) + ') — run tests-windows.yml on this SHA'))"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "3f975c3a85f79a3d60cdcaf23c95282aa091c1d98e9b192bbdf0961e145b96d5",
+      "current_function_ast_sha256": "5809367fd2cae0d83f08a2edfd91750a2fde3e3acfceb8a4d009b995cf901814",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_research_task4_validation.py::test_rs21_audit_exposes_rejection_reasons",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/research-audit-provenance-fixed.xml",
+      "original_assertion_contract": [
+        "assert audit['eligible'] == 0",
+        "assert audit['rejected'] == 2",
+        "assert r['trade_id'] and r['strategy_id'] and r['rejection_reason']",
+        "assert reasons.get('MISSING_OUTCOME', 0) == 1",
+        "assert reasons.get('MISSING_REALIZED_R', 0) == 1"
+      ],
+      "current_assertion_contract": [
+        "assert audit['eligible'] == 0",
+        "assert audit['rejected'] == 2",
+        "assert r['trade_id'] and r['strategy_id'] and r['rejection_reason']",
+        "assert reasons.get('MISSING_OUTCOME', 0) == 0",
+        "assert reasons.get('MISSING_REALIZED_R', 0) == 1",
+        "assert reasons.get('UNKNOWN_PROVENANCE', 0) == 1"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "ca144ff5e1026181d5c9fa12714c95e03d2d44964df57b5951e0271a406a5e67",
+      "current_function_ast_sha256": "aa74ae513d1671f0a8c30d6c397fc774e199585d5eb0e9c94d756d73989480cd",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "repo"
+      ],
+      "current_fixture_parameters": [
+        "repo"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 5
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 6
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_rt007_learning_cycle_persistence.py::test_rt007_magicmock_double_resolves_to_a_file",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/db-path-tests.xml",
+      "original_assertion_contract": [
+        "assert isinstance(resolved, str)"
+      ],
+      "current_assertion_contract": [
+        "assert db_path.is_file()"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "c159e200315cca92d5f64f3d68efb036c4f9b1f7f1d5ba1b5bfe8884fa2b4075",
+      "current_function_ast_sha256": "128c94b47d0d104516139b6bf3c8aaa18557e1e0faf2b089d67452b34d149d83",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 1,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 1,
+        "Match": 0,
+        "Assert": 1
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 1
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_70d_p2_observability.py::test_p2_legacy_50d_vector_rejection_layers_observed",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-70d-open-contracts-test-bundles.xml",
+      "original_assertion_contract": [
+        "assert not l1_accepts or True",
+        "assert snap.scaler_dim == 70",
+        "pytest.raises(SchemaContractError)",
+        "pytest.raises(ValueError)"
+      ],
+      "current_assertion_contract": [
+        "assert l1_accepts is True",
+        "assert snap.scaler_dim == 70",
+        "pytest.raises(SchemaContractError)",
+        "pytest.raises(ValueError)"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [
+        "pytest.raises(SchemaContractError)",
+        "pytest.raises(ValueError)"
+      ],
+      "current_raises_contract": [
+        "pytest.raises(SchemaContractError)",
+        "pytest.raises(ValueError)"
+      ],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "411ea18f6c46b02a461f465e84ec9a3c76756862fa496492bd489e6cd62a4c92",
+      "current_function_ast_sha256": "b8e9d9a1543fd50cdc41c85c90d65f26021ab392edd601deda23ac24d6b6e2cf",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_failure_injection.py::test_fi5_corrupt_scaler_sidecar_end_to_end",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-failure-injection-current.xml",
+      "original_assertion_contract": [
+        "assert bundle.scaler.corrupt is True",
+        "assert isinstance(bundle.scaler, ScalerBundle)",
+        "pytest.raises(RuntimeError, match='corrupt')"
+      ],
+      "current_assertion_contract": [
+        "pytest.raises(IncompatibleArtifactError, match='SCALER_DIMENSION_MISMATCH')"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [
+        "pytest.raises(RuntimeError, match='corrupt')"
+      ],
+      "current_raises_contract": [
+        "pytest.raises(IncompatibleArtifactError, match='SCALER_DIMENSION_MISMATCH')"
+      ],
+      "raises_contract_changed": true,
+      "original_function_ast_sha256": "1cdefc4813852ffde9f619fc8db90338c7e5a45938e3f59c11853c37e86f13d9",
+      "current_function_ast_sha256": "c6f11918e18724d8d7dce3e1e477b4c15fb3aecc219e58c04d1e893d9fe9f68f",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 0
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_failure_injection.py::test_fi5_wrong_width_scaler_sidecar_is_flagged_corrupt",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-failure-injection-current.xml",
+      "original_assertion_contract": [
+        "assert bundle.scaler.corrupt is True",
+        "assert bundle.scaler.is_ready() is False"
+      ],
+      "current_assertion_contract": [
+        "pytest.raises(IncompatibleArtifactError, match='SCALER_DIMENSION_MISMATCH')"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [
+        "pytest.raises(IncompatibleArtifactError, match='SCALER_DIMENSION_MISMATCH')"
+      ],
+      "raises_contract_changed": true,
+      "original_function_ast_sha256": "0ac1f973458703cb660f5a6195ed7c394623acbb1dc4a2ebb404703a402a49f3",
+      "current_function_ast_sha256": "7e5e0644fdd6b420a717fad1c7605af231d2a3f6449ec9be33dafd7c7f5171c2",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 0
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_gate.py::TestEndToEndSubprocess::test_evidence_artifact_written",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-gate-baseline-four-fixed-v2.xml",
+      "original_assertion_contract": [
+        "assert code == rg.EXIT_CERTIFIED",
+        "assert isinstance(report['failures'], list)",
+        "assert report['feature_schema']['schema_id'] in ('scalp_v3', 'scalp_v1', None) or True",
+        "assert report['status'] == 'CERTIFIED'"
+      ],
+      "current_assertion_contract": [
+        "assert isinstance(report['failures'], list)",
+        "assert proc.returncode == rg.EXIT_CERTIFIED, proc.stderr[-1200:]",
+        "assert proc.stderr, 'runtime diagnostics should remain off the machine-readable stdout stream'",
+        "assert report['environment']['tier'] == 'test-fixture'",
+        "assert report['model']['model_source'] == 'test_only_deterministic_fixture'",
+        "assert report['model']['test_only'] is True",
+        "assert report['status'] == 'TEST_FIXTURE_CERTIFIED'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "058f3848ac01951a4f9239be1a3733f821b67ccb78ae202bc201acd94cf408d0",
+      "current_function_ast_sha256": "b61d38b1cd3e8a63da18986ba33a3f8757090972b9439231385f44df4a03620f",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 7
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_gate.py::TestEndToEndSubprocess::test_fast_gate_certifies",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-gate-baseline-four-fixed-v2.xml",
+      "original_assertion_contract": [
+        "assert 'RUNTIME CERTIFIED' in out",
+        "assert code == rg.EXIT_CERTIFIED, out[-800:]"
+      ],
+      "current_assertion_contract": [
+        "assert 'RUNTIME TEST FIXTURE CERTIFIED (NOT A PRODUCTION MODEL)' in out",
+        "assert code == rg.EXIT_CERTIFIED, out[-800:]"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "1d12e90c7d64466929a8cf0d35f51b7cc9825634b396ae950b45add7303cf8e9",
+      "current_function_ast_sha256": "535d93254ff24a5a7aa9cac3935d06ed503d980c735ac257e2deefeefcaa7d64",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_gate.py::TestEndToEndSubprocess::test_full_gate_certifies_real_runtime",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-gate-baseline-four-fixed-v2.xml",
+      "original_assertion_contract": [
+        "assert 'RUNTIME CERTIFIED' in out",
+        "assert code == rg.EXIT_CERTIFIED, out[-1500:]",
+        "assert stage in out"
+      ],
+      "current_assertion_contract": [
+        "assert 'RUNTIME TEST FIXTURE CERTIFIED (NOT A PRODUCTION MODEL)' in out",
+        "assert code == rg.EXIT_CERTIFIED, out[-1500:]",
+        "assert stage in out"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "f9e6fead550285e433ce3d6607af9f690ba68aad661598f30957283d9171246e",
+      "current_function_ast_sha256": "ec299852a3590d718f71d33d674b8f289a9924e0b1f5b01976ef612e639de67d",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 3
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_gate.py::TestFailureInjection::test_missing_model",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-gate-baseline-four-fixed-v2.xml",
+      "original_assertion_contract": [
+        "assert 'artifact absent' in res.skipped_reason",
+        "assert res.evidence['artifact_path'].endswith('model.pt')",
+        "assert res.failure_class == 'MISSING_ARTIFACT'",
+        "assert res.status == 'SKIP'"
+      ],
+      "current_assertion_contract": [
+        "assert 'artifact absent' in res.reason",
+        "assert gate.exit_code() == rg.EXIT_ENVIRONMENT_BLOCKED",
+        "assert res.evidence['artifact_path'].endswith('model.pt')",
+        "assert res.evidence['verification'] == 'NOT_VERIFIED'",
+        "assert res.failure_class == 'MISSING_ARTIFACT'",
+        "assert res.status == 'FAIL'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "d0cf154c6a69f73351d626e329054d5c3e48ae0b4cbacc9bf1fbdcdcbe4bdb93",
+      "current_function_ast_sha256": "c4ed6c9262f3f57f19cebee855bfdd29831507834b8d54077039bcd5ac1a0e94",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "monkeypatch",
+        "tmp_path"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "monkeypatch",
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 4
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 6
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_runtime_gate.py::TestJsonSchema::test_json_subprocess_output_is_pure_json",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-gate-json-purity.xml",
+      "original_assertion_contract": [
+        "assert [s['name'] for s in report['stages']][:3] == ['L0 STATIC', 'L1 IMPORT', 'L2 CONFIG']",
+        "assert code in (0, 3), out[-500:]",
+        "assert names == sorted(names, key=lambda n: n)",
+        "assert report['exit_code'] == code",
+        "assert report['status'] in ('CERTIFIED', 'BLOCKED')"
+      ],
+      "current_assertion_contract": [
+        "assert [s['name'] for s in report['stages']][:3] == ['L0 STATIC', 'L1 IMPORT', 'L2 CONFIG']",
+        "assert names == sorted(names, key=lambda n: n)",
+        "assert proc.returncode in (0, 3), proc.stderr[-500:]",
+        "assert proc.stdout.lstrip().startswith('{'), proc.stdout[:200]",
+        "assert report['exit_code'] == proc.returncode",
+        "assert report['status'] in ('CERTIFIED', 'BLOCKED')"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "9e5354f46b9379dee50bed30b75954437bb08ee5f10ad85429d04a8540c218b1",
+      "current_function_ast_sha256": "268ed86e7bed2ece4f025a3342ed0820eecb8f07040ea951a71e97ec19d8cc8b",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 5
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 6
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_sec_wave_security.py::TestTrainerSinkContainment::test_sha256_file_rejects_outside_root",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/focused-regression-batch.xml",
+      "original_assertion_contract": [
+        "pytest.raises(AdviserFeatureError)"
+      ],
+      "current_assertion_contract": [
+        "assert not outside.is_relative_to(_ADVISER_ROOT.resolve())",
+        "assert outside.is_absolute()",
+        "pytest.raises(AdviserFeatureError)"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [
+        "pytest.raises(AdviserFeatureError)"
+      ],
+      "current_raises_contract": [
+        "pytest.raises(AdviserFeatureError)"
+      ],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "1592fd69c40ac1a5334eb66c1b1b87a8706ef84cfcf96fee376aabf69e8e016d",
+      "current_function_ast_sha256": "71fa3660d9105b40d5fe7be79b9c3d2dc6bced58dba43137ed00b7bc4d7ab693",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 0
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_shadow_phase11.py::TestWorkerRestartsNextRun::test_next_run_failure_is_isolated",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/shadow-worker-isolation.xml",
+      "original_assertion_contract": [
+        "assert 'NEXT_RUN_FAILED' in out, 'the fault must be logged, not swallowed'",
+        "assert 'simulated start_run failure' in out"
+      ],
+      "current_assertion_contract": [
+        "assert failed, 'the fault must be logged, not swallowed'",
+        "assert failed[-1].get('error') == 'simulated start_run failure'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "0cdc04672a1c48875b2047f7d5b2cc14338d5282a6f164a7a2c2b070d13d51ae",
+      "current_function_ast_sha256": "0852a6a34a69b0ebc7b86f1ebb688868fc444195cc4ad1623fe4e38bf4f85a5d",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self",
+        "temp_audit_repo",
+        "capsys"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "temp_audit_repo",
+        "monkeypatch"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 1,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 1,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_silent_pass_observability_lanes_a.py::test_f1_runtime_mode_probe_failure_loud_and_permissive",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-mode-probe-failclosed-v3.xml",
+      "original_assertion_contract": [
+        "assert 'permissive default' in msg",
+        "assert engine._runtime_mode == 'LIVE', 'legacy outcome: trading stays allowed'"
+      ],
+      "current_assertion_contract": [
+        "assert 'denying live mode' in msg",
+        "assert engine._runtime_mode == 'LIVE / TRADE_BLOCKED', 'unknown permission must block live execution'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "fce623e748cb5e896757ed30f7f277c85b95ad513be5ac98cb5144eabdf53367",
+      "current_function_ast_sha256": "7f0d64d10fe2fb1d20b9e87ed2845e68c30fe56241c6bc53a7f3bf8e9345d981",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "monkeypatch"
+      ],
+      "current_fixture_parameters": [
+        "monkeypatch"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_silent_pass_observability_lanes_a.py::test_f3_hot_swap_identity_failure_loud_and_swap_completes",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/runtime-mode-probe-failclosed-v3.xml",
+      "original_assertion_contract": [
+        "assert 'STALE magic' in msg",
+        "assert boom_adapter.connected is True",
+        "assert boom_adapter.magic == 'ORIGINAL_MAGIC', \"legacy: identity failure leaves the adapter's own identity untouched\"",
+        "assert eng.adapter is boom_adapter, 'adapter swap completes despite identity failure'",
+        "assert eng.order_manager.adapter is boom_adapter",
+        "assert result['adapter_swapped'] is True",
+        "assert result['success'] is True, result"
+      ],
+      "current_assertion_contract": [
+        "assert 'STALE magic' in msg",
+        "assert boom_adapter.connected is True",
+        "assert boom_adapter.magic == 'ORIGINAL_MAGIC', \"legacy: identity failure leaves the adapter's own identity untouched\"",
+        "assert eng.adapter is boom_adapter, 'adapter swap completes despite identity failure'",
+        "assert eng.order_manager.adapter is boom_adapter",
+        "assert eng.order_manager.mt5_adapter is boom_adapter",
+        "assert result['adapter_swapped'] is True",
+        "assert result['success'] is True, result"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "e3e4ca5506568ff119a91544b9925db03864638668812c7d22ba5f4d19fc388a",
+      "current_function_ast_sha256": "c54374e66e8fb0425c1462156ce145a28cfedc87dd5abe2e39ce1f56925550be",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "monkeypatch"
+      ],
+      "current_fixture_parameters": [
+        "monkeypatch"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 7
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 8
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    },
+    {
+      "nodeid": "tests/unit/test_smoke_self.py::TestDurationGuard::test_full_smoke_under_budget",
+      "mapped_original_nonpass_case": true,
+      "latest_mapped_status": "PASS",
+      "latest_exact_junit": "diagnostics/milestone1-followup/smoke-full-tier-liquidity-default-restored.xml",
+      "original_assertion_contract": [
+        "assert len(rpt.checks) >= 40, f'full smoke produced only {len(rpt.checks)} checks — want ≥40'",
+        "assert rpt.duration_ms < 120000, f'full smoke took {rpt.duration_ms:.0f} ms — budget 120s exceeded'"
+      ],
+      "current_assertion_contract": [
+        "assert by_id['MODEL-05'].evidence['champion_verification'] == 'NOT_VERIFIED'",
+        "assert by_id['MODEL-05'].evidence['test_only'] is True",
+        "assert by_id[check_id].status == 'PASS', f'required full smoke check {check_id} was {by_id[check_id].status}: {by_id[check_id].reason}'",
+        "assert check_id in by_id, f'full smoke omitted required real check {check_id}'",
+        "assert deploy['status'] != 'UNAVAILABLE', deploy",
+        "assert isinstance(deploy['blocking'], list)",
+        "assert len(executed) >= 40, f'full smoke executed only {len(executed)} non-skipped checks; want ≥40'",
+        "assert len(rpt.checks) >= 40, f'full smoke produced only {len(rpt.checks)} checks — want ≥40'",
+        "assert len(set(check_ids)) == len(check_ids), 'full smoke emitted duplicate check IDs; distinct executed-check accounting is invalid'",
+        "assert rpt.duration_ms < 120000, f'full smoke took {rpt.duration_ms:.0f} ms — budget 120s exceeded'"
+      ],
+      "assertion_contract_changed": true,
+      "original_raises_contract": [],
+      "current_raises_contract": [],
+      "raises_contract_changed": false,
+      "original_function_ast_sha256": "0c857b6a68345cccd88caebe7d5bc503f5abb155224be216c16665c8634a1567",
+      "current_function_ast_sha256": "2b9c95fae2d6121a2a8aca396360d61b8f0ed48a581735c4d130349cde6a3775",
+      "function_ast_changed": true,
+      "original_fixture_parameters": [
+        "self"
+      ],
+      "current_fixture_parameters": [
+        "self",
+        "tmp_path"
+      ],
+      "decorators_current": [],
+      "control_flow_counts_original": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 0,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 2
+      },
+      "control_flow_counts_current": {
+        "If": 0,
+        "IfExp": 0,
+        "For": 1,
+        "AsyncFor": 0,
+        "While": 0,
+        "Try": 0,
+        "Match": 0,
+        "Assert": 10
+      },
+      "review_disposition_source": "docs/MILESTONE1_ASSERTION_CONTRACT_REVIEW.md; see the exact-node row or the two-gap addendum"
+    }
+  ]
+}

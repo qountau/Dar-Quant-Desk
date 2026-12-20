@@ -1,0 +1,191 @@
+# Approved initial product mandate for Dar Quant Desk.
+# This file records intent; the current Nexus live runtime does NOT yet consume it.
+# Keep startup READ_ONLY until the implementation and local account approval are complete.
+schema_version: 1
+project:
+  name: "Dar Quant Desk"
+  status: "MANDATE_APPROVED_IMPLEMENTATION_IN_PROGRESS"
+  timezone: "Africa/Dar_es_Salaam"
+  timezone_utc_offset: "+03:00"
+  storage_timezone: "UTC"
+
+operating_host:
+  os: "Windows 11"
+  deployment: "local_personal_computer"
+  vps_required: false
+  mt5_terminal: "existing_user_configured_terminal"
+  auto_connect_on_launch: true
+  auto_switch_account: false
+
+account:
+  mode: "UNKNOWN_UNTIL_READ_FROM_MT5"
+  equity_source: "mt5_account_info"
+  currency_source: "mt5_account_info"
+  credentials_in_chat: false
+  credentials_in_source_or_logs: false
+  credential_storage: "Windows DPAPI-backed local secure store"
+  account_fingerprint_approval_required: true
+  account_change_disarms_execution: true
+
+execution:
+  initial_mode: "READ_ONLY"
+  live_execution_enabled: false
+  live_execution_armed_on_start: false
+  local_dashboard_approval_required: true
+  require_local_authorization: true
+  reauthorize_after_account_change: true
+  reauthorize_after_critical_or_security_failure: true
+  individual_trade_approval_after_arming: false
+  sole_order_authority: "controlled_mt5_execution_gateway"
+
+markets:
+  style: "SCALPING_ONLY"
+  primary_market: "FOREX"
+  required_forex_pairs:
+    - EURUSD
+    - GBPUSD
+    - USDJPY
+    - USDCHF
+    - AUDUSD
+    - USDCAD
+    - NZDUSD
+    - GBPJPY
+    - EURJPY
+  optional_instruments:
+    XAUUSD:
+      enabled: false
+      activation_requires_independent_strategy_validation: true
+  symbol_discovery: "from_connected_mt5_terminal"
+  broker_prefix_suffix_resolution: "discover_candidates_require_unambiguous_verified_mapping"
+  unsupported_or_ambiguous_symbols: "fail_closed"
+  timeframes:
+    execution: M1
+    primary_setup: M5
+    structure_confirmation: M15
+    directional_context: H1
+  all_instrument_scan: true
+  strategy_count: "multiple_independently_versioned_strategies"
+
+risk:
+  equity_source: "live_mt5_account_equity"
+  account_currency_source: "live_mt5_account_currency"
+  require_user_approval_before_change: true
+  risk_per_trade_equity_pct: 0.25
+  maximum_daily_loss_equity_pct: 1.0
+  maximum_overall_drawdown_equity_pct: 5.0
+  maximum_aggregate_open_risk_equity_pct: 0.75
+  maximum_effective_portfolio_leverage: 2.0
+  maximum_simultaneous_positions: 3
+  maximum_new_trades_per_eat_day: 6
+  maximum_entries_per_instrument_per_eat_day: 2
+  daily_loss_includes_realized_and_floating_pnl: true
+  daily_loss_includes_trading_costs: true
+  daily_loss_measurement_baseline: "account_equity_at_eat_day_start"
+  daily_baseline_recovery: "derive_from_actual_mt5_history_or_block_entries_until_next_eat_day_start"
+  daily_reset_timezone: "Africa/Dar_es_Salaam"
+  include_manual_positions_in_aggregate_exposure: true
+  unprotected_manual_positions_block_new_entries: true
+  correlated_currency_exposure_check: true
+  stop_opening_trades_when_any_limit_reached: true
+  minimum_lot_must_not_override_risk_limit: true
+  stop_widening_requires_recalculation_or_rejection: true
+  stale_quotes_block_new_orders: true
+  unknown_broker_risk_inputs: "fail_closed"
+
+market_controls:
+  liquid_sessions_only: true
+  block_excessive_spreads: true
+  block_abnormal_volatility: true
+  high_impact_event_filter: true
+  event_source: "verified_free_or_user_approved_provider"
+  event_blackout_minutes_before: null
+  event_blackout_minutes_after: null
+  block_if_calendar_missing_or_stale: true
+  no_intentional_overnight_scalping_positions: true
+  follow_actual_broker_sessions: true
+  block_if_session_unknown: true
+  rollover_windows: null
+  block_if_rollover_window_unknown: true
+
+research:
+  morning_report_eat: "07:00"
+  maximum_a_plus_candidates: 3
+  zero_candidates_is_valid: true
+  strategy_validation_gates: 7
+  minimum_out_of_sample_trades: 100
+  minimum_slow_strategy_out_of_sample_trades: 50
+  minimum_observations_for_verdict: 30
+  nightly_parameter_variant_budget: 50
+  required_out_of_sample_and_robustness_tests: true
+  never_use_fabricated_market_or_execution_data: true
+  external_data_purchase_requires_approval: true
+  paid_api_subscription_requires_approval: true
+  research_market_data_primary: "mt5_broker_feed"
+  external_calendar_and_macro_providers: "provider_independent_free_or_local_first"
+  llm_provider_interface: "provider_independent"
+  autonomous_learning_engine:
+    permanent_requirement: true
+    implementation_stage: "after_mandate_enforcement_and_execution_authorization"
+    automatic_backtest_on_new_strategy_or_version: true
+    rerun_when_relevant_actual_data_updates: true
+    scheduled_overnight_batches: true
+    initial_max_variants_per_batch: 50
+    requires_actual_historical_data: true
+    scalping_final_qualification_requires_bid_ask_tick_replay: true
+    m1_candles_are_preliminary_screen_only: true
+    failure_diagnosis_requires_evidence_and_sample_counts: true
+    strategy_parent_child_versioning: true
+    preserve_all_failed_and_rejected_experiments: true
+    controlled_single_change_experiments: true
+    protected_data_stages:
+      - DEVELOPMENT
+      - ROLLING_VALIDATION
+      - SEALED_FINAL_HOLDOUT
+    chronological_walk_forward: true
+    development_months: 12
+    forward_validation_months: 3
+    holdout_access_audit: true
+    retire_holdout_after_results_influence_research: true
+    pbo_cscv_checks_where_appropriate: true
+    independent_challenge_required: true
+    all_seven_validation_gates_required: true
+    no_agent_may_approve_its_own_strategy_for_live: true
+    shadow_observation_required_before_live_promotion: true
+    live_strategy_changes_require_version_and_authorization: true
+    permitted_strategy_lifecycle:
+      - DISCOVERED
+      - HYPOTHESIS
+      - DEVELOPMENT
+      - BACKTESTING
+      - DIAGNOSIS
+      - IMPROVEMENT
+      - WALK_FORWARD_VALIDATION
+      - OUT_OF_SAMPLE_VALIDATION
+      - INDEPENDENT_CHALLENGE
+      - SHADOW_OBSERVATION
+      - APPROVED_FOR_LIVE
+      - ACTIVE
+      - SUSPENDED
+      - RETIRED
+
+notifications:
+  live_session_alerts: true
+  end_of_day_report: true
+  telegram_supported: true
+  telegram_enabled: false
+  secrets_never_logged: true
+
+agent_governance:
+  central_orchestrator_required: true
+  specialized_agents_may_propose_only: true
+  llms_may_not_call_mt5_order_submission: true
+  deterministic_risk_engine_has_veto: true
+  one_execution_authority_per_broker: true
+  conflict_resolution: "central_risk_and_portfolio_arbiter"
+  agent_results_must_be_structured_and_auditable: true
+
+acceptance:
+  windows_mt5_connection: "NOT_TESTED"
+  broker_demo_order_lifecycle: "NOT_TESTED"
+  live_execution: "DISABLED"
+  runtime_consumes_this_mandate: false

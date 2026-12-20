@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="11" time="61.053" timestamp="2026-12-14T22:59:56.854063+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_boot_alignment_paper_replaces_real_adapter" time="26.540" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_boot_alignment_paper_keeps_paper_adapter" time="2.327" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_boot_alignment_shadow_keeps_live_data_adapter" time="2.366" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_boot_alignment_live_keeps_real_adapter" time="1.489" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_engine_constructor_aligns_adapter_at_boot" time="0.428" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_launcher_source_binds_paper_adapter_for_paper_boot" time="0.009" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_shadow_boundary_source_contains_no_mutation_downgrade" time="0.013" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_shadow_proposal_downgrade_model_copy_semantics" time="0.002" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_shadow_suppresses_intelligent_hedge_dispatch" time="0.002" /><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_hot_mode_switch_contract_unchanged" time="0.490"><failure message="assert &lt;nexus_scalp.execution.order_manager._OwnershipGatedAdapter object at 0x7f55afaffcd0&gt; is &lt;nexus_scalp.adapters.paper.paper_adapter.PaperMT5Adapter object at 0x7f55af9fc090&gt;&#10; +  where &lt;nexus_scalp.execution.order_manager._OwnershipGatedAdapter object at 0x7f55afaffcd0&gt; = &lt;nexus_scalp.execution.order_manager.OrderLifecycleManager object at 0x7f55afb4d2d0&gt;.adapter&#10;[+2 more lines; full report in element text]">tmp_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/launcher-paper-boundary-fixed/test_hot_mode_switch_contract_0')
+
+    def test_hot_mode_switch_contract_unchanged(tmp_path) -&gt; None:
+        """set_execution_mode keeps its BUG-148 hot-swap behavior (PAPER+SHADOW
+        swap to simulation on a mode CHANGE) — the boot alignment must not have
+        altered the hot path."""
+        from nexus_scalp.adapters.mt5.mt5_adapter import DirectMT5Adapter
+        from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
+    
+        real = DirectMT5Adapter()
+        engine = _make_engine(ExecutionMode.LIVE, real, tmp_path=tmp_path)
+        result = engine.set_execution_mode(ExecutionMode.PAPER, source="TEST")
+        assert result["success"] is True
+        assert isinstance(engine.adapter, PaperMT5Adapter)
+&gt;       assert engine.order_manager.adapter is engine.adapter
+E       assert &lt;nexus_scalp.execution.order_manager._OwnershipGatedAdapter object at 0x7f55afaffcd0&gt; is &lt;nexus_scalp.adapters.paper.paper_adapter.PaperMT5Adapter object at 0x7f55af9fc090&gt;
+E        +  where &lt;nexus_scalp.execution.order_manager._OwnershipGatedAdapter object at 0x7f55afaffcd0&gt; = &lt;nexus_scalp.execution.order_manager.OrderLifecycleManager object at 0x7f55afb4d2d0&gt;.adapter
+E        +    where &lt;nexus_scalp.execution.order_manager.OrderLifecycleManager object at 0x7f55afb4d2d0&gt; = &lt;nexus_scalp.application.live_engine.LiveEngine object at 0x7f55afb390d0&gt;.order_manager
+E        +  and   &lt;nexus_scalp.adapters.paper.paper_adapter.PaperMT5Adapter object at 0x7f55af9fc090&gt; = &lt;nexus_scalp.application.live_engine.LiveEngine object at 0x7f55afb390d0&gt;.adapter
+
+tests/unit/test_launcher_paper_boundary_bug212.py:369: AssertionError</failure></testcase><testcase classname="tests.unit.test_launcher_paper_boundary_bug212" name="test_artifact_integrity_gate_rejects_tampered_weights" time="0.434" /></testsuite></testsuites>

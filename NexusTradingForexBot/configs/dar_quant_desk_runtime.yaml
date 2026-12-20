@@ -1,0 +1,42 @@
+# Runtime-compatible first-start profile for the Dar Quant Desk mandate.
+# Starts with live broker data but SHADOW/READ_ONLY execution. The mandate
+# digest must match configs/dar_quant_desk_mandate.yaml exactly.
+# NOTE: the existing runtime still processes execution.symbol only (EURUSD).
+# enabled_symbols is a whitelist, not a multi-symbol scheduler.
+execution:
+  symbol: "EURUSD"
+  mode: "SHADOW"
+  timeframe: "M1"
+  magic_number: 20261213
+  max_slippage_points: 30
+  enabled_symbols:
+    - "EURUSD"
+    - "GBPUSD"
+    - "USDJPY"
+    - "USDCHF"
+    - "AUDUSD"
+    - "USDCAD"
+    - "NZDUSD"
+    - "GBPJPY"
+    - "EURJPY"
+  require_local_authorization: true
+  live_arming_enabled: false
+  authorization_mandate_digest: "8c6ae7d80683f0922a52f577dd4ea08b71ba81e366b9df2753949d3dd72024f5"
+
+risk:
+  risk_per_trade_pct: 0.25
+  max_account_drawdown_pct: 5.0
+  max_concurrent_positions: 3
+  max_spread_points: 0
+  enforce_stop_loss: true
+  daily_loss_budget_pct: 1.0
+  max_aggregate_open_risk_pct: 0.75
+  max_effective_portfolio_leverage: 2.0
+  max_entries_per_eat_day: 6
+  max_entries_per_symbol_per_eat_day: 2
+  risk_day_timezone: "Africa/Dar_es_Salaam"
+  strict_daily_baseline: true
+  allow_min_lot_risk_override: false
+  # max_spread_points=0 is intentionally a deny-all cap until actual broker
+  # symbol-specific spread thresholds are discovered and approved. This profile
+  # remains SHADOW and never uses a fabricated spread limit.

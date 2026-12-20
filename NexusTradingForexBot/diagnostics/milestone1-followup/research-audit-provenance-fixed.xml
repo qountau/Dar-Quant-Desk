@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="1.574" timestamp="2026-12-14T22:50:40.610239+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_research_task4_validation" name="test_rs21_audit_exposes_rejection_reasons" time="1.112" /></testsuite></testsuites>

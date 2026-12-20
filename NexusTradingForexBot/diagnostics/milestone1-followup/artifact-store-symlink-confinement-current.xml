@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="0" skipped="0" tests="1" time="4.294" timestamp="2026-12-15T05:34:53.503543+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_sec_wave_security.TestArtifactStoreContainment" name="test_symlink_escape_refused" time="3.661" /></testsuite></testsuites>

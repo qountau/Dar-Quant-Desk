@@ -1,0 +1,421 @@
+{
+  "tier": "full",
+  "overall_status": "PASS",
+  "duration_ms": 58395.47,
+  "budget_ms": 120000,
+  "check_count": 42,
+  "executed_non_skipped_count": 42,
+  "status_counts": {
+    "PASS": 41,
+    "WARN": 1
+  },
+  "required_runtime_checks": {
+    "MODEL-05": {
+      "status": "PASS",
+      "name": "scaler x feature dim + model width (70/70)",
+      "evidence": {
+        "ok": true,
+        "artifact_source": "deterministic_test_fixture",
+        "artifact_path": "/tmp/nse_smoke_0qcr8nvb/test-only-model/model.pt",
+        "test_only": true,
+        "champion_verification": "NOT_VERIFIED"
+      }
+    },
+    "RUNTIME-01": {
+      "status": "PASS",
+      "name": "LiveEngine service graph (12 services)",
+      "evidence": {
+        "constructed": 12,
+        "effective_feature_dim": 70,
+        "effective_schema_id": "scalp_v3",
+        "runtime_mode": "",
+        "adapter": "PaperMT5Adapter via _GatePaperAdapter (PAPER, no broker IPC)",
+        "persistence": "disposable tmp audit DB + isolated settings DB"
+      }
+    },
+    "RUNTIME-02": {
+      "status": "PASS",
+      "name": "decision cycle (synthetic bars -> risk sizing, zero seam)",
+      "evidence": {
+        "tensor_dim": 70,
+        "probs": [
+          0.006982,
+          0.967769,
+          0.025249
+        ],
+        "regime": "RANGING_MEAN_REVERSION",
+        "action": "SELL_LIMIT",
+        "reason_code": "PREDICTIVE_OB_SELL_LIMIT_EQUILIBRIUM",
+        "decision_stage": "PREDICTIVE_LIMIT_GENERATION",
+        "confidence": 0.0,
+        "risk_volume": 0.0,
+        "execution_seam_calls": 0,
+        "note": "NO_TRADE is a valid completion; no order was placed or placeable"
+      }
+    },
+    "WEB-01": {
+      "status": "PASS",
+      "name": "create_app surface",
+      "evidence": {
+        "ok": true
+      }
+    },
+    "WEB-02": {
+      "status": "PASS",
+      "name": "/health + /api/status",
+      "evidence": {
+        "health_status": 503,
+        "health_verdict": "DEGRADED",
+        "status_state_version": 1,
+        "secret_leak_check": "PASS"
+      }
+    },
+    "RUNTIME-05": {
+      "status": "PASS",
+      "name": "graceful shutdown (workers drained, audit flushed)",
+      "evidence": {
+        "workers_stopped": true,
+        "adapter_disconnected": true,
+        "audit_flushed": true,
+        "background_tasks_pending": 0,
+        "note": "engine that boots must also stop cleanly (certification requirement)"
+      }
+    },
+    "SHADOW-05": {
+      "status": "PASS",
+      "name": "order_send isolation (seam count == 0) + deploy gate",
+      "evidence": {
+        "order_send_isolation": "PASS (runtime seam count = 0)",
+        "mt5_module_loaded_in_gate_process": false,
+        "forensic_deploy_gate": {
+          "status": "UNKNOWN",
+          "blocking": []
+        }
+      }
+    },
+    "LIFE-06": {
+      "status": "PASS",
+      "name": "restart (second LiveEngine after first shutdown)",
+      "evidence": {
+        "ok": true
+      }
+    },
+    "LIFE-01": {
+      "status": "PASS",
+      "name": "STOPPED->STARTING->READY->RUNNING->SHUTDOWN->STOPPED",
+      "evidence": {
+        "ok": true
+      }
+    },
+    "IDENT-01": {
+      "status": "PASS",
+      "name": "artifact->scaler->bundle->serving identity chain",
+      "evidence": {
+        "ok": true
+      }
+    }
+  },
+  "test_model": {
+    "source": "deterministic_test_fixture",
+    "test_only": true,
+    "champion_verification": "NOT_VERIFIED"
+  },
+  "runtime_mode": "PAPER",
+  "execution_seam_calls": 0,
+  "checks": [
+    {
+      "id": "BOOTSTRAP-06",
+      "layer": "L0",
+      "status": "PASS",
+      "name": "required files present",
+      "reason": ""
+    },
+    {
+      "id": "BOOTSTRAP-08",
+      "layer": "L0",
+      "status": "PASS",
+      "name": "entrypoints py_compile",
+      "reason": ""
+    },
+    {
+      "id": "BOOTSTRAP-02",
+      "layer": "L0",
+      "status": "PASS",
+      "name": "critical imports",
+      "reason": ""
+    },
+    {
+      "id": "BOOTSTRAP-03",
+      "layer": "L0",
+      "status": "PASS",
+      "name": "config load + PAPER default + secret masking",
+      "reason": ""
+    },
+    {
+      "id": "BOOTSTRAP-07",
+      "layer": "L0",
+      "status": "PASS",
+      "name": "required directories",
+      "reason": ""
+    },
+    {
+      "id": "BOOTSTRAP-08",
+      "layer": "L0",
+      "status": "PASS",
+      "name": "version identity",
+      "reason": ""
+    },
+    {
+      "id": "FEATURE-04",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "70D schema contract (id/dim/hash)",
+      "reason": ""
+    },
+    {
+      "id": "FEATURE-01",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "schema registry strict (50D/70D + unknown raises)",
+      "reason": ""
+    },
+    {
+      "id": "FEATURE-15",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "inference rejection codes (10 reachable)",
+      "reason": ""
+    },
+    {
+      "id": "FEATURE-06",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "50D finite & bounded & deterministic",
+      "reason": ""
+    },
+    {
+      "id": "FEATURE-11",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "70D assembly (Base|News|Liquidity) + hash validate",
+      "reason": ""
+    },
+    {
+      "id": "MODEL-05",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "scaler x feature dim + model width (70/70)",
+      "reason": ""
+    },
+    {
+      "id": "SEC-04",
+      "layer": "L1",
+      "status": "PASS",
+      "name": "safety defaults (PAPER default, LIVE guard surface)",
+      "reason": ""
+    },
+    {
+      "id": "POLICY-01",
+      "layer": "L2",
+      "status": "PASS",
+      "name": "full chain Tick->50D->70D->Model->Policy->Risk->Accounting (real seams)",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-01",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "wrong model dimension blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-02",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "wrong scaler dimension blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-03",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "wrong schema hash blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-06",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "NaN feature blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-07",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "Inf feature blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-08",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "out-of-range feature blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-09",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "liquidity unavailable blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-10",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "news unavailable blocked",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-13",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "NO_TRADE not sized (risk rejects)",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-14",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "excessive exposure clamped (HARD_MAX_LOTS)",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-20",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "research execution boundary (AST)",
+      "reason": ""
+    },
+    {
+      "id": "SAFETY-19",
+      "layer": "L4",
+      "status": "PASS",
+      "name": "LIVE not auto-entered (PAPER enforced)",
+      "reason": ""
+    },
+    {
+      "id": "RUNTIME-01",
+      "layer": "L3",
+      "status": "PASS",
+      "name": "LiveEngine service graph (12 services)",
+      "reason": ""
+    },
+    {
+      "id": "RUNTIME-02",
+      "layer": "L3",
+      "status": "PASS",
+      "name": "decision cycle (synthetic bars -> risk sizing, zero seam)",
+      "reason": ""
+    },
+    {
+      "id": "WEB-02",
+      "layer": "L3",
+      "status": "PASS",
+      "name": "/health + /api/status",
+      "reason": ""
+    },
+    {
+      "id": "WEB-01",
+      "layer": "L3",
+      "status": "PASS",
+      "name": "create_app surface",
+      "reason": ""
+    },
+    {
+      "id": "RUNTIME-05",
+      "layer": "L3",
+      "status": "PASS",
+      "name": "graceful shutdown (workers drained, audit flushed)",
+      "reason": ""
+    },
+    {
+      "id": "SHADOW-05",
+      "layer": "L3",
+      "status": "PASS",
+      "name": "order_send isolation (seam count == 0) + deploy gate",
+      "reason": ""
+    },
+    {
+      "id": "LIFE-06",
+      "layer": "lifecycle",
+      "status": "PASS",
+      "name": "restart (second LiveEngine after first shutdown)",
+      "reason": ""
+    },
+    {
+      "id": "LIFE-01",
+      "layer": "lifecycle",
+      "status": "PASS",
+      "name": "STOPPED->STARTING->READY->RUNNING->SHUTDOWN->STOPPED",
+      "reason": ""
+    },
+    {
+      "id": "FLOW-01",
+      "layer": "dataflow",
+      "status": "PASS",
+      "name": "tick->features->inference->policy->risk->accounting chain complete (correlation IDs)",
+      "reason": ""
+    },
+    {
+      "id": "HOT-01",
+      "layer": "hotpath",
+      "status": "PASS",
+      "name": "no sync DB on tick path (queue put <5ms, no sqlite in _process_tick_pipeline)",
+      "reason": ""
+    },
+    {
+      "id": "AUTH-01",
+      "layer": "authority",
+      "status": "PASS",
+      "name": "research/shadow/training have zero order authority (AST scan)",
+      "reason": ""
+    },
+    {
+      "id": "AUTH-02",
+      "layer": "authority",
+      "status": "PASS",
+      "name": "shadow/paper seam count == 0",
+      "reason": ""
+    },
+    {
+      "id": "IDENT-01",
+      "layer": "identity",
+      "status": "PASS",
+      "name": "artifact->scaler->bundle->serving identity chain",
+      "reason": ""
+    },
+    {
+      "id": "DETERM-01",
+      "layer": "determinism",
+      "status": "PASS",
+      "name": "same bars -> same 50D (repeat)",
+      "reason": ""
+    },
+    {
+      "id": "api_readiness",
+      "layer": "budget",
+      "status": "WARN",
+      "name": "budget api_readiness exceeded",
+      "reason": "5784.9ms > 1000ms: /health responds <1s"
+    },
+    {
+      "id": "TAX-01",
+      "layer": "taxonomy",
+      "status": "PASS",
+      "name": "status taxonomy + no-false-green gate",
+      "reason": ""
+    }
+  ]
+}

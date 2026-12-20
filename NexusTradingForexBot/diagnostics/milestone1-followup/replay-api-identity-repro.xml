@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="3" skipped="0" tests="3" time="20.615" timestamp="2026-12-14T22:49:24.925351+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_replay_api_routes" name="test_session_create_and_identity" time="4.028"><failure message="assert 500 == 200&#10; +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code">client = &lt;starlette.testclient.TestClient object at 0x7f6c24a4ae10&gt;
+
+    def test_session_create_and_identity(client: TestClient) -&gt; None:
+        r = client.post("/api/replay/session", json=_session_payload())
+&gt;       assert r.status_code == 200
+E       assert 500 == 200
+E        +  where 500 = &lt;Response [500 Internal Server Error]&gt;.status_code
+
+tests/unit/test_replay_api_routes.py:96: AssertionError</failure></testcase><testcase classname="tests.unit.test_replay_api_routes" name="test_control_step_play_state" time="0.013"><failure message="KeyError: 'replay_id'">client = &lt;starlette.testclient.TestClient object at 0x7f6c24a4ae10&gt;
+
+    def test_control_step_play_state(client: TestClient) -&gt; None:
+&gt;       s = client.post("/api/replay/session", json=_session_payload()).json()["replay_id"]
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'replay_id'
+
+tests/unit/test_replay_api_routes.py:115: KeyError</failure></testcase><testcase classname="tests.unit.test_replay_api_routes" name="test_report_endpoint" time="0.010"><failure message="KeyError: 'replay_id'">client = &lt;starlette.testclient.TestClient object at 0x7f6c24a4ae10&gt;
+
+    def test_report_endpoint(client: TestClient) -&gt; None:
+&gt;       s = client.post("/api/replay/session", json=_session_payload()).json()["replay_id"]
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'replay_id'
+
+tests/unit/test_replay_api_routes.py:147: KeyError</failure></testcase></testsuite></testsuites>

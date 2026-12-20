@@ -1,0 +1,40 @@
+name: MT5 Read-Only Windows Tooling
+
+# READ-ONLY SAFETY CONTRACT. This workflow deliberately performs no terminal
+# install/launch, no login, no account switch, and no broker mutations. A GitHub
+# runner is not the user's existing terminal and cannot certify their account.
+# Real terminal evidence is collected only by the local verify-mt5-readonly.ps1.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  mt5-readonly-tooling:
+    name: MT5 Read-Only Tooling Contracts
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install test runner only
+        run: python -m pip install --disable-pip-version-check pytest
+
+      - name: Test read-only evidence and no-mutation contract
+        run: python -m pytest -q tests/unit/test_mt5_readonly_evidence.py tests/ci/test_mt5_native_cert_contract.py
+
+      - name: Compile Windows bridge and verifier
+        run: python -m compileall -q tools/mt5_local_bridge scripts/windows/mt5_native_cert.py

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="4" time="123.635" timestamp="2026-12-15T05:28:29.307863+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_runtime_gate.TestEndToEndSubprocess" name="test_evidence_artifact_written" time="59.237"><failure message="json.decoder.JSONDecodeError: Extra data: line 222 column 1 (char 6106)">self = &lt;tests.unit.test_runtime_gate.TestEndToEndSubprocess object at 0x7f83c03093d0&gt;
+tmp_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/runtime-gate-baseline-four-fixed/test_evidence_artifact_written0')
+
+    def test_evidence_artifact_written(self, tmp_path):
+        code, out = _run_gate("--test-fixture-model", "--json", "--fast")
+        assert code == rg.EXIT_CERTIFIED
+        first = out.find("{")
+&gt;       report = json.loads(out[first:])
+                 ^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/unit/test_runtime_gate.py:521: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = &lt;json.decoder.JSONDecoder object at 0x7f83ca14fb50&gt;
+s = '{\n  "gate_version": "1.0.0",\n  "timestamp": "2026-12-15T05:29:29.082452+00:00",\n  "git_commit": "5bc2a003",\n  "ap...15 05:29:27 [info     ] [LIQUIDITY] event=FEATURE_CALCULATION_OK source=LIVE_MARKET_STATE latency_ms=105.95 bars=240\n'
+_w = &lt;built-in method match of re.Pattern object at 0x7f83ca121150&gt;
+
+    def decode(self, s, _w=WHITESPACE.match):
+        """Return the Python representation of ``s`` (a ``str`` instance
+        containing a JSON document).
+    
+        """
+        obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+        end = _w(s, end).end()
+        if end != len(s):
+&gt;           raise JSONDecodeError("Extra data", s, end)
+E           json.decoder.JSONDecodeError: Extra data: line 222 column 1 (char 6106)
+
+../.local/share/uv/python/cpython-3.11.18-linux-x86_64-gnu/lib/python3.11/json/decoder.py:340: JSONDecodeError</failure></testcase><testcase classname="tests.unit.test_runtime_gate.TestEndToEndSubprocess" name="test_fast_gate_certifies" time="42.269" /><testcase classname="tests.unit.test_runtime_gate.TestEndToEndSubprocess" name="test_full_gate_certifies_real_runtime" time="17.775" /><testcase classname="tests.unit.test_runtime_gate.TestFailureInjection" name="test_missing_model" time="3.271" /></testsuite></testsuites>

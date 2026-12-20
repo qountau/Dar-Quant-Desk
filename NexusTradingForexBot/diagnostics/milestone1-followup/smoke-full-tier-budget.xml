@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="1" skipped="0" tests="1" time="57.049" timestamp="2026-12-15T05:04:42.746256+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_smoke_self.TestDurationGuard" name="test_full_smoke_under_budget" time="56.186"><failure message="AssertionError: full smoke produced only 37 checks — want ≥40&#10;assert 37 &gt;= 40&#10; +  where 37 = len([CheckRecord(id='BOOTSTRAP-06', layer='L0', name='required files present', status='PASS', duration_ms=0.08135500002026...', expected='version != unknown', observed='', evidence={'ok': True}, safe_action='', suggested_investigation=''), ...])&#10;[+1 more line; full report in element text]">self = &lt;tests.unit.test_smoke_self.TestDurationGuard object at 0x7f719028aa90&gt;
+
+    def test_full_smoke_under_budget(self) -&gt; None:
+        # Full tier boots real LiveEngine — guard against hanging
+        rpt = run_smoke(tier="full")
+        assert rpt.duration_ms &lt; 120_000, (
+            f"full smoke took {rpt.duration_ms:.0f} ms — budget 120s exceeded"
+        )
+        # Must produce the full complement of checks
+&gt;       assert len(rpt.checks) &gt;= 40, (
+            f"full smoke produced only {len(rpt.checks)} checks — want ≥40"
+        )
+E       AssertionError: full smoke produced only 37 checks — want ≥40
+E       assert 37 &gt;= 40
+E        +  where 37 = len([CheckRecord(id='BOOTSTRAP-06', layer='L0', name='required files present', status='PASS', duration_ms=0.08135500002026...', expected='version != unknown', observed='', evidence={'ok': True}, safe_action='', suggested_investigation=''), ...])
+E        +    where [CheckRecord(id='BOOTSTRAP-06', layer='L0', name='required files present', status='PASS', duration_ms=0.08135500002026...', expected='version != unknown', observed='', evidence={'ok': True}, safe_action='', suggested_investigation=''), ...] = SmokeReport(run_id='smoke-20261215T050443-54b547ff', git_commit='5bc2a003', version='9.0.24', timestamp='2026-12-15T05...alp_v3', 'dimension': 70, 'hash': '235b8fccc96b7e0e'}, adapter_identity={'mode': 'PAPER', 'seam_calls': 0}, summary={}).checks
+
+tests/unit/test_smoke_self.py:275: AssertionError</failure></testcase></testsuite></testsuites>

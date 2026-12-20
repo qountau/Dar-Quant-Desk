@@ -1,0 +1,92 @@
+# TEMPLATE ONLY — local read-only MT5 evidence profile, not consumed by the trading runtime.
+# It attaches to the already-open terminal and does not store credentials or login.
+schema_version: 1
+mode: READ_ONLY
+broker_id: "LOCAL_TERMINAL_DISCOVERED_AT_RUNTIME"
+
+terminal:
+  auto_discover_existing_only: true
+  launch_terminal: false
+  login_or_switch_account: false
+  account_identity_state: PENDING_LOCAL_APPROVAL
+  require_operator_confirmation_before_profile_creation: true
+
+symbols:
+  approved_forex_pairs:
+    - EURUSD
+    - GBPUSD
+    - USDJPY
+    - USDCHF
+    - AUDUSD
+    - USDCAD
+    - NZDUSD
+    - GBPJPY
+    - EURJPY
+  broker_aliases:
+    EURUSD: null
+    GBPUSD: null
+    USDJPY: null
+    USDCHF: null
+    AUDUSD: null
+    USDCAD: null
+    NZDUSD: null
+    GBPJPY: null
+    EURJPY: null
+  xauusd_enabled: false
+  timeframes: [M1, M5, M15, H1]
+  require_operator_resolution_if_ambiguous: true
+
+clock:
+  display_timezone: Africa/Dar_es_Salaam
+  display_utc_offset: "+03:00"
+  display_dst: false
+  canonical_storage_timezone: UTC
+  derive_broker_offset_from_terminal_time: true
+
+market_controls:
+  sessions: BROKER_DISCOVERED_WHEN_AVAILABLE
+  reject_if_broker_session_unknown: true
+  spread_limit_points: null # No approved numeric threshold; block new entries.
+  volatility_limit: null # No approved numeric threshold; block new entries.
+  news_calendar_source: null # No paid service; absent/stale means entry unavailable.
+  news_blackout_minutes_before: null
+  news_blackout_minutes_after: null
+  stale_market_data_blocks_entries: true
+  rollover_window: null
+
+risk_guardrails:
+  risk_per_trade_percent: 0.25
+  daily_loss_limit_percent: 1.0
+  max_overall_drawdown_percent: 5.0
+  max_aggregate_open_risk_percent: 0.75
+  max_effective_portfolio_leverage: 2.0
+  max_concurrent_positions: 3
+  max_accepted_entries_per_eat_day: 6
+  max_accepted_entries_per_symbol_per_eat_day: 2
+  timezone: Africa/Dar_es_Salaam
+  daily_baseline: EAT_DAY_START_ACTUAL_EQUITY
+  fail_closed_if_baseline_unknown: true
+  include_manual_positions: true
+  block_if_unprotected_position: true
+  reject_if_stop_risk_or_currency_conversion_unknown: true
+  entries_enabled: false
+  live_arming_enabled: false
+
+research:
+  historical_data_source: ACTIVE_MT5_BROKER_ONLY
+  tick_history_priority: true
+  timeframes: [M1, M5, M15, H1]
+  no_synthetic_production_data: true
+  incremental_download: true
+
+supervision:
+  health_check_seconds: 2
+  reconnect_to_existing_terminal: true
+  launch_terminal_after_crash: false
+  stop_new_entries_on_disconnect: true
+  reconcile_account_and_history_before_any_future_execution: true
+  trading_enabled: false
+
+# This profile is valid for READ_ONLY collection only. Unresolved symbols, spread/
+# volatility policy, event source, currency concentration approval and EAT baseline
+# recovery remain entry blockers; they must not be populated with guessed values.

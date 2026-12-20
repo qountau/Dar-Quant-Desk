@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="4" time="10.087" timestamp="2026-12-15T04:57:36.440135+00:00" hostname="e2b.local"><testcase classname="tests.unit.test_runtime_failure_injection" name="test_fi5_corrupt_scaler_sidecar_end_to_end" time="3.207"><failure message="nexus_scalp.model_lifecycle.serving_contract.IncompatibleArtifactError: SCALER_DIMENSION_MISMATCH: m.pt">tmp_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/scaler-corrupt-degraded-contracts/test_fi5_corrupt_scaler_sideca0')
+
+    def test_fi5_corrupt_scaler_sidecar_end_to_end(tmp_path) -&gt; None:
+        """FI-5: unreadable sidecar -&gt; corrupt flag -&gt; infer_probabilities refuses."""
+    
+        model_path = tmp_path / "m.pt"
+        _write_weight_file(model_path)
+        model_path.with_suffix(".scaler.npz").write_bytes(b"not-an-npz-file")
+    
+        from nexus_scalp.application.live.model_bundle_store import ModelBundleStore
+        from nexus_scalp.application.live_engine import ModelBundle, ScalerBundle
+    
+        surface = _EngineSurface()
+&gt;       bundle = ModelBundleStore._load_or_create_bundle(
+            surface, model_path=model_path, force_fresh=False
+        )
+
+tests/unit/test_runtime_failure_injection.py:588: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/application/live/model_bundle_store.py:186: in _load_or_create_bundle
+    model = self._load_or_initialize_model_weights(
+tests/unit/test_runtime_failure_injection.py:564: in _load_or_initialize_model_weights
+    return ModelBundleStore._load_or_initialize_model_weights(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/application/live/model_bundle_store.py:356: in _load_or_initialize_model_weights
+    require_serving_contract(model_path)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+model_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/scaler-corrupt-degraded-contracts/test_fi5_corrupt_scaler_sideca0/m.pt')
+registry_row = None
+
+    def require_serving_contract(
+        model_path: Path | str, *, registry_row: dict[str, Any] | None = None
+    ) -&gt; ContractVerdict:
+        """Fail-closed wrapper: raises unless the artifact satisfies the contract."""
+        verdict = validate_serving_contract(model_path, registry_row=registry_row)
+        if not verdict.ok:
+&gt;           raise IncompatibleArtifactError(verdict)
+E           nexus_scalp.model_lifecycle.serving_contract.IncompatibleArtifactError: SCALER_DIMENSION_MISMATCH: m.pt
+
+src/nexus_scalp/model_lifecycle/serving_contract.py:330: IncompatibleArtifactError</failure></testcase><testcase classname="tests.unit.test_runtime_failure_injection" name="test_fi5_wrong_width_scaler_sidecar_is_flagged_corrupt" time="0.180"><failure message="nexus_scalp.model_lifecycle.serving_contract.IncompatibleArtifactError: SCALER_DIMENSION_MISMATCH: m50.pt">tmp_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/scaler-corrupt-degraded-contracts/test_fi5_wrong_width_scaler_si0')
+
+    def test_fi5_wrong_width_scaler_sidecar_is_flagged_corrupt(tmp_path) -&gt; None:
+        """FI-5b: a width-mismatched sidecar (70 vs 50) is corrupt, not cold-start."""
+    
+        import numpy as _np
+    
+        model_path = tmp_path / "m50.pt"
+        _write_weight_file(model_path, num_features=50)
+        _np.savez(
+            model_path.with_suffix(".scaler.npz"),
+            mean=_np.zeros(70, dtype=_np.float32),
+            std=_np.ones(70, dtype=_np.float32),
+        )
+    
+        from nexus_scalp.application.live.model_bundle_store import ModelBundleStore
+    
+        surface = _EngineSurface()
+&gt;       bundle = ModelBundleStore._load_or_create_bundle(
+            surface, model_path=model_path, force_fresh=False
+        )
+
+tests/unit/test_runtime_failure_injection.py:632: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+src/nexus_scalp/application/live/model_bundle_store.py:186: in _load_or_create_bundle
+    model = self._load_or_initialize_model_weights(
+tests/unit/test_runtime_failure_injection.py:564: in _load_or_initialize_model_weights
+    return ModelBundleStore._load_or_initialize_model_weights(self, *args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+src/nexus_scalp/application/live/model_bundle_store.py:356: in _load_or_initialize_model_weights
+    require_serving_contract(model_path)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+model_path = PosixPath('/var/tmp/dar-quant-local/.pytest-tmp/scaler-corrupt-degraded-contracts/test_fi5_wrong_width_scaler_si0/m50.pt')
+registry_row = None
+
+    def require_serving_contract(
+        model_path: Path | str, *, registry_row: dict[str, Any] | None = None
+    ) -&gt; ContractVerdict:
+        """Fail-closed wrapper: raises unless the artifact satisfies the contract."""
+        verdict = validate_serving_contract(model_path, registry_row=registry_row)
+        if not verdict.ok:
+&gt;           raise IncompatibleArtifactError(verdict)
+E           nexus_scalp.model_lifecycle.serving_contract.IncompatibleArtifactError: SCALER_DIMENSION_MISMATCH: m50.pt
+
+src/nexus_scalp/model_lifecycle/serving_contract.py:330: IncompatibleArtifactError</failure></testcase><testcase classname="tests.unit.test_runtime_failure_injection" name="test_fi6_degenerate_std_scaler_is_degraded_not_corrupt" time="0.174" /><testcase classname="tests.unit.test_fault_injection_observability" name="test_f3_corrupted_scaler_artifact_is_loud_not_silent" time="1.665" /></testsuite></testsuites>
