@@ -24,13 +24,13 @@ class _Adapter:
 
 
 class Shell:  # hosts the REAL engine methods
-    from nexus_scalp.application.live_engine import LiveEngine as _LE
-    arm_live_execution = _LE.arm_live_execution
-    disarm_live_execution = _LE.disarm_live_execution
-    approve_connected_account = _LE.approve_connected_account
-    _configured_execution_mode = _LE._configured_execution_mode
-    _current_execution_account_fingerprint = _LE._current_execution_account_fingerprint
-    _audit_authorization = _LE._audit_authorization
+    from nexus_scalp.application.live_engine import LiveEngine as _live_engine
+    arm_live_execution = _live_engine.arm_live_execution
+    disarm_live_execution = _live_engine.disarm_live_execution
+    approve_connected_account = _live_engine.approve_connected_account
+    _configured_execution_mode = _live_engine._configured_execution_mode
+    _current_execution_account_fingerprint = _live_engine._current_execution_account_fingerprint
+    _audit_authorization = _live_engine._audit_authorization
 
     def __init__(self, mode="PAPER", flag=False, auth=True):
         self.config = SimpleNamespace(execution=SimpleNamespace(

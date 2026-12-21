@@ -4,6 +4,7 @@ ALL broker data here is FIXTURE data (class name says so). Fixtures are never
 presented as authentic broker activity.
 """
 import asyncio
+from typing import ClassVar
 
 from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 
@@ -11,7 +12,7 @@ from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 class FixtureBrokerAdapter:
     """Labeled fixture: simulates an MT5 adapter catalogue (NOT broker data)."""
 
-    CATALOG = ["EURUSDm", "GBPUSDm", "XAUUSDm", "USDJPYm", "XAUUSD.a"]
+    CATALOG: ClassVar[list[str]] = ["EURUSDm", "GBPUSDm", "XAUUSDm", "USDJPYm", "XAUUSD.a"]
 
     def _list_broker_symbols(self):
         return list(self.CATALOG)
@@ -24,7 +25,7 @@ class FixtureBrokerAdapter:
         return {"digits": 2 if xau else (3 if "JPY" in name else 5),
                 "contract_size": 100 if xau else 100000,
                 "tick_size": 0.01 if xau else 0.00001,
-                "tick_value": 1.0 if xau else 1.0,
+                "tick_value": 1.0,
                 "volume_min": 0.01, "volume_step": 0.01, "volume_max": 5.0,
                 "trade_mode": 4}
 

@@ -1585,28 +1585,28 @@ def register_diagnostics_state_routes(
             return action()
         except ConfirmationMismatchError as exc:
             raise HTTPException(status_code=422,
-                                detail={"error": "CONFIRMATION_MISMATCH", "detail": str(exc)})
+                                detail={"error": "CONFIRMATION_MISMATCH", "detail": str(exc)}) from exc
         except IllegalStateError as exc:
             raise HTTPException(status_code=409,
-                                detail={"error": "ILLEGAL_STATE", "detail": str(exc)})
+                                detail={"error": "ILLEGAL_STATE", "detail": str(exc)}) from exc
         except AuthorizationUnavailableError as exc:
             raise HTTPException(status_code=503,
-                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)})
+                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)}) from exc
         except PermissionError as exc:
             raise HTTPException(status_code=403,
-                                detail={"error": "LIVE_NOT_AUTHORIZED", "detail": str(exc)})
+                                detail={"error": "LIVE_NOT_AUTHORIZED", "detail": str(exc)}) from exc
         except (ValueError, KeyError) as exc:
             raise HTTPException(status_code=422,
-                                detail={"error": "VALIDATION_ERROR", "detail": str(exc)})
+                                detail={"error": "VALIDATION_ERROR", "detail": str(exc)}) from exc
         except (TimeoutError, OSError) as exc:
             raise HTTPException(status_code=503,
-                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)})
-        except Exception:
+                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)}) from exc
+        except Exception as exc:
             _log_unexpected_auth_error(label)
             raise HTTPException(status_code=500,
                                 detail={"error": "INTERNAL_ERROR",
                                         "detail": f"unexpected {label} failure — "
-                                                  f"traceback written to logs/error"})
+                                                  f"traceback written to logs/error"}) from exc
 
     @app.get("/api/engine/authorization")
     def get_execution_authorization(request: Request) -> dict[str, Any]:

@@ -220,7 +220,8 @@ class TestBug240EngineWideExposure:
             assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3), \
                 "engine-wide cap 3 must block once 3 exposures are open"
         finally:
-            for t in tickets: manager.close_position_manual(ticket=t)
+            for t in tickets:
+                manager.close_position_manual(ticket=t)
 
     def test_cross_symbol_third_exposure_allowed(self) -> None:
         """RGC-001: 2 open exposures leave the mandate's 3rd slot free."""
@@ -236,7 +237,8 @@ class TestBug240EngineWideExposure:
         try:
             assert manager._is_exposure_available(symbol="XAUUSD") is (base + 2 < 3)
         finally:
-            for t in tickets: manager.close_position_manual(ticket=t)
+            for t in tickets:
+                manager.close_position_manual(ticket=t)
 
     def test_same_symbol_position_blocks_dispatch(self) -> None:
         """RGC-001 boundary: same-symbol exposures fill the engine-wide cap
@@ -253,7 +255,8 @@ class TestBug240EngineWideExposure:
         try:
             assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3)
         finally:
-            for t in tickets: manager.close_position_manual(ticket=t)
+            for t in tickets:
+                manager.close_position_manual(ticket=t)
 
     def test_exposure_free_when_flat(self) -> None:
         _paper, _audit, manager = _make_manager()

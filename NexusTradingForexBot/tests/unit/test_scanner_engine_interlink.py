@@ -1,12 +1,13 @@
 """Scanner<->engine interlink tests (FIXTURE engine/adapter — never broker data)."""
 import asyncio
+from typing import ClassVar
 
 from nexus_scalp.application.live import scanner_integration as si
 from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 
 
 class FixtureBrokerAdapter:
-    CATALOG = ["EURUSDm", "GBPUSDm", "XAUUSDm"]
+    CATALOG: ClassVar[list[str]] = ["EURUSDm", "GBPUSDm", "XAUUSDm"]
 
     def _list_broker_symbols(self):
         return list(self.CATALOG)
@@ -26,7 +27,7 @@ class FixtureBrokerAdapter:
 
 
 class _ExecCfg:
-    enabled_symbols = ["XAUUSD"]
+    enabled_symbols: ClassVar[list[str]] = ["XAUUSD"]
 
 
 class _Cfg:
@@ -34,7 +35,7 @@ class _Cfg:
 
 
 class _Policy:
-    enabled_symbols = ["XAUUSD"]
+    enabled_symbols: ClassVar[list[str]] = ["XAUUSD"]
 
 
 class StubEngine:

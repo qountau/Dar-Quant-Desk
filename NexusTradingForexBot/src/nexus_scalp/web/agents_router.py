@@ -133,9 +133,9 @@ def install_agents_router(app) -> None:
         from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, age_seconds, envelope
         out = []
         for r in rows:
-            r = dict(r)
-            r["evidence"] = _json.loads(r.get("evidence") or "{}")
-            out.append(r)
+            row = dict(r)
+            row["evidence"] = _json.loads(r.get("evidence") or "{}")
+            out.append(row)
         return envelope({"setups": out, "ai_provider":
                          out[0].get("ai_provider") if out else "NOT_CONFIGURED"},
                         source=SOURCE_DB_RECORDED,

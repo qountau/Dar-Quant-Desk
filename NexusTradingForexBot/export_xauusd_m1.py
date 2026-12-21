@@ -8,7 +8,6 @@ TERMINAL = r"C:\Program Files\MetaTrader 5\terminal64.exe"
 SYMBOL = "XAUUSD"
 OUT = Path(r"D:\Dar-Quant-Desk\NexusTradingForexBot\data\raw\XAUUSD_M1.parquet")
 
-UTC = UTC
 START = datetime(2026, 5, 1, tzinfo=UTC)
 END = datetime(2026, 8, 18, tzinfo=UTC)
 

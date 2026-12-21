@@ -210,8 +210,10 @@ def _bar_to_dict(b: Any) -> dict[str, Any] | None:
                 return d[n]
         return None
     ts = pick("time", "t", "ts", "timestamp")
-    o = pick("open", "o"); h = pick("high", "h")
-    l = pick("low", "l"); c = pick("close", "c")
+    o = pick("open", "o")
+    h = pick("high", "h")
+    l = pick("low", "l")
+    c = pick("close", "c")
     if None in (ts, o, h, l, c):
         return None
     vol = pick("volume", "tick_volume", "real_volume", "v")

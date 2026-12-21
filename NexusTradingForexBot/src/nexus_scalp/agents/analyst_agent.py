@@ -118,15 +118,20 @@ class TechnicalAnalystAgent:
         score = 40.0
         reasons = [pattern.replace("_", " ").title()]
         if (side == "BUY" and mom > 0) or (side == "SELL" and mom < 0):
-            score += 15; reasons.append("momentum aligned")
+            score += 15
+            reasons.append("momentum aligned")
         if (side == "BUY" and rsi_v > 50) or (side == "SELL" and rsi_v < 50):
-            score += 10; reasons.append(f"RSI {rsi_v:.1f} supportive")
+            score += 10
+            reasons.append(f"RSI {rsi_v:.1f} supportive")
         if macd_h is not None and ((side == "BUY" and macd_h > 0) or (side == "SELL" and macd_h < 0)):
-            score += 10; reasons.append("MACD histogram aligned")
+            score += 10
+            reasons.append("MACD histogram aligned")
         if (side == "BUY" and reg == "UPTREND") or (side == "SELL" and reg == "DOWNTREND"):
-            score += 10; reasons.append(f"regime {reg}")
+            score += 10
+            reasons.append(f"regime {reg}")
         if a / pip > 8:
-            score += 5; reasons.append(f"volatility {a/pip:.0f}p ATR")
+            score += 5
+            reasons.append(f"volatility {a/pip:.0f}p ATR")
 
         evidence = {
             "ema20": e20[-1], "ema50": e50[-1],

@@ -276,7 +276,10 @@ def test_backtest_refuses_without_bars():
     from nexus_scalp.agents.backtest import run_backtest
     class Down(FakeGateway):
         class _St2:
-            connected = False; mode = "OFFLINE"; source = None; detail = "down"
+            connected = False
+            mode = "OFFLINE"
+            source = None
+            detail = "down"
             def as_dict(self): return {"connected": False, "mode": "OFFLINE", "source": None, "detail": "down"}
         status = _St2()
     r = run_backtest(Down(), "EURUSD")
@@ -311,7 +314,8 @@ def test_engine_news_ingest_and_blackout_window(store, tmp_path):
     conn.execute("INSERT INTO calendar_events VALUES ('e2','','Old event','US',?,"
                  "'HIGH','fed','','','UTC','done','','','','x')",
                  (iso(now - timedelta(hours=48)),))
-    conn.commit(); conn.close()
+    conn.commit()
+    conn.close()
     assert research.ingest_from_engine(db) == 2
     assert research.blackout_active() is True          # fresh HIGH blocks
     store.execute("UPDATE tf_research SET ts_utc=? WHERE headline='US CPI'",
