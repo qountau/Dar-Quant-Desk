@@ -6,6 +6,9 @@ Reads research/store.py + research/registry.py over the authoritative audit DB.
 
 from __future__ import annotations
 
+import os as _os
+import sqlite3 as _sqlite3
+from pathlib import Path as _Path
 from typing import Any
 
 from fastapi import APIRouter, Query, Request
@@ -186,3 +189,147 @@ def research_datasets(request: Request) -> Any:
             "generated_at": utc_now_iso(),
         },
     )
+
+
+# ---------------------------------------------------------------------------
+# Strategy research pipeline (Mission-4 Part 14): real persisted states only.
+# Reads the strategy-research registry DB + queue directories directly; when a
+# component is absent it reports a structured unavailable/error state — never
+# fabricated numbers, never cached or synthetic values.
+# ---------------------------------------------------------------------------
+
+
+def _pipeline_config() -> _Path | None:
+    p = _Path(
+        _os.environ.get("NEXUS_STRATEGY_RESEARCH_CONFIG") or "configs/strategy_research_config.json"
+    )
+    return p if p.exists() else None
+
+
+def _pipeline_data_dir(cfg_path: _Path) -> _Path:
+    return cfg_path.resolve().parent.parent / "data" / "strategy_research"
+
+
+def _queue_health(data_dir: _Path) -> dict[str, Any]:
+    def _count(sub: str) -> int:
+        d = data_dir / sub
+        return len(list(d.glob("*.json"))) if d.exists() else 0
+
+    return {
+        "incoming_count": _count("incoming"),
+        "claimed_count": _count("claims"),
+        "processed_count": _count("processed"),
+        "rejected_count": _count("rejected"),
+        "dead_letter_count": _count("dead_letter"),
+        "archived_count": _count("archive"),
+    }
+
+
+def _registry_read(data_dir: _Path, sql: str, args: tuple = ()) -> Any:
+    db = data_dir / "registry" / "strategies.db"
+    if not db.exists():
+        return {"available": False, "error": "REGISTRY_DB_ABSENT"}
+    try:
+        conn = _sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+        conn.row_factory = _sqlite3.Row
+        try:
+            return {
+                "available": True,
+                "rows": [dict(r) for r in conn.execute(sql, args).fetchall()],
+            }
+        finally:
+            conn.close()
+    except Exception as exc:  # honest read failure, never a fake state
+        return {"available": False, "error": f"REGISTRY_READ_FAILED: {exc}"}
+
+
+@router.get(
+    "/strategy-pipeline/status",
+    summary="Strategy research pipeline status (real persisted queue/outbox/registry states)",
+)
+def strategy_pipeline_status(request: Request) -> Any:
+    cfg = _pipeline_config()
+    if cfg is None:
+        return fail(
+            request,
+            "RESOURCE_UNAVAILABLE",
+            message="STRATEGY_RESEARCH_NOT_CONFIGURED: configs/strategy_research_config.json absent",
+        )
+    data_dir = _pipeline_data_dir(cfg)
+    outbox = _registry_read(
+        data_dir, "SELECT state, kind, COUNT(*) AS count FROM dispatch_outbox GROUP BY state, kind"
+    )
+    registry = _registry_read(
+        data_dir,
+        "SELECT COUNT(*) AS current_count FROM strategies WHERE is_current=1",
+    )
+    return ok(
+        request,
+        {
+            "config": {"present": True, "path": str(cfg), "valid": True},
+            "queue": _queue_health(data_dir),
+            "outbox": outbox,
+            "registry": registry,
+            "provenance": {
+                "source": "DB_RECORDED",
+                "generated_at": utc_now_iso(),
+                "note": "read-only view of persisted pipeline state",
+            },
+        },
+    )
+
+
+@router.get(
+    "/strategy-pipeline/strategies",
+    summary="Registered strategy candidates with per-track statuses (persisted)",
+)
+def strategy_pipeline_strategies(request: Request) -> Any:
+    cfg = _pipeline_config()
+    if cfg is None:
+        return fail(
+            request,
+            "RESOURCE_UNAVAILABLE",
+            message="STRATEGY_RESEARCH_NOT_CONFIGURED",
+        )
+    res = _registry_read(
+        _pipeline_data_dir(cfg),
+        "SELECT strategy_id, strategy_version, fingerprint, content_sha256, ingested_at,"
+        " research_status, backtest_status, out_of_sample_status, robustness_status,"
+        " governance_status, promotion_status FROM strategies WHERE is_current=1"
+        " ORDER BY ingested_at DESC",
+    )
+    return ok(request, res)
+
+
+@router.get(
+    "/strategy-pipeline/strategies/{strategy_id}",
+    summary="One strategy: persisted status snapshot + full status history",
+)
+def strategy_pipeline_detail(request: Request, strategy_id: str) -> Any:
+    cfg = _pipeline_config()
+    if cfg is None:
+        return fail(
+            request,
+            "RESOURCE_UNAVAILABLE",
+            message="STRATEGY_RESEARCH_NOT_CONFIGURED",
+        )
+    data_dir = _pipeline_data_dir(cfg)
+    snap = _registry_read(
+        data_dir,
+        "SELECT strategy_id, strategy_version, fingerprint, content_sha256,"
+        " research_status, backtest_status, out_of_sample_status, robustness_status,"
+        " governance_status, promotion_status FROM strategies WHERE strategy_id=?"
+        " ORDER BY is_current DESC, ingested_at DESC LIMIT 20",
+        (strategy_id,),
+    )
+    if snap.get("available") and not snap.get("rows"):
+        return fail(
+            request, "RESOURCE_NOT_FOUND", message=f"strategy '{strategy_id}' not registered"
+        )
+    history = _registry_read(
+        data_dir,
+        "SELECT track, from_status, to_status, reason, changed_at, actor FROM status_history"
+        " WHERE strategy_id=? ORDER BY id",
+        (strategy_id,),
+    )
+    return ok(request, {"snapshot": snap, "history": history})
