@@ -20,15 +20,16 @@ state. Crash-safe: every step advances durable outbox/status rows.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
 
 from .implementation import ImplementationArtifact, ImplementationBlocker, compile_implementation
 from .registry import StrategyRegistry
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 class ResearchDispatcher:
@@ -36,14 +37,14 @@ class ResearchDispatcher:
         self,
         registry: StrategyRegistry,
         research_agent: Any,
-        candidate_factory: Optional[Callable[[Dict[str, Any]], Any]] = None,
+        candidate_factory: Callable[[dict[str, Any]], Any] | None = None,
     ) -> None:
         self.registry = registry
         self.research_agent = research_agent
         self._candidate_factory = candidate_factory
-        self.artifacts: Dict[Tuple[str, str], ImplementationArtifact] = {}
+        self.artifacts: dict[tuple[str, str], ImplementationArtifact] = {}
 
-    def _to_candidate(self, package: Dict[str, Any]) -> Any:
+    def _to_candidate(self, package: dict[str, Any]) -> Any:
         """Build a REAL StrategyCandidate (pydantic, deterministic identity)."""
         if self._candidate_factory is not None:
             return self._candidate_factory(package)
@@ -78,7 +79,7 @@ class ResearchDispatcher:
             },
         )
 
-    def _research_items(self, package: Dict[str, Any]) -> List[Dict[str, Any]]:
+    def _research_items(self, package: dict[str, Any]) -> list[dict[str, Any]]:
         items = [
             {
                 "kind": "strategy_candidate",
@@ -104,8 +105,8 @@ class ResearchDispatcher:
             )
         return items
 
-    def process_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
-        out: Dict[str, Any] = {
+    def process_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        out: dict[str, Any] = {
             "outbox_id": row["id"],
             "kind": "RESEARCH",
             "strategy_id": row["strategy_id"],
@@ -185,7 +186,7 @@ class ResearchDispatcher:
         out["artifact_id"] = result.artifact_id
         return out
 
-    def drain(self) -> List[Dict[str, Any]]:
+    def drain(self) -> list[dict[str, Any]]:
         return [self.process_row(r) for r in self.registry.pending_outbox("RESEARCH")]
 
 
@@ -202,18 +203,18 @@ class BacktestDispatcher:
     def __init__(
         self,
         registry: StrategyRegistry,
-        backtest_runner: Optional[Callable[[Dict[str, Any], Any], Dict[str, Any]]] = None,
-        data_probe: Optional[Callable[[], Tuple[bool, str]]] = None,
+        backtest_runner: Callable[[dict[str, Any], Any], dict[str, Any]] | None = None,
+        data_probe: Callable[[], tuple[bool, str]] | None = None,
     ) -> None:
         self.registry = registry
         self._backtest_runner = backtest_runner
         self._data_probe = data_probe or default_authentic_data_probe
-        self.last_dispatch: List[Dict[str, Any]] = []
+        self.last_dispatch: list[dict[str, Any]] = []
 
-    def process_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
+    def process_row(self, row: dict[str, Any]) -> dict[str, Any]:
         import json as _json
 
-        out: Dict[str, Any] = {
+        out: dict[str, Any] = {
             "outbox_id": row["id"],
             "kind": "BACKTEST",
             "strategy_id": row["strategy_id"],
@@ -321,13 +322,13 @@ class BacktestDispatcher:
             out["events"].append(f"ENGINE_ERROR:{exc}")
         return out
 
-    def drain(self) -> List[Dict[str, Any]]:
+    def drain(self) -> list[dict[str, Any]]:
         results = [self.process_row(r) for r in self.registry.pending_outbox("BACKTEST")]
         self.last_dispatch = results
         return results
 
 
-def default_authentic_data_probe() -> Tuple[bool, str]:
+def default_authentic_data_probe() -> tuple[bool, str]:
     """Authentic MT5 data probe. Honest in every environment: the sandbox has
     no MT5 terminal, so this reports NOT connected — the mandated blocker."""
     import os
@@ -337,7 +338,7 @@ def default_authentic_data_probe() -> Tuple[bool, str]:
     return False, "MT5_NOT_CONNECTED"
 
 
-def _default_backtest_runner(package: Dict[str, Any], payload: Dict[str, Any]) -> Dict[str, Any]:
+def _default_backtest_runner(package: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
     """Dispatch to the real BacktestEngine on authentic data.
 
     Kept separate so tests can exercise the REAL engine with clearly-labeled

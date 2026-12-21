@@ -12,7 +12,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 from .rule_semantics import INDICATOR_LINE_NAMES, RESERVED_REFS, RULE_SEMANTICS
 
@@ -22,8 +22,8 @@ class ImplementationArtifact:
     strategy_id: str
     strategy_version: str
     artifact_id: str
-    compiled_logic: Dict[str, Any]
-    level_refs_required: List[str] = field(default_factory=list)
+    compiled_logic: dict[str, Any]
+    level_refs_required: list[str] = field(default_factory=list)
     artifact_sha256: str = ""
 
 
@@ -32,7 +32,7 @@ class ImplementationBlocker:
     strategy_id: str
     strategy_version: str
     code: str = "BLOCKED_IMPLEMENTATION"
-    reasons: List[str] = field(default_factory=list)
+    reasons: list[str] = field(default_factory=list)
 
 
 def _level_ref(name: str) -> bool:
@@ -40,18 +40,18 @@ def _level_ref(name: str) -> bool:
 
 
 def compile_implementation(
-    package: Dict[str, Any],
+    package: dict[str, Any],
 ) -> ImplementationArtifact | ImplementationBlocker:
     sid = package["strategy_id"]
     ver = package["strategy_version"]
-    reasons: List[str] = []
-    level_refs: List[str] = []
+    reasons: list[str] = []
+    level_refs: list[str] = []
 
     declared = {
         (ind.get("name"), ind.get("timeframe")): ind for ind in package.get("indicators", [])
     }
 
-    def check_operand(kind: str, rule: Dict[str, Any], side: str, val: Any) -> None:
+    def check_operand(kind: str, rule: dict[str, Any], side: str, val: Any) -> None:
         if not isinstance(val, str):
             return
         root = val.split(".")[0]

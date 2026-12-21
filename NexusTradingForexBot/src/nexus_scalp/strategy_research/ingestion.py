@@ -15,9 +15,9 @@ from __future__ import annotations
 
 import json
 import traceback
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from .config import ResearchConfig, load_config
 from .duplicate_detector import DuplicateDetector
@@ -31,7 +31,7 @@ class IngestionPipeline:
     def __init__(
         self,
         config: ResearchConfig,
-        registry: Optional[StrategyRegistry] = None,
+        registry: StrategyRegistry | None = None,
     ) -> None:
         self.config = config
         self.queue = QueueManager(
@@ -52,14 +52,14 @@ class IngestionPipeline:
         self.registry = registry or StrategyRegistry(config.registry_db)
 
     @classmethod
-    def from_config_file(cls, config_path: Path | str) -> "IngestionPipeline":
+    def from_config_file(cls, config_path: Path | str) -> IngestionPipeline:
         return cls(load_config(config_path))
 
     # ---- single-file processing (on a CLAIMED path) ----
 
     def _reject(
-        self, claim_path: Path, result: Dict[str, Any], code: str, reason: str
-    ) -> Dict[str, Any]:
+        self, claim_path: Path, result: dict[str, Any], code: str, reason: str
+    ) -> dict[str, Any]:
         result["status"] = code
         result["errors"].append(reason)
         self.registry.log_rejection(
@@ -71,8 +71,8 @@ class IngestionPipeline:
         result["rejected_path"] = str(self.queue.reject(claim_path, reason, code=code))
         return result
 
-    def process_claimed(self, claim_path: Path, original_name: str) -> Dict[str, Any]:
-        result: Dict[str, Any] = {
+    def process_claimed(self, claim_path: Path, original_name: str) -> dict[str, Any]:
+        result: dict[str, Any] = {
             "file": original_name,
             "claim_path": str(claim_path),
             "success": False,
@@ -85,7 +85,7 @@ class IngestionPipeline:
             "duplicate": None,
             "migration": None,
             "dispatch_outbox_id": None,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         }
 
         # D2: archive exact original bytes first — durable content identity.
@@ -180,7 +180,7 @@ class IngestionPipeline:
 
     # ---- entry points ----
 
-    def process_file(self, path: Path) -> Dict[str, Any]:
+    def process_file(self, path: Path) -> dict[str, Any]:
         """Claim and process one file (atomically)."""
         claim = self.queue.claim(Path(path), worker_id="ingestion")
         if claim is None:
@@ -189,11 +189,11 @@ class IngestionPipeline:
                 "success": False,
                 "status": "CLAIM_LOST",
                 "errors": ["file was claimed by another worker or no longer exists"],
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
             }
         return self.process_claimed(claim, Path(path).name)
 
-    def run_batch(self) -> Dict[str, Any]:
+    def run_batch(self) -> dict[str, Any]:
         self.queue.reclaim_stale()
         results = []
         for f in self.queue.list_incoming():
@@ -206,7 +206,7 @@ class IngestionPipeline:
                         "success": False,
                         "status": "INTERNAL_ERROR",
                         "errors": [str(e), traceback.format_exc()],
-                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "timestamp": datetime.now(UTC).isoformat(),
                     }
                 )
         return {

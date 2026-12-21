@@ -8,10 +8,8 @@ path can ever set CHAMPION / APPROVED_FOR_LIVE / LIVE_EXECUTION_ENABLED / LIVE.
 
 from __future__ import annotations
 
-from typing import Dict, List, Set
-
 # Statuses that must never be set by any code path, on any track.
-FORBIDDEN_STATUSES: Set[str] = {
+FORBIDDEN_STATUSES: set[str] = {
     "CHAMPION",
     "APPROVED_FOR_LIVE",
     "LIVE_EXECUTION_ENABLED",
@@ -19,7 +17,7 @@ FORBIDDEN_STATUSES: Set[str] = {
 }
 
 # ---- Research track (lifecycle chain of the v1.0.0 contract) ----
-RESEARCH_TRANSITIONS: Dict[str, Set[str]] = {
+RESEARCH_TRANSITIONS: dict[str, set[str]] = {
     "RESEARCH_CANDIDATE": {
         "SCHEMA_VALIDATION_FAILED",
         "DUPLICATE_REJECTED",
@@ -69,7 +67,7 @@ RESEARCH_TRANSITIONS: Dict[str, Set[str]] = {
 }
 
 # ---- Backtest evidence track ----
-BACKTEST_TRANSITIONS: Dict[str, Set[str]] = {
+BACKTEST_TRANSITIONS: dict[str, set[str]] = {
     "UNTESTED": {"PENDING", "NOT_APPLICABLE"},
     "PENDING": {"RUNNING", "BLOCKED_DATA_UNAVAILABLE", "NOT_APPLICABLE"},
     "RUNNING": {"PASSED", "FAILED", "INCONCLUSIVE", "BLOCKED_DATA_UNAVAILABLE"},
@@ -81,7 +79,7 @@ BACKTEST_TRANSITIONS: Dict[str, Set[str]] = {
 }
 
 # ---- OOS / robustness evidence tracks ----
-OOS_TRANSITIONS: Dict[str, Set[str]] = {
+OOS_TRANSITIONS: dict[str, set[str]] = {
     "UNTESTED": {"PENDING", "NOT_APPLICABLE"},
     "PENDING": {"PASSED", "FAILED", "BLOCKED_DATA_UNAVAILABLE"},
     "BLOCKED_DATA_UNAVAILABLE": {"PENDING", "NOT_APPLICABLE"},
@@ -90,7 +88,7 @@ OOS_TRANSITIONS: Dict[str, Set[str]] = {
     "NOT_APPLICABLE": set(),
 }
 
-ROBUSTNESS_TRANSITIONS: Dict[str, Set[str]] = {
+ROBUSTNESS_TRANSITIONS: dict[str, set[str]] = {
     "UNTESTED": {"PENDING", "NOT_APPLICABLE"},
     "PENDING": {"PASSED", "FAILED", "BLOCKED_DATA_UNAVAILABLE"},
     "BLOCKED_DATA_UNAVAILABLE": {"PENDING", "NOT_APPLICABLE"},
@@ -100,7 +98,7 @@ ROBUSTNESS_TRANSITIONS: Dict[str, Set[str]] = {
 }
 
 # ---- Governance track ----
-GOVERNANCE_TRANSITIONS: Dict[str, Set[str]] = {
+GOVERNANCE_TRANSITIONS: dict[str, set[str]] = {
     "NOT_STARTED": {"GOVERNANCE_REVIEW_PENDING"},
     "GOVERNANCE_REVIEW_PENDING": {"OWNER_APPROVAL_REQUIRED", "REJECTED"},
     "OWNER_APPROVAL_REQUIRED": {"REJECTED"},  # owner resolves outside this system
@@ -108,13 +106,13 @@ GOVERNANCE_TRANSITIONS: Dict[str, Set[str]] = {
 }
 
 # ---- Promotion track: code may only ever mark eligibility, never promote ----
-PROMOTION_TRANSITIONS: Dict[str, Set[str]] = {
+PROMOTION_TRANSITIONS: dict[str, set[str]] = {
     "NOT_ELIGIBLE": {"ELIGIBILITY_REVIEW"},
     "ELIGIBILITY_REVIEW": {"NOT_ELIGIBLE", "ELIGIBLE_PENDING_OWNER"},
     "ELIGIBLE_PENDING_OWNER": {"NOT_ELIGIBLE"},  # owner approval happens outside
 }
 
-TRACKS: Dict[str, Dict[str, Set[str]]] = {
+TRACKS: dict[str, dict[str, set[str]]] = {
     "research": RESEARCH_TRANSITIONS,
     "backtest": BACKTEST_TRANSITIONS,
     "oos": OOS_TRANSITIONS,
@@ -161,6 +159,6 @@ class StatusManager:
                 f"Allowed: {sorted(table[from_status])}"
             )
 
-    def next_statuses(self, track: str, current: str) -> List[str]:
+    def next_statuses(self, track: str, current: str) -> list[str]:
         table = self.tracks.get(track, {})
         return sorted(table.get(current, set()))

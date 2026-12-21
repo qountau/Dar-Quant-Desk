@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 
 class ConfigError(Exception):
@@ -64,9 +64,9 @@ class ResearchConfig:
     data_dir: Path
     schema_mode: str = "v2_migrate_v1"
     near_duplicate_threshold: float = 0.85
-    research_universe: List[str] = field(default_factory=lambda: list(DEFAULT_RESEARCH_UNIVERSE))
-    entry_timeframes: List[str] = field(default_factory=lambda: ["M1", "M5"])
-    context_timeframes: List[str] = field(default_factory=lambda: ["M5", "M15"])
+    research_universe: list[str] = field(default_factory=lambda: list(DEFAULT_RESEARCH_UNIVERSE))
+    entry_timeframes: list[str] = field(default_factory=lambda: ["M1", "M5"])
+    context_timeframes: list[str] = field(default_factory=lambda: ["M5", "M15"])
     lease_seconds: int = 300
     max_attempts: int = 3
     risk_guard: RiskGuard = field(default_factory=RiskGuard)
@@ -125,7 +125,7 @@ def load_config(path: Path | str) -> ResearchConfig:
     if not p.exists():
         raise ConfigError(f"strategy research config not found: {p}")
     try:
-        raw: Dict[str, Any] = json.loads(p.read_text(encoding="utf-8"))
+        raw: dict[str, Any] = json.loads(p.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise ConfigError(f"config is not valid JSON: {e}") from e
 

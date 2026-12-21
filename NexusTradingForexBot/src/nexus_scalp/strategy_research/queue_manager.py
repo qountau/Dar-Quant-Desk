@@ -12,9 +12,9 @@ import hashlib
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 
 class QueueManager:
@@ -49,15 +49,15 @@ class QueueManager:
 
     # ---- listing / claiming ----
 
-    def list_incoming(self) -> List[Path]:
+    def list_incoming(self) -> list[Path]:
         return sorted(self.incoming_dir.glob("*.json"))
 
-    def claim(self, path: Path, worker_id: str = "worker") -> Optional[Path]:
+    def claim(self, path: Path, worker_id: str = "worker") -> Path | None:
         """Atomically claim a file. Returns the claim path, or None if lost.
 
         POSIX rename is atomic: exactly one of any concurrent claimers wins.
         """
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S.%fZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%S.%fZ")
         claim_path = self.claims_dir / f"{path.stem}.claim-{worker_id}-{ts}.json"
         try:
             os.rename(path, claim_path)
@@ -87,9 +87,9 @@ class QueueManager:
                 return 0
         return 0
 
-    def reclaim_stale(self) -> List[Path]:
+    def reclaim_stale(self) -> list[Path]:
         """Return stale claims to incoming, or dead-letter after max_attempts."""
-        reclaimed: List[Path] = []
+        reclaimed: list[Path] = []
         now = time.time()
         for lease in sorted(self.claims_dir.glob("*.lease.json")):
             claim_path = lease.with_name(lease.name.replace(".lease.json", ".json"))
@@ -101,7 +101,7 @@ class QueueManager:
             try:
                 claimed_ts = (
                     datetime.strptime(claimed_at, "%Y%m%dT%H%M%S.%fZ")
-                    .replace(tzinfo=timezone.utc)
+                    .replace(tzinfo=UTC)
                     .timestamp()
                 )
             except Exception:
@@ -130,7 +130,7 @@ class QueueManager:
 
     # ---- completion paths ----
 
-    def archive_original(self, path: Path) -> Tuple[str, Path]:
+    def archive_original(self, path: Path) -> tuple[str, Path]:
         """Preserve exact original bytes under their SHA-256 (content integrity)."""
         data = path.read_bytes()
         sha = hashlib.sha256(data).hexdigest()
@@ -146,7 +146,7 @@ class QueueManager:
         version: str,
         original_sha256: str,
     ) -> Path:
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         dest = self.processed_dir / f"{strategy_id}_v{version}_{ts}.json"
         os.rename(claim_path, dest)
         (dest.with_suffix(".content.txt")).write_text(
@@ -157,7 +157,7 @@ class QueueManager:
         return dest
 
     def reject(self, claim_path: Path, reason: str, code: str = "REJECTED") -> Path:
-        ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         dest = self.rejected_dir / f"{claim_path.stem}_{code}_{ts}.json"
         os.rename(claim_path, dest)
         (dest.with_suffix(".reason.txt")).write_text(f"{code}\n{reason}\n", encoding="utf-8")
@@ -165,7 +165,7 @@ class QueueManager:
             lease.unlink(missing_ok=True)
         return dest
 
-    def write_package(self, package: dict, filename: Optional[str] = None) -> Path:
+    def write_package(self, package: dict, filename: str | None = None) -> Path:
         """Push a package into the incoming queue (Grok drop / tests)."""
         if filename is None:
             sid = package.get("strategy_id", "UNKNOWN")
@@ -177,8 +177,8 @@ class QueueManager:
 
     # ---- health ----
 
-    def health(self) -> Dict[str, Any]:
-        def oldest_age(directory: Path) -> Optional[float]:
+    def health(self) -> dict[str, Any]:
+        def oldest_age(directory: Path) -> float | None:
             times = [p.stat().st_mtime for p in directory.glob("*.json")]
             return round(time.time() - min(times), 3) if times else None
 

@@ -17,8 +17,8 @@ against build_schema().
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Tuple
+from datetime import UTC, datetime
+from typing import Any
 
 from .rule_semantics import RULE_SEMANTICS, V1_OPERATOR_SYNONYMS
 
@@ -26,9 +26,9 @@ SCHEMA_VERSION_V1 = "1.0.0"
 SCHEMA_VERSION_V2 = "2.0.0"
 
 # ---- Whitelists (mandate: reject unknown operators/indicators) ----
-OPERATOR_WHITELIST: Tuple[str, ...] = tuple(RULE_SEMANTICS.keys())
+OPERATOR_WHITELIST: tuple[str, ...] = tuple(RULE_SEMANTICS.keys())
 
-INDICATOR_WHITELIST: Tuple[str, ...] = (
+INDICATOR_WHITELIST: tuple[str, ...] = (
     "EMA",
     "SMA",
     "WMA",
@@ -40,7 +40,7 @@ INDICATOR_WHITELIST: Tuple[str, ...] = (
     "VOLUME",  # defined market series: the timeframe's tick/real volume stream
 )
 
-EVALUATION_MODES: Tuple[str, ...] = ("candle_close", "tick")
+EVALUATION_MODES: tuple[str, ...] = ("candle_close", "tick")
 
 _TIMEFRAMES = ["M1", "M5", "M15", "M30", "H1"]
 
@@ -89,7 +89,7 @@ _INDICATOR_PARAMS_BY_NAME = {
 }
 
 
-def _indicator_schema() -> Dict[str, Any]:
+def _indicator_schema() -> dict[str, Any]:
     base = {
         "type": "object",
         "additionalProperties": False,
@@ -124,7 +124,7 @@ def _indicator_schema() -> Dict[str, Any]:
     return base
 
 
-def build_schema() -> Dict[str, Any]:
+def build_schema() -> dict[str, Any]:
     """Return the strict v2.0.0 JSON Schema (Draft 2020-12)."""
     sri_consts = {
         "risk_per_trade_pct": 0.25,
@@ -508,7 +508,7 @@ def build_schema() -> Dict[str, Any]:
             "strategy_risk_interface": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": list(sri_consts.keys()) + ["max_total_exposure"],
+                "required": [*list(sri_consts.keys()), "max_total_exposure"],
                 "properties": {
                     **{k: {"const": v} for k, v in sri_consts.items()},
                     # Mandate: keep stricter (1) until owner resolves the 1-vs-3
@@ -756,7 +756,7 @@ _V1_PROMOTION_MAP = {
 }
 
 
-def migrate_v1_to_v2(package: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str, Any]]:
+def migrate_v1_to_v2(package: dict[str, Any]) -> tuple[dict[str, Any], dict[str, Any]]:
     """Migrate a v1.0.0 package to v2.0.0. Returns (migrated, migration_record).
 
     Every change is recorded in the migration record. The original package is
@@ -768,10 +768,10 @@ def migrate_v1_to_v2(package: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str,
             f"got {package.get('schema_version')!r}"
         )
     out = dict(package)
-    record: Dict[str, Any] = {
+    record: dict[str, Any] = {
         "from_schema_version": SCHEMA_VERSION_V1,
         "to_schema_version": SCHEMA_VERSION_V2,
-        "migrated_at": datetime.now(timezone.utc).isoformat(),
+        "migrated_at": datetime.now(UTC).isoformat(),
         "enum_mappings": {},
         "defaults_added": [],
         "fields_rewritten": [],

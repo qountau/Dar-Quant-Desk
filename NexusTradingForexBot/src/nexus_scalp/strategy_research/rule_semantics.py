@@ -8,11 +8,9 @@ module is the single vocabulary reference for implementation/backtest agents.
 
 from __future__ import annotations
 
-from typing import Dict, FrozenSet, Tuple
-
 # Operator -> formal evaluation semantics (candle_close or tick evaluation per
 # the rule's `evaluation` field; comparisons use the evaluation bar's value).
-RULE_SEMANTICS: Dict[str, str] = {
+RULE_SEMANTICS: dict[str, str] = {
     "greater_than": "left > right at evaluation bar close",
     "less_than": "left < right at evaluation bar close",
     "greater_or_equal": "left >= right at evaluation bar close",
@@ -34,10 +32,10 @@ RULE_SEMANTICS: Dict[str, str] = {
 }
 
 # Operators with a single operand (right side must be null/omitted).
-UNARY_OPS: FrozenSet[str] = frozenset({"rising", "falling"})
+UNARY_OPS: frozenset[str] = frozenset({"rising", "falling"})
 
 # Operators that MUST carry specific params (undefined semantics otherwise).
-REQUIRED_PARAMS: Dict[str, Tuple[str, ...]] = {
+REQUIRED_PARAMS: dict[str, tuple[str, ...]] = {
     "new_high": ("lookback",),
     "rising": ("lookback",),
     "falling": ("lookback",),
@@ -47,7 +45,7 @@ REQUIRED_PARAMS: Dict[str, Tuple[str, ...]] = {
 }
 
 # v1 synonyms mapped to canonical operators during explicit migration only.
-V1_OPERATOR_SYNONYMS: Dict[str, str] = {
+V1_OPERATOR_SYNONYMS: dict[str, str] = {
     "price_above": "greater_than",
     "price_below": "less_than",
     "greater_equal": "greater_or_equal",
@@ -57,7 +55,7 @@ V1_OPERATOR_SYNONYMS: Dict[str, str] = {
 }
 
 # Reserved semantic operands (price/state series provided by the runtime).
-RESERVED_REFS: FrozenSet[str] = frozenset(
+RESERVED_REFS: frozenset[str] = frozenset(
     {
         "open",
         "high",
@@ -74,6 +72,6 @@ RESERVED_REFS: FrozenSet[str] = frozenset(
     }
 )
 
-INDICATOR_LINE_NAMES: FrozenSet[str] = frozenset(
+INDICATOR_LINE_NAMES: frozenset[str] = frozenset(
     {"EMA", "SMA", "WMA", "RSI", "ATR", "ADX", "MACD", "BBANDS", "VOLUME"}
 )

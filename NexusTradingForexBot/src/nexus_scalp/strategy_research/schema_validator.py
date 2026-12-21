@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from jsonschema import Draft202012Validator
 
@@ -23,7 +23,6 @@ from .rule_semantics import (
 )
 from .schema_v2 import (
     SCHEMA_VERSION_V1,
-    SCHEMA_VERSION_V2,
     build_schema,
     migrate_v1_to_v2,
 )
@@ -50,11 +49,11 @@ class SchemaValidator:
 
     def __init__(
         self,
-        schema_path: Optional[Path | str] = None,
-        allowed_universe: Optional[List[str]] = None,
+        schema_path: Path | str | None = None,
+        allowed_universe: list[str] | None = None,
     ) -> None:
         if schema_path is not None:
-            with open(schema_path, "r", encoding="utf-8") as f:
+            with open(schema_path, encoding="utf-8") as f:
                 self.schema = json.load(f)
         else:
             self.schema = build_schema()
@@ -63,8 +62,8 @@ class SchemaValidator:
 
     # ---- semantic checks beyond JSON Schema ----
 
-    def _semantic_errors(self, package: Dict[str, Any]) -> List[str]:
-        errors: List[str] = []
+    def _semantic_errors(self, package: dict[str, Any]) -> list[str]:
+        errors: list[str] = []
 
         # No performance metrics in research packages (data integrity).
         for key in _FORBIDDEN_METRIC_KEYS:
@@ -130,8 +129,8 @@ class SchemaValidator:
                         )
         return errors
 
-    def validate(self, package: Dict[str, Any]) -> Tuple[bool, List[str]]:
-        errors: List[str] = []
+    def validate(self, package: dict[str, Any]) -> tuple[bool, list[str]]:
+        errors: list[str] = []
         for error in sorted(self.validator.iter_errors(package), key=lambda e: e.path):
             path = ".".join(str(p) for p in error.absolute_path) or "(root)"
             errors.append(f"{path}: {error.message}")
@@ -139,8 +138,8 @@ class SchemaValidator:
         return (len(errors) == 0, errors)
 
     def validate_and_migrate(
-        self, package: Dict[str, Any]
-    ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], bool, List[str]]:
+        self, package: dict[str, Any]
+    ) -> tuple[dict[str, Any], dict[str, Any] | None, bool, list[str]]:
         """Migrate v1 packages explicitly, then validate as v2.
 
         Returns (package_v2, migration_record_or_None, is_valid, errors).
@@ -152,12 +151,10 @@ class SchemaValidator:
         ok, errors = self.validate(package)
         return package, None, ok, errors
 
-    def validate_file(
-        self, file_path: Path | str
-    ) -> Tuple[bool, List[str], Optional[Dict[str, Any]]]:
+    def validate_file(self, file_path: Path | str) -> tuple[bool, list[str], dict[str, Any] | None]:
         path = Path(file_path)
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 package = json.load(f)
         except json.JSONDecodeError as e:
             return False, [f"Invalid JSON: {e}"], None
@@ -166,5 +163,5 @@ class SchemaValidator:
         ok, errors = self.validate(package)
         return ok, errors, package
 
-    def is_valid(self, package: Dict[str, Any]) -> bool:
+    def is_valid(self, package: dict[str, Any]) -> bool:
         return self.validate(package)[0]

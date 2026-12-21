@@ -17,9 +17,9 @@ from __future__ import annotations
 import json
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .status_manager import TRACKS, StatusManager
 
@@ -52,7 +52,7 @@ class StrategyRegistry:
     def __init__(
         self,
         db_path: Path | str = "data/strategy_research/registry.db",
-        status_manager: Optional[StatusManager] = None,
+        status_manager: StatusManager | None = None,
     ) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -145,11 +145,11 @@ class StrategyRegistry:
 
     def register(
         self,
-        package: Dict[str, Any],
+        package: dict[str, Any],
         fingerprint: str,
-        source_path: Optional[str] = None,
-        normalized_path: Optional[str] = None,
-        content_sha256: Optional[str] = None,
+        source_path: str | None = None,
+        normalized_path: str | None = None,
+        content_sha256: str | None = None,
         initial_status: str = "RESEARCH_CANDIDATE",
         actor: str = "ingestion_pipeline",
     ) -> bool:
@@ -167,7 +167,7 @@ class StrategyRegistry:
             raise ValueError(f"Unknown initial research status '{initial_status}'")
         strategy_id = package["strategy_id"]
         version = package["strategy_version"]
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
 
         with self._conn() as conn:
             cur = conn.execute(
@@ -237,13 +237,13 @@ class StrategyRegistry:
 
     def log_rejection(
         self,
-        strategy_id: Optional[str],
-        version: Optional[str],
+        strategy_id: str | None,
+        version: str | None,
         code: str,
-        details: Dict[str, Any],
+        details: dict[str, Any],
     ) -> None:
         """Durable audit for rejections even when no strategy row exists (D10)."""
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with self._conn() as conn:
             conn.execute(
                 "INSERT INTO audit_events (strategy_id, strategy_version, event_type, details, created_at) VALUES (?, ?, ?, ?, ?)",
@@ -276,7 +276,7 @@ class StrategyRegistry:
                 f"Forbidden status '{new_status}'. "
                 "This system never promotes strategies to live execution."
             )
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with self._conn() as conn:
             row = conn.execute(
                 f"SELECT {_TRACK_COLUMNS[track]} FROM strategies WHERE strategy_id=? AND strategy_version=?",
@@ -312,11 +312,11 @@ class StrategyRegistry:
         kind: str,
         strategy_id: str,
         version: str,
-        payload: Dict[str, Any],
+        payload: dict[str, Any],
     ) -> int:
         if kind not in {"RESEARCH", "BACKTEST"}:
             raise RegistryError(f"Unknown outbox kind '{kind}'")
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with self._conn() as conn:
             cur = conn.execute(
                 "INSERT INTO dispatch_outbox (kind, strategy_id, strategy_version, payload_json, state, attempts, created_at, updated_at) VALUES (?, ?, ?, ?, 'PENDING', 0, ?, ?)",
@@ -324,10 +324,10 @@ class StrategyRegistry:
             )
             return int(cur.lastrowid)
 
-    def pending_outbox(self, kind: Optional[str] = None) -> List[Dict[str, Any]]:
+    def pending_outbox(self, kind: str | None = None) -> list[dict[str, Any]]:
         """Outbox rows to (re)dispatch: PENDING + FAILED with attempts left."""
         q = "SELECT * FROM dispatch_outbox WHERE state IN ('PENDING','FAILED') AND attempts < 3"
-        args: Tuple[Any, ...] = ()
+        args: tuple[Any, ...] = ()
         if kind:
             q += " AND kind=?"
             args = (kind,)
@@ -336,10 +336,10 @@ class StrategyRegistry:
             rows = conn.execute(q, args).fetchall()
         return [dict(r) for r in rows]
 
-    def mark_outbox(self, row_id: int, state: str, error: Optional[str] = None) -> None:
+    def mark_outbox(self, row_id: int, state: str, error: str | None = None) -> None:
         if state not in _OUTBOX_STATES:
             raise RegistryError(f"Unknown outbox state '{state}'")
-        now = datetime.now(timezone.utc).isoformat()
+        now = datetime.now(UTC).isoformat()
         with self._conn() as conn:
             conn.execute(
                 "UPDATE dispatch_outbox SET state=?, attempts=attempts+1, last_error=?, updated_at=? WHERE id=?",
@@ -348,19 +348,19 @@ class StrategyRegistry:
 
     # ---- reads ----
 
-    def get_fingerprint_map(self) -> Dict[str, Tuple[str, str]]:
+    def get_fingerprint_map(self) -> dict[str, tuple[str, str]]:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT fingerprint, strategy_id, strategy_version FROM fingerprints"
             ).fetchall()
         return {r["fingerprint"]: (r["strategy_id"], r["strategy_version"]) for r in rows}
 
-    def get_all_current_packages(self) -> List[Dict[str, Any]]:
+    def get_all_current_packages(self) -> list[dict[str, Any]]:
         with self._conn() as conn:
             rows = conn.execute("SELECT package_json FROM strategies WHERE is_current=1").fetchall()
         return [json.loads(r["package_json"]) for r in rows]
 
-    def get_package(self, strategy_id: str, version: Optional[str] = None) -> Optional[Dict]:
+    def get_package(self, strategy_id: str, version: str | None = None) -> dict | None:
         with self._conn() as conn:
             if version:
                 row = conn.execute(
@@ -374,7 +374,7 @@ class StrategyRegistry:
                 ).fetchone()
         return json.loads(row["package_json"]) if row else None
 
-    def get_status_snapshot(self, strategy_id: str, version: str) -> Dict[str, str]:
+    def get_status_snapshot(self, strategy_id: str, version: str) -> dict[str, str]:
         with self._conn() as conn:
             row = conn.execute(
                 "SELECT research_status, backtest_status, out_of_sample_status, robustness_status, governance_status, promotion_status FROM strategies WHERE strategy_id=? AND strategy_version=?",
@@ -382,7 +382,7 @@ class StrategyRegistry:
             ).fetchone()
         return dict(row) if row else {}
 
-    def get_status_history(self, strategy_id: str, version: str) -> List[Dict]:
+    def get_status_history(self, strategy_id: str, version: str) -> list[dict]:
         with self._conn() as conn:
             rows = conn.execute(
                 "SELECT track, from_status, to_status, reason, changed_at, actor FROM status_history WHERE strategy_id=? AND strategy_version=? ORDER BY id",

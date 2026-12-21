@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-from typing import Any, Dict, List, Set
+from typing import Any
 
 # Top-level fields whose list values are SETS (order-irrelevant).
-ORDER_INSENSITIVE_FIELDS: Set[str] = {
+ORDER_INSENSITIVE_FIELDS: set[str] = {
     "market_universe",
     "indicators",
     "session_conditions",
@@ -24,7 +24,7 @@ ORDER_INSENSITIVE_FIELDS: Set[str] = {
 }
 
 # Nested keys whose list values are logical condition groups (AND/OR sets).
-ORDER_INSENSITIVE_NESTED_KEYS: Set[str] = {
+ORDER_INSENSITIVE_NESTED_KEYS: set[str] = {
     "all_of",
     "any_of",
     "conditions",
@@ -33,7 +33,7 @@ ORDER_INSENSITIVE_NESTED_KEYS: Set[str] = {
 }
 
 # Explicitly ordered semantic sequences (never sorted).
-ORDER_SENSITIVE_FIELDS: Set[str] = {
+ORDER_SENSITIVE_FIELDS: set[str] = {
     "entry_rules",
     "exit_rules",
     "breakeven_rules",
@@ -91,7 +91,7 @@ class StrategyFingerprinter:
           empty lists are left in order.
         """
         if isinstance(obj, dict):
-            out: Dict[str, Any] = {}
+            out: dict[str, Any] = {}
             for k in sorted(obj.keys()):
                 if k in ORDER_SENSITIVE_FIELDS:
                     child_sort = False
@@ -112,7 +112,7 @@ class StrategyFingerprinter:
             return items
         return obj
 
-    def extract_core(self, package: Dict[str, Any]) -> Dict[str, Any]:
+    def extract_core(self, package: dict[str, Any]) -> dict[str, Any]:
         core = {}
         for field in CORE_FIELDS:
             if field in package:
@@ -120,15 +120,15 @@ class StrategyFingerprinter:
                 core[field] = self._canonicalize(package[field], sort_lists=sort_lists)
         return core
 
-    def fingerprint(self, package: Dict[str, Any]) -> str:
+    def fingerprint(self, package: dict[str, Any]) -> str:
         core = self.extract_core(package)
         payload = json.dumps(core, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         h = hashlib.new(self.algorithm)
         h.update(payload.encode("utf-8"))
         return h.hexdigest()
 
-    def short_fingerprint(self, package: Dict[str, Any], length: int = 16) -> str:
+    def short_fingerprint(self, package: dict[str, Any], length: int = 16) -> str:
         return self.fingerprint(package)[:length]
 
-    def logic_components(self, package: Dict[str, Any]) -> List[str]:
+    def logic_components(self, package: dict[str, Any]) -> list[str]:
         return [f for f in CORE_FIELDS if package.get(f) is not None]

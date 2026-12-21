@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -448,11 +449,12 @@ def test_proof2_reaches_real_backtesting_agent(tmp_path, monkeypatch):
     """
     pipe, _store, _agent, _rd, _r_res = _full_chain(tmp_path, monkeypatch)
 
-    from nexus_scalp.research.backtest import BacktestEngine
-    from nexus_scalp.research.models import ResearchDataset, ResearchSample
     from datetime import datetime, timedelta, timezone
 
-    t0 = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    from nexus_scalp.research.backtest import BacktestEngine
+    from nexus_scalp.research.models import ResearchDataset, ResearchSample
+
+    t0 = datetime(2026, 12, 1, tzinfo=UTC)
     samples = []
     for i in range(40):
         r = 0.35 if i % 3 else -0.55

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 from .fingerprint import StrategyFingerprinter
 
@@ -18,9 +18,9 @@ from .fingerprint import StrategyFingerprinter
 class DuplicateResult:
     is_exact_duplicate: bool
     is_near_duplicate: bool
-    matched_strategy_id: Optional[str]
-    matched_version: Optional[str]
-    matched_fingerprint: Optional[str]
+    matched_strategy_id: str | None
+    matched_version: str | None
+    matched_fingerprint: str | None
     similarity_score: float
     reason: str
 
@@ -30,7 +30,7 @@ class DuplicateDetector:
 
     def __init__(
         self,
-        fingerprinter: Optional[StrategyFingerprinter] = None,
+        fingerprinter: StrategyFingerprinter | None = None,
         near_duplicate_threshold: float = 0.85,
     ) -> None:
         self.fingerprinter = fingerprinter or StrategyFingerprinter()
@@ -43,7 +43,7 @@ class DuplicateDetector:
             return 0.0
         return len(a & b) / len(a | b)
 
-    def _rule_signature(self, rules: List[Dict]) -> set:
+    def _rule_signature(self, rules: list[dict]) -> set:
         """Signature set including operator AND canonicalized params (D5)."""
         sigs = set()
         for r in rules or []:
@@ -55,7 +55,7 @@ class DuplicateDetector:
         return sigs
 
     @staticmethod
-    def _level_block_signature(block: Any) -> Tuple:
+    def _level_block_signature(block: Any) -> tuple:
         """Type + value signature of a SL/TP/trailing/breakeven block (D5)."""
         if not isinstance(block, dict):
             return (str(block),)
@@ -72,8 +72,8 @@ class DuplicateDetector:
             block.get("enabled"),
         )
 
-    def structural_similarity(self, a: Dict[str, Any], b: Dict[str, Any]) -> float:
-        scores: List[float] = []
+    def structural_similarity(self, a: dict[str, Any], b: dict[str, Any]) -> float:
+        scores: list[float] = []
         scores.append(1.0 if a.get("strategy_family") == b.get("strategy_family") else 0.0)
         scores.append(1.0 if a.get("strategy_type") == b.get("strategy_type") else 0.0)
 
@@ -108,9 +108,9 @@ class DuplicateDetector:
 
     def check(
         self,
-        package: Dict[str, Any],
-        existing_packages: List[Dict[str, Any]],
-        existing_fingerprints: Optional[Dict[str, Tuple[str, str]]] = None,
+        package: dict[str, Any],
+        existing_packages: list[dict[str, Any]],
+        existing_fingerprints: dict[str, tuple[str, str]] | None = None,
     ) -> DuplicateResult:
         fp = self.fingerprinter.fingerprint(package)
 
