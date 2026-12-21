@@ -20,6 +20,7 @@ tf_rules         active learning rules/weights (persisted, updated by review)
 tf_daily_reviews daily-review run summaries (metrics computed from DB)
 tf_agent_state   per-agent persisted state (kv, json)
 """
+
 from __future__ import annotations
 
 import json
@@ -157,13 +158,20 @@ class TradingFloorStore:
             rows = self._conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
-    def event(self, agent: str, action: str, status: str,
-              detail: str = "", payload: dict | None = None) -> int:
+    def event(
+        self, agent: str, action: str, status: str, detail: str = "", payload: dict | None = None
+    ) -> int:
         return self.execute(
             "INSERT INTO tf_events(ts_utc, agent, action, status, detail, payload) "
             "VALUES (?,?,?,?,?,?)",
-            (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), agent, action,
-             status, detail, json.dumps(payload) if payload else None),
+            (
+                time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                agent,
+                action,
+                status,
+                detail,
+                json.dumps(payload) if payload else None,
+            ),
         )
 
     # ---- agent state kv --------------------------------------------------
@@ -171,13 +179,11 @@ class TradingFloorStore:
         self.execute(
             "INSERT OR REPLACE INTO tf_agent_state(agent, key, value, updated_utc) "
             "VALUES (?,?,?,?)",
-            (agent, key, json.dumps(value),
-             time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
+            (agent, key, json.dumps(value), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())),
         )
 
     def get_state(self, agent: str, key: str, default: Any = None) -> Any:
-        rows = self.query(
-            "SELECT value FROM tf_agent_state WHERE agent=? AND key=?", (agent, key))
+        rows = self.query("SELECT value FROM tf_agent_state WHERE agent=? AND key=?", (agent, key))
         if not rows:
             return default
         try:

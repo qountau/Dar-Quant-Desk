@@ -6,6 +6,7 @@ function bodies/decorators/fixtures to repository HEAD and extracts assertion,
 exception, and control-flow surfaces so that a reviewer can spot changes the
 former assert-list detector could miss.
 """
+
 from __future__ import annotations
 
 import ast
@@ -24,14 +25,16 @@ EXTRA_SCOPE = {
 def locate(tree: ast.Module, classes: list[str], fn_name: str):
     body = tree.body
     for class_name in classes:
-        cls = next(
-            (n for n in body if isinstance(n, ast.ClassDef) and n.name == class_name), None
-        )
+        cls = next((n for n in body if isinstance(n, ast.ClassDef) and n.name == class_name), None)
         if cls is None:
             return None
         body = cls.body
     return next(
-        (n for n in body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == fn_name),
+        (
+            n
+            for n in body
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == fn_name
+        ),
         None,
     )
 
@@ -39,7 +42,11 @@ def locate(tree: ast.Module, classes: list[str], fn_name: str):
 def raises_contract(node: ast.AST) -> list[str]:
     out: list[str] = []
     for n in ast.walk(node):
-        if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr == "raises":
+        if (
+            isinstance(n, ast.Call)
+            and isinstance(n.func, ast.Attribute)
+            and n.func.attr == "raises"
+        ):
             out.append(ast.unparse(n))
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "raises":
             out.append(ast.unparse(n))
@@ -50,7 +57,9 @@ def assertion_contract(node: ast.AST) -> list[str]:
     out: list[str] = []
     for n in ast.walk(node):
         if isinstance(n, ast.Assert):
-            out.append("assert " + ast.unparse(n.test) + (f", {ast.unparse(n.msg)}" if n.msg else ""))
+            out.append(
+                "assert " + ast.unparse(n.test) + (f", {ast.unparse(n.msg)}" if n.msg else "")
+            )
         elif isinstance(n, ast.Call):
             fn = ast.unparse(n.func)
             if fn.startswith("self.assert") or fn.startswith("pytest."):
@@ -67,7 +76,11 @@ def ast_digest(node: ast.AST | None) -> str | None:
 
 def control_flow(node: ast.AST | None) -> dict[str, int]:
     names = (ast.If, ast.IfExp, ast.For, ast.AsyncFor, ast.While, ast.Try, ast.Match, ast.Assert)
-    return {kind.__name__: sum(isinstance(n, kind) for n in ast.walk(node)) for kind in names} if node else {}
+    return (
+        {kind.__name__: sum(isinstance(n, kind) for n in ast.walk(node)) for kind in names}
+        if node
+        else {}
+    )
 
 
 def current_scope() -> list[str]:
@@ -111,7 +124,10 @@ def main() -> None:
             raise RuntimeError(f"Could not locate exact function in HEAD/worktree: {nodeid}")
         old_asserts, new_asserts = assertion_contract(old_node), assertion_contract(new_node)
         old_raises, new_raises = raises_contract(old_node), raises_contract(new_node)
-        params = [a.arg for a in (*new_node.args.posonlyargs, *new_node.args.args, *new_node.args.kwonlyargs)]
+        params = [
+            a.arg
+            for a in (*new_node.args.posonlyargs, *new_node.args.args, *new_node.args.kwonlyargs)
+        ]
         original_case = status_by_node.get(nodeid, {})
         rows.append(
             {
@@ -128,7 +144,14 @@ def main() -> None:
                 "original_function_ast_sha256": ast_digest(old_node),
                 "current_function_ast_sha256": ast_digest(new_node),
                 "function_ast_changed": ast_digest(old_node) != ast_digest(new_node),
-                "original_fixture_parameters": [a.arg for a in (*old_node.args.posonlyargs, *old_node.args.args, *old_node.args.kwonlyargs)],
+                "original_fixture_parameters": [
+                    a.arg
+                    for a in (
+                        *old_node.args.posonlyargs,
+                        *old_node.args.args,
+                        *old_node.args.kwonlyargs,
+                    )
+                ],
                 "current_fixture_parameters": params,
                 "decorators_current": [ast.unparse(d) for d in new_node.decorator_list],
                 "control_flow_counts_original": control_flow(old_node),

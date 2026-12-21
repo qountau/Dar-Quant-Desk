@@ -44,8 +44,13 @@ def test_clean_entry_passes_and_reports_currency_exposure():
 
 def test_unknown_market_inputs_and_limits_fail_closed():
     result = evaluate_entry(
-        evidence(news_clear=False, spread_clear=False, volatility_clear=False,
-                 currency_concentration_limit=None, baseline_equity=None),
+        evidence(
+            news_clear=False,
+            spread_clear=False,
+            volatility_clear=False,
+            currency_concentration_limit=None,
+            baseline_equity=None,
+        ),
         accepted_today=0,
         accepted_symbol_today=0,
     )
@@ -71,8 +76,12 @@ def test_non_finite_account_and_currency_evidence_fails_closed():
 def test_aggregate_limits_unprotected_positions_and_entry_caps():
     p = PositionRisk("GBPUSD", 60.0, 16_000.0, {"GBP": 16_000.0}, protected=False)
     result = evaluate_entry(
-        evidence(positions=(p,), limit_aggregate_risk_pct=0.75,
-                 limit_gross_leverage=2.0, limit_positions=1),
+        evidence(
+            positions=(p,),
+            limit_aggregate_risk_pct=0.75,
+            limit_gross_leverage=2.0,
+            limit_positions=1,
+        ),
         accepted_today=30,
         accepted_symbol_today=20,
     )
@@ -109,8 +118,9 @@ def test_entry_reservation_enforces_caps_atomically_and_unknown_survives_restart
     now = datetime(2026, 12, 13, 9, tzinfo=UTC)
 
     def reserve(index):
-        return ledger.reserve_entry("acct", day, "EURUSD", f"r-{index}", now,
-                                    max_daily=6, max_per_symbol=2)
+        return ledger.reserve_entry(
+            "acct", day, "EURUSD", f"r-{index}", now, max_daily=6, max_per_symbol=2
+        )
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(reserve, range(8)))

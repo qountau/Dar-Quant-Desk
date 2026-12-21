@@ -19,6 +19,7 @@ Failure policy: a scanner/feed failure logs an ERROR and the cycle returns the
 failure in its report — it NEVER fabricates ticks and NEVER blocks position
 management of existing trades.
 """
+
 from __future__ import annotations
 
 import time
@@ -34,6 +35,7 @@ def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
     load = getattr(scanner, "load", None)
     try:
         import os
+
         reg_path = os.environ.get("NEXUS_SCANNER_REGISTRY", "artifacts/scanner_registry.json")
         if callable(load):
             load(reg_path)
@@ -46,14 +48,22 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
     """Discover broker instruments and expand the monitored universe
     (bounded + audited). Returns the discovery report plus the universe diff."""
     rep = scanner.discover()
-    eligible = sorted(set(scanner.registry) |
-                      {st.canonical for st in scanner.registry.values() if st.eligible})
-    eligible = [s for s in eligible if scanner.registry.get(s) is None
-                or scanner.registry[s].eligible or s in {st.canonical for st in scanner.registry.values()}]
+    eligible = sorted(
+        set(scanner.registry) | {st.canonical for st in scanner.registry.values() if st.eligible}
+    )
+    eligible = [
+        s
+        for s in eligible
+        if scanner.registry.get(s) is None
+        or scanner.registry[s].eligible
+        or s in {st.canonical for st in scanner.registry.values()}
+    ]
     # canonical names join the universe alongside broker spellings (aliases
     # resolve either way through the adapter resolver); cap at scanner bound.
-    universe = sorted({s for s, st in scanner.registry.items() if st.eligible} |
-                      {st.canonical for st in scanner.registry.values() if st.eligible})
+    universe = sorted(
+        {s for s, st in scanner.registry.items() if st.eligible}
+        | {st.canonical for st in scanner.registry.values() if st.eligible}
+    )
     universe = universe[: scanner.max_instruments]
     exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
     before = list(getattr(exec_cfg, "enabled_symbols", []) or []) if exec_cfg else []
@@ -70,16 +80,19 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
             audit = getattr(engine, "audit", None)
             log_fn = getattr(audit, "log_event", None) or getattr(audit, "record_event", None)
             if callable(log_fn):
-                log_fn("scanner_universe_governed",
-                       f"discovered={rep['discovered']} eligible={rep['eligible']} "
-                       f"added={sorted(set(merged) - set(before))}")
+                log_fn(
+                    "scanner_universe_governed",
+                    f"discovered={rep['discovered']} eligible={rep['eligible']} "
+                    f"added={sorted(set(merged) - set(before))}",
+                )
         except Exception:
             pass
     return {**rep, "universe_before": before, "universe_after": universe}
 
 
-async def scan_and_feed(engine: Any, scanner: MultiInstrumentScanner,
-                        *, account: Any = None) -> dict[str, Any]:
+async def scan_and_feed(
+    engine: Any, scanner: MultiInstrumentScanner, *, account: Any = None
+) -> dict[str, Any]:
     """One scanner cycle + per-symbol feed through the real tick pipeline."""
     adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
 
@@ -130,12 +143,19 @@ def _make_tick(sym: str, t: dict[str, Any]) -> Any:
         from datetime import datetime
 
         from nexus_scalp.market_data.contracts import TickData  # type: ignore
-        return TickData(symbol=sym, timestamp=t.get("ts") or datetime.now(UTC),
-                        bid=float(bid), ask=float(ask), volume=0)
+
+        return TickData(
+            symbol=sym,
+            timestamp=t.get("ts") or datetime.now(UTC),
+            bid=float(bid),
+            ask=float(ask),
+            volume=0,
+        )
     except Exception:
         pass
     try:
         from nexus_scalp.signals.policy import TickData  # type: ignore
+
         return TickData(symbol=sym, timestamp=t.get("ts"), bid=float(bid), ask=float(ask), volume=0)
     except Exception:
         return {"symbol": sym, "bid": bid, "ask": ask, "timestamp": t.get("ts")}

@@ -90,13 +90,19 @@ class TestRuntimeGateE2E:
         if before is None:
             assert code == 3
             assert report["status"] == "BLOCKED"
-            model_stage = next(stage for stage in report["stages"] if stage["name"] == "L4 MODEL/FEATURE")
+            model_stage = next(
+                stage for stage in report["stages"] if stage["name"] == "L4 MODEL/FEATURE"
+            )
             assert model_stage["status"] == "FAIL"
             assert model_stage["failure_class"] == "MISSING_ARTIFACT"
-            assert not artifact.exists(), "default gate must not mint a model at the configured production path"
+            assert not artifact.exists(), (
+                "default gate must not mint a model at the configured production path"
+            )
         else:
             assert code == 0
-            assert after == before, "default gate must leave the configured model artifact byte-identical"
+            assert after == before, (
+                "default gate must leave the configured model artifact byte-identical"
+            )
 
     def test_full_chain_certified(self):
         """Mission 32: the ONE canonical command certifies the composed runtime."""

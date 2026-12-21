@@ -98,8 +98,12 @@ def _seed_price(symbol: str, fallback: float | None = None) -> float:
     # BUGFIX(2026-12-21, multi-pair): per-pair reference scales (PAPER_SIM
     # configuration only) instead of a blanket 1.08 for every non-metal pair.
     _FX_SEEDS = {
-        "EURUSD": 1.085, "GBPUSD": 1.27, "USDJPY": 150.0,
-        "AUDUSD": 0.65, "USDCAD": 1.36, "USDCHF": 0.88,
+        "EURUSD": 1.085,
+        "GBPUSD": 1.27,
+        "USDJPY": 150.0,
+        "AUDUSD": 0.65,
+        "USDCAD": 1.36,
+        "USDCHF": 0.88,
     }
     if _is_metal(symbol):
         return 4400.0

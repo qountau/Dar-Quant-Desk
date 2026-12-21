@@ -61,7 +61,9 @@ def _validated_pooled_test_params(dsn: str) -> dict[str, str]:
     try:
         params = conninfo_to_dict(dsn)
     except Exception:
-        raise ValueError("NSE_POOLED_PROVIDER_TEST_URL could not be parsed; DSN details are withheld") from None
+        raise ValueError(
+            "NSE_POOLED_PROVIDER_TEST_URL could not be parsed; DSN details are withheld"
+        ) from None
     if params.get("dbname") != _POOLED_TEST_DATABASE:
         raise ValueError("pooled-provider DSN must target the dedicated nse_pooled_test database")
     if params.get("user") != _POOLED_TEST_ROLE:
@@ -75,7 +77,9 @@ def _make_repo(tmp_path: Path, *, sqlite: bool) -> AuditRepository:
     if sqlite:
         return AuditRepository(db_url=f"sqlite:///{tmp_path / 'audit.db'}")
     if not _POOLED_TEST_DSN:
-        pytest.skip("NSE_POOLED_PROVIDER_TEST_URL is not configured; genuine pooled PostgreSQL required")
+        pytest.skip(
+            "NSE_POOLED_PROVIDER_TEST_URL is not configured; genuine pooled PostgreSQL required"
+        )
     try:
         _require_disposable_confirmation(os.environ.get(_DISPOSABLE_CONFIRMATION, ""))
         _validated_pooled_test_params(_POOLED_TEST_DSN)

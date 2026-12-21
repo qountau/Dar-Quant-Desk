@@ -15,6 +15,7 @@ untouched). The verdict gate is sample-size aware:
   REVIEWABLE_EDGE     OOS trades >= 30 AND PF >= 1.25 AND expectancy > 0
   NOT_PROMOTABLE      otherwise (reason stated) — a backtest never "approves" itself.
 """
+
 from __future__ import annotations
 
 import json
@@ -36,22 +37,22 @@ def _signal(bars: list[dict], i: int, strategy: str, atr_v: float) -> str | None
         return None
     c = bars[i]["c"]
     if strategy == "F4_SESSION_MOMENTUM":
-        hh = max(b["h"] for b in bars[i - 41:i - 1])
-        ll = min(b["l"] for b in bars[i - 41:i - 1])
+        hh = max(b["h"] for b in bars[i - 41 : i - 1])
+        ll = min(b["l"] for b in bars[i - 41 : i - 1])
         if c > hh:
             return "BUY"
         if c < ll:
             return "SELL"
     elif strategy == "F7_BREAKOUT_RETEST":
-        hh = max(b["h"] for b in bars[i - 43:i - 3])
-        ll = min(b["l"] for b in bars[i - 43:i - 3])
+        hh = max(b["h"] for b in bars[i - 43 : i - 3])
+        ll = min(b["l"] for b in bars[i - 43 : i - 3])
         if bars[i - 3]["c"] > hh and abs(c - hh) < 0.5 * atr_v:
             return "BUY"
         if bars[i - 3]["c"] < ll and abs(c - ll) < 0.5 * atr_v:
             return "SELL"
     elif strategy == "F3_RANGE_FADE":
-        hi = max(b["h"] for b in bars[i - 30:i])
-        lo = min(b["l"] for b in bars[i - 30:i])
+        hi = max(b["h"] for b in bars[i - 30 : i])
+        lo = min(b["l"] for b in bars[i - 30 : i])
         if hi - lo > 1.2 * atr_v:
             if c >= hi - 0.25 * atr_v:
                 return "SELL"
@@ -65,7 +66,7 @@ def _run_segment(bars: list[dict], strategy: str, cost_r: float) -> list[dict]:
     trades: list[dict] = []
     i = 45
     while i < len(bars) - 1:
-        atr_v = ta.atr(bars[max(0, i - 20):i + 1], 14)
+        atr_v = ta.atr(bars[max(0, i - 20) : i + 1], 14)
         if not atr_v or atr_v <= 0:
             i += 1
             continue
@@ -96,17 +97,28 @@ def _run_segment(bars: list[dict], strategy: str, cost_r: float) -> list[dict]:
         else:
             close = bars[min(len(bars) - 1, i + p["max_bars"])]["c"]
             outcome_r = (close - entry) / r_dist * (1 if side == "BUY" else -1)
-        trades.append({"entry_i": i, "side": side,
-                       "r_net": round(outcome_r - cost_r, 4),
-                       "r_gross": round(outcome_r, 4), "bars_held": bars_held})
+        trades.append(
+            {
+                "entry_i": i,
+                "side": side,
+                "r_net": round(outcome_r - cost_r, 4),
+                "r_gross": round(outcome_r, 4),
+                "bars_held": bars_held,
+            }
+        )
         i += max(2, bars_held)  # non-overlapping trades
     return trades
 
 
 def _stats(trades: list[dict]) -> dict[str, Any]:
     if not trades:
-        return {"trades": 0, "win_rate": None, "profit_factor": None,
-                "expectancy_R": None, "max_dd_R": None}
+        return {
+            "trades": 0,
+            "win_rate": None,
+            "profit_factor": None,
+            "expectancy_R": None,
+            "max_dd_R": None,
+        }
     rs = [t["r_net"] for t in trades]
     wins = [r for r in rs if r > 0]
     losses = [r for r in rs if r <= 0]
@@ -125,20 +137,35 @@ def _stats(trades: list[dict]) -> dict[str, Any]:
     }
 
 
-def run_backtest(gateway, symbol: str, strategy: str = "F7_BREAKOUT_RETEST",
-                 timeframe: str = "M5", bars_count: int = 1000,
-                 cost_pips: float | None = None, store=None) -> dict[str, Any]:
+def run_backtest(
+    gateway,
+    symbol: str,
+    strategy: str = "F7_BREAKOUT_RETEST",
+    timeframe: str = "M5",
+    bars_count: int = 1000,
+    cost_pips: float | None = None,
+    store=None,
+) -> dict[str, Any]:
     if strategy not in STRATEGIES:
-        return {"ok": False, "error": "VALIDATION_ERROR",
-                "detail": f"unknown strategy {strategy}; known: {list(STRATEGIES)}"}
+        return {
+            "ok": False,
+            "error": "VALIDATION_ERROR",
+            "detail": f"unknown strategy {strategy}; known: {list(STRATEGIES)}",
+        }
     st = gateway.status
     if not st.connected:
-        return {"ok": False, "error": "MT5_NOT_CONNECTED",
-                "detail": f"backtest needs real bars: {st.detail}"}
+        return {
+            "ok": False,
+            "error": "MT5_NOT_CONNECTED",
+            "detail": f"backtest needs real bars: {st.detail}",
+        }
     bars = gateway.bars(symbol, timeframe=timeframe, count=min(bars_count, 5000))
     if len(bars) < 120:
-        return {"ok": False, "error": "NO_DATA",
-                "detail": f"only {len(bars)} bars for {symbol} — need >= 120"}
+        return {
+            "ok": False,
+            "error": "NO_DATA",
+            "detail": f"only {len(bars)} bars for {symbol} — need >= 120",
+        }
 
     # cost model: measured spread when >=300 samples captured, else ASSUMPTION grid
     cost_class = "ASSUMPTION"
@@ -164,25 +191,48 @@ def run_backtest(gateway, symbol: str, strategy: str = "F7_BREAKOUT_RETEST",
     verdict = "REVIEWABLE_EDGE" if not reasons else "NOT_PROMOTABLE"
 
     out = {
-        "ok": True, "error": None,
-        "symbol": symbol, "strategy": strategy, "timeframe": timeframe,
-        "bars": len(bars), "split_bar_index": split,
+        "ok": True,
+        "error": None,
+        "symbol": symbol,
+        "strategy": strategy,
+        "timeframe": timeframe,
+        "bars": len(bars),
+        "split_bar_index": split,
         "source": st.source,
-        "cost": {"cost_pips": cost_pips, "cost_R": round(cost_r, 4), "class": cost_class,
-                 "note": "costs ASSUMPTION until >=300 live spread samples captured"},
-        "full": full_s, "train": train_s, "oos": oos_s,
-        "verdict": verdict, "verdict_reasons": reasons,
+        "cost": {
+            "cost_pips": cost_pips,
+            "cost_R": round(cost_r, 4),
+            "class": cost_class,
+            "note": "costs ASSUMPTION until >=300 live spread samples captured",
+        },
+        "full": full_s,
+        "train": train_s,
+        "oos": oos_s,
+        "verdict": verdict,
+        "verdict_reasons": reasons,
         "trades": all_t[-25:],
         "disclaimer": "backtest over real bars; past results are NOT future edge; "
-                      "entry at signal-bar close, SL/TP checked bar-wise (ambiguous bar = loss)",
+        "entry at signal-bar close, SL/TP checked bar-wise (ambiguous bar = loss)",
         "generated_utc": now_iso(),
     }
     if store is not None:
         store.execute(
             "INSERT INTO tf_backtests(ts_utc, symbol, strategy, timeframe, bars,"
             " source, result_json) VALUES (?,?,?,?,?,?,?)",
-            (now_iso(), symbol, strategy, timeframe, len(bars), st.source or "?",
-             json.dumps(out, default=str)))
-        store.event("backtest", "run", verdict, f"{symbol} {strategy} "
-                    f"OOS {oos_s['trades']}t PF {oos_s['profit_factor']}")
+            (
+                now_iso(),
+                symbol,
+                strategy,
+                timeframe,
+                len(bars),
+                st.source or "?",
+                json.dumps(out, default=str),
+            ),
+        )
+        store.event(
+            "backtest",
+            "run",
+            verdict,
+            f"{symbol} {strategy} OOS {oos_s['trades']}t PF {oos_s['profit_factor']}",
+        )
     return out

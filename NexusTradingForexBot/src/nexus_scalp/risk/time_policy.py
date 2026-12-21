@@ -1,4 +1,5 @@
 """Risk-mandate time boundaries shared by risk and persistence layers."""
+
 from __future__ import annotations
 
 from datetime import date, datetime

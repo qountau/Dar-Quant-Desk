@@ -20,15 +20,17 @@ def test_terminal_key_is_stable_and_casefolded() -> None:
 
 
 def test_chart_status_is_delimited_and_sanitized() -> None:
-    line = encode_chart_status({
-        "state": "CONNECTED_DEMO",
-        "mode": "DEMO",
-        "company": "Broker|Name\nInjected",
-        "server": "DemoServer",
-        "login": 12345,
-        "tradeable_symbol_count": 48,
-        "heartbeat_epoch": 1_800_000_000,
-    })
+    line = encode_chart_status(
+        {
+            "state": "CONNECTED_DEMO",
+            "mode": "DEMO",
+            "company": "Broker|Name\nInjected",
+            "server": "DemoServer",
+            "login": 12345,
+            "tradeable_symbol_count": 48,
+            "heartbeat_epoch": 1_800_000_000,
+        }
+    )
     assert line == "CONNECTED_DEMO|DEMO|Broker/Name Injected|DemoServer|12345|48|1800000000\n"
     assert line.count("|") == 6
 

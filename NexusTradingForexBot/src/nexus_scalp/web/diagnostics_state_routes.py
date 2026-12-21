@@ -1584,29 +1584,38 @@ def register_diagnostics_state_routes(
         try:
             return action()
         except ConfirmationMismatchError as exc:
-            raise HTTPException(status_code=422,
-                                detail={"error": "CONFIRMATION_MISMATCH", "detail": str(exc)}) from exc
+            raise HTTPException(
+                status_code=422, detail={"error": "CONFIRMATION_MISMATCH", "detail": str(exc)}
+            ) from exc
         except IllegalStateError as exc:
-            raise HTTPException(status_code=409,
-                                detail={"error": "ILLEGAL_STATE", "detail": str(exc)}) from exc
+            raise HTTPException(
+                status_code=409, detail={"error": "ILLEGAL_STATE", "detail": str(exc)}
+            ) from exc
         except AuthorizationUnavailableError as exc:
-            raise HTTPException(status_code=503,
-                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)}) from exc
+            raise HTTPException(
+                status_code=503, detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)}
+            ) from exc
         except PermissionError as exc:
-            raise HTTPException(status_code=403,
-                                detail={"error": "LIVE_NOT_AUTHORIZED", "detail": str(exc)}) from exc
+            raise HTTPException(
+                status_code=403, detail={"error": "LIVE_NOT_AUTHORIZED", "detail": str(exc)}
+            ) from exc
         except (ValueError, KeyError) as exc:
-            raise HTTPException(status_code=422,
-                                detail={"error": "VALIDATION_ERROR", "detail": str(exc)}) from exc
+            raise HTTPException(
+                status_code=422, detail={"error": "VALIDATION_ERROR", "detail": str(exc)}
+            ) from exc
         except (TimeoutError, OSError) as exc:
-            raise HTTPException(status_code=503,
-                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)}) from exc
+            raise HTTPException(
+                status_code=503, detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)}
+            ) from exc
         except Exception as exc:
             _log_unexpected_auth_error(label)
-            raise HTTPException(status_code=500,
-                                detail={"error": "INTERNAL_ERROR",
-                                        "detail": f"unexpected {label} failure — "
-                                                  f"traceback written to logs/error"}) from exc
+            raise HTTPException(
+                status_code=500,
+                detail={
+                    "error": "INTERNAL_ERROR",
+                    "detail": f"unexpected {label} failure — traceback written to logs/error",
+                },
+            ) from exc
 
     @app.get("/api/engine/authorization")
     def get_execution_authorization(request: Request) -> dict[str, Any]:
@@ -1653,7 +1662,8 @@ def register_diagnostics_state_routes(
         if not engine or not callable(getattr(engine, "approve_connected_account", None)):
             raise HTTPException(status_code=503, detail="local execution authorization unavailable")
         return _run_auth_action(
-            "approve-account", lambda: engine.approve_connected_account(req.confirmation))
+            "approve-account", lambda: engine.approve_connected_account(req.confirmation)
+        )
 
     @app.post("/api/engine/authorization/arm-live")
     def arm_execution_live(req: ExecutionAuthorizationRequest, request: Request) -> dict[str, Any]:
@@ -1661,8 +1671,7 @@ def register_diagnostics_state_routes(
         engine = app.state.engine
         if not engine or not callable(getattr(engine, "arm_live_execution", None)):
             raise HTTPException(status_code=503, detail="local execution authorization unavailable")
-        return _run_auth_action(
-            "arm-live", lambda: engine.arm_live_execution(req.confirmation))
+        return _run_auth_action("arm-live", lambda: engine.arm_live_execution(req.confirmation))
 
     @app.post("/api/engine/authorization/disarm")
     def disarm_execution_live(request: Request) -> dict[str, Any]:
@@ -1671,7 +1680,8 @@ def register_diagnostics_state_routes(
         if not engine or not callable(getattr(engine, "disarm_live_execution", None)):
             raise HTTPException(status_code=503, detail="local execution authorization unavailable")
         return _run_auth_action(
-            "disarm", lambda: engine.disarm_live_execution("operator_dashboard_disarm"))
+            "disarm", lambda: engine.disarm_live_execution("operator_dashboard_disarm")
+        )
 
     # POST /api/engine/mode
     # UI source-of-control: the dashboard's execution-mode selector.

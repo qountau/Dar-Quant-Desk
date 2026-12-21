@@ -10,6 +10,7 @@ Output: ranked opportunities persisted to tf_opportunities +
 Provenance: source is taken from the gateway (MT5_LIVE / MT5_DEMO /
 PAPER_SIM) for tick fields and COMPUTED_FROM_BARS for derived metrics.
 """
+
 from __future__ import annotations
 
 from datetime import UTC
@@ -56,8 +57,9 @@ class MarketScannerAgent:
                 results.append(row)
 
         if not results:
-            return error_envelope(ErrorCodes.NO_DATA,
-                                  f"no usable bars for any symbol; errors={errors}")
+            return error_envelope(
+                ErrorCodes.NO_DATA, f"no usable bars for any symbol; errors={errors}"
+            )
 
         results.sort(key=lambda r: r["score"], reverse=True)
         for rank, row in enumerate(results, start=1):
@@ -66,16 +68,33 @@ class MarketScannerAgent:
                 "INSERT INTO tf_opportunities(ts_utc, symbol, timeframe, rank, price,"
                 " spread, atr_pips, momentum, volatility, tick_activity, session,"
                 " score, metrics, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (now_iso(), row["symbol"], row["timeframe"], rank, row["price"],
-                 row["spread"], row["atr_pips"], row["momentum"], row["volatility"],
-                 row["tick_activity"], row["session"], row["score"],
-                 _json(row["metrics"]), row["source"]),
+                (
+                    now_iso(),
+                    row["symbol"],
+                    row["timeframe"],
+                    rank,
+                    row["price"],
+                    row["spread"],
+                    row["atr_pips"],
+                    row["momentum"],
+                    row["volatility"],
+                    row["tick_activity"],
+                    row["session"],
+                    row["score"],
+                    _json(row["metrics"]),
+                    row["source"],
+                ),
             )
-        self.store.event(self.name, "scan_all_pairs", "PASS",
-                         f"{len(results)} pairs ranked", {"errors": errors})
+        self.store.event(
+            self.name, "scan_all_pairs", "PASS", f"{len(results)} pairs ranked", {"errors": errors}
+        )
         return envelope(
-            {"opportunities": results, "watchlist": self.watchlist,
-             "scanned": len(results), "errors": errors},
+            {
+                "opportunities": results,
+                "watchlist": self.watchlist,
+                "scanned": len(results),
+                "errors": errors,
+            },
             source=st.source or SOURCE_COMPUTED_FROM_BARS,
             extra={"metrics_provenance": SOURCE_COMPUTED_FROM_BARS},
         )
@@ -104,6 +123,7 @@ class MarketScannerAgent:
                 spread = round((ask - bid) / ta.display_pip(sym), 2)
 
         from datetime import datetime
+
         hour = datetime.now(UTC).hour
         sessions = ta.active_sessions(hour)
         session = "+".join(sessions) if sessions else "OFF_SESSION"
@@ -130,7 +150,9 @@ class MarketScannerAgent:
             "direction": "BUY" if mom > 0 else "SELL",
             "source": self.gateway.status.source,
             "metrics": {
-                "atr_raw": a, "pip": pip, "bars": len(bars),
+                "atr_raw": a,
+                "pip": pip,
+                "bars": len(bars),
                 "last_bar_utc": bars[-1]["t"],
                 "sessions_active": sessions,
             },
@@ -139,4 +161,5 @@ class MarketScannerAgent:
 
 def _json(obj: Any) -> str:
     import json
+
     return json.dumps(obj, default=str)

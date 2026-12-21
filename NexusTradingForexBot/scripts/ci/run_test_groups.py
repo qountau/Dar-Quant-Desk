@@ -5,6 +5,7 @@ No tests are removed or skipped by this runner. Batches run in one process at a
 time and keep all test temp data on the same local SSD as the working snapshot.
 An incomplete batch is recorded as incomplete and never counted as passed.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -51,25 +52,30 @@ def category_batches(category: str, files: list[Path], default_size: int) -> lis
     }
     limit = max(1, limits.get(category, default_size))
     if category != "ml_torch":
-        return [files[i:i + limit] for i in range(0, len(files), limit)]
+        return [files[i : i + limit] for i in range(0, len(files), limit)]
     batches: list[list[Path]] = []
     pending: list[Path] = []
     for path in files:
         if path.name == "test_70d_model_validation_task4.py":
             if pending:
-                batches.extend(pending[i:i + limit] for i in range(0, len(pending), limit))
+                batches.extend(pending[i : i + limit] for i in range(0, len(pending), limit))
                 pending = []
             batches.append([path])
         else:
             pending.append(path)
     if pending:
-        batches.extend(pending[i:i + limit] for i in range(0, len(pending), limit))
+        batches.extend(pending[i : i + limit] for i in range(0, len(pending), limit))
     return batches
 
 
-def build_batch_plan(groups: dict[str, list[Path]], default_size: int) -> dict[str, list[list[Path]]]:
+def build_batch_plan(
+    groups: dict[str, list[Path]], default_size: int
+) -> dict[str, list[list[Path]]]:
     """Build the category plan once so execution and completion accounting agree."""
-    return {category: category_batches(category, groups[category], default_size) for category in CATEGORIES}
+    return {
+        category: category_batches(category, groups[category], default_size)
+        for category in CATEGORIES
+    }
 
 
 def _process_tree(root_pid: int) -> list[dict[str, Any]]:
@@ -85,13 +91,31 @@ def _process_tree(root_pid: int) -> list[dict[str, Any]]:
         pid = int(entry.name)
         try:
             status = (entry / "status").read_text(encoding="ascii", errors="replace")
-            parent_line = next((line for line in status.splitlines() if line.startswith("PPid:")), "PPid:\t0")
+            parent_line = next(
+                (line for line in status.splitlines() if line.startswith("PPid:")), "PPid:\t0"
+            )
             ppid = int(parent_line.split()[1])
-            state_line = next((line for line in status.splitlines() if line.startswith("State:")), "State:\t?")
-            rss_line = next((line for line in status.splitlines() if line.startswith("VmRSS:")), "VmRSS:\t0 kB")
-            cmd = (entry / "cmdline").read_bytes().replace(b"\\0", b" ").decode("utf-8", errors="replace").strip()
+            state_line = next(
+                (line for line in status.splitlines() if line.startswith("State:")), "State:\t?"
+            )
+            rss_line = next(
+                (line for line in status.splitlines() if line.startswith("VmRSS:")), "VmRSS:\t0 kB"
+            )
+            cmd = (
+                (entry / "cmdline")
+                .read_bytes()
+                .replace(b"\\0", b" ")
+                .decode("utf-8", errors="replace")
+                .strip()
+            )
             parents[pid] = ppid
-            records[pid] = {"pid": pid, "ppid": ppid, "state": state_line.split(":", 1)[-1].strip(), "rss": rss_line.split(":", 1)[-1].strip(), "cmd": cmd[:300]}
+            records[pid] = {
+                "pid": pid,
+                "ppid": ppid,
+                "state": state_line.split(":", 1)[-1].strip(),
+                "rss": rss_line.split(":", 1)[-1].strip(),
+                "cmd": cmd[:300],
+            }
         except (OSError, ValueError, StopIteration):
             continue
     wanted = {root_pid}
@@ -112,7 +136,14 @@ def _resource_snapshot(root: Path, pid: int) -> dict[str, Any]:
         result["snapshot_disk"] = {"free_bytes": usage.free, "total_bytes": usage.total}
     except OSError as exc:
         result["snapshot_disk_error"] = str(exc)
-    for name in ("memory.current", "memory.max", "memory.events", "memory/memory.usage_in_bytes", "memory/memory.limit_in_bytes", "memory/memory.oom_control"):
+    for name in (
+        "memory.current",
+        "memory.max",
+        "memory.events",
+        "memory/memory.usage_in_bytes",
+        "memory/memory.limit_in_bytes",
+        "memory/memory.oom_control",
+    ):
         path = Path("/sys/fs/cgroup") / name
         try:
             result[name] = path.read_text(encoding="ascii").strip()[:1000]
@@ -122,25 +153,53 @@ def _resource_snapshot(root: Path, pid: int) -> dict[str, Any]:
 
 
 def git_state(root: Path) -> dict[str, Any]:
-    env = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "GIT_OPTIONAL_LOCKS": "0"}
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_SYSTEM": "/dev/null",
+        "GIT_OPTIONAL_LOCKS": "0",
+    }
+
     def run(*args: str) -> str:
         try:
-            return subprocess.check_output(["git", "-C", str(root), *args], env=env, stderr=subprocess.DEVNULL, text=True).strip()
+            return subprocess.check_output(
+                ["git", "-C", str(root), *args], env=env, stderr=subprocess.DEVNULL, text=True
+            ).strip()
         except (OSError, subprocess.CalledProcessError):
             return "unavailable"
-    return {"root": str(root), "branch": run("branch", "--show-current"), "head": run("rev-parse", "HEAD"), "status_porcelain": run("status", "--short")}
+
+    return {
+        "root": str(root),
+        "branch": run("branch", "--show-current"),
+        "head": run("rev-parse", "HEAD"),
+        "status_porcelain": run("status", "--short"),
+    }
 
 
 def run() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, required=True)
-    parser.add_argument("--python", type=Path, default=Path("/home/user/NexusTradingForexBot/.venv/bin/python"))
+    parser.add_argument(
+        "--python", type=Path, default=Path("/home/user/NexusTradingForexBot/.venv/bin/python")
+    )
     parser.add_argument("--batch-size", type=int, default=15)
     parser.add_argument("--timeout", type=int, default=1500)
-    parser.add_argument("--mypy-typeshed-dir", type=Path, help="local equivalent typeshed path for nested full-gate checks")
+    parser.add_argument(
+        "--mypy-typeshed-dir",
+        type=Path,
+        help="local equivalent typeshed path for nested full-gate checks",
+    )
     parser.add_argument("--result-dir", type=Path)
-    parser.add_argument("--collected-manifest", type=Path, help="reuse a fresh pytest collection JSON instead of recollecting")
-    parser.add_argument("--force", action="store_true", help="rerun even batches with an existing JUnit and done record")
+    parser.add_argument(
+        "--collected-manifest",
+        type=Path,
+        help="reuse a fresh pytest collection JSON instead of recollecting",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="rerun even batches with an existing JUnit and done record",
+    )
     args = parser.parse_args()
     root = args.root.resolve()
     result_dir = (args.result_dir or root / ".test-groups").resolve()
@@ -152,30 +211,68 @@ def run() -> int:
     except OSError:
         same_device = False
     if not same_device:
-        raise SystemExit("refusing to run: pytest temp directory is not on the working snapshot's local filesystem")
+        raise SystemExit(
+            "refusing to run: pytest temp directory is not on the working snapshot's local filesystem"
+        )
     mypy_typeshed = args.mypy_typeshed_dir.resolve() if args.mypy_typeshed_dir else None
     if mypy_typeshed is not None and not mypy_typeshed.is_dir():
-        raise SystemExit(f"configured local mypy typeshed directory does not exist: {mypy_typeshed}")
-    collected_path = (args.collected_manifest.resolve() if args.collected_manifest else result_dir / "collected.json")
+        raise SystemExit(
+            f"configured local mypy typeshed directory does not exist: {mypy_typeshed}"
+        )
+    collected_path = (
+        args.collected_manifest.resolve()
+        if args.collected_manifest
+        else result_dir / "collected.json"
+    )
     if args.collected_manifest is None:
         collect_log = result_dir / "collect.log"
-        collect_command = [str(args.python.resolve()), str(root / "scripts/ci/collect_test_ids.py"), "--root", str(root), "--output", str(collected_path), "tests"]
+        collect_command = [
+            str(args.python.resolve()),
+            str(root / "scripts/ci/collect_test_ids.py"),
+            "--root",
+            str(root),
+            "--output",
+            str(collected_path),
+            "tests",
+        ]
         with collect_log.open("w", encoding="utf-8", errors="replace") as log:
-            collect_proc = subprocess.run(collect_command, cwd=root, env={**os.environ, "TMPDIR": str(tmp_root), "PYTHONFAULTHANDLER": "1", "PYTHONUNBUFFERED": "1"}, stdout=log, stderr=subprocess.STDOUT, check=False)
+            collect_proc = subprocess.run(
+                collect_command,
+                cwd=root,
+                env={
+                    **os.environ,
+                    "TMPDIR": str(tmp_root),
+                    "PYTHONFAULTHANDLER": "1",
+                    "PYTHONUNBUFFERED": "1",
+                },
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                check=False,
+            )
         if collect_proc.returncode != 0 or not collected_path.is_file():
-            raise SystemExit(f"pytest collection failed (rc={collect_proc.returncode}); see {collect_log}; refusing to execute a partial plan")
+            raise SystemExit(
+                f"pytest collection failed (rc={collect_proc.returncode}); see {collect_log}; refusing to execute a partial plan"
+            )
     collected_payload = json.loads(collected_path.read_text(encoding="utf-8"))
     if collected_payload.get("pytest_exit_code") != 0 or collected_payload.get("collection_errors"):
-        raise SystemExit("collection manifest records collection errors; refusing to execute incomplete test plan")
+        raise SystemExit(
+            "collection manifest records collection errors; refusing to execute incomplete test plan"
+        )
     source_candidate_files = discover_files(root)
-    collected_relpaths = sorted({item["nodeid"].split("::", 1)[0] for item in collected_payload.get("items", [])})
+    collected_relpaths = sorted(
+        {item["nodeid"].split("::", 1)[0] for item in collected_payload.get("items", [])}
+    )
     files = [root / rel for rel in collected_relpaths]
     missing_collected_paths = [str(p) for p in files if not p.is_file()]
     if missing_collected_paths:
-        raise SystemExit(f"collection manifest points to missing test source(s): {missing_collected_paths[:10]}")
+        raise SystemExit(
+            f"collection manifest points to missing test source(s): {missing_collected_paths[:10]}"
+        )
     groups: dict[str, list[Path]] = {name: [] for name in CATEGORIES}
     for path in files:
-        cat, _ = classify_file(path.relative_to(root), path.read_text(encoding="utf-8", errors="replace"))
+        cat, _ = classify_file(
+            path.relative_to(root), path.read_text(encoding="utf-8", errors="replace")
+        )
         groups[cat].append(path)
     batch_plan = build_batch_plan(groups, args.batch_size)
     manifest = {
@@ -187,18 +284,30 @@ def run() -> int:
         "collected_test_count": collected_payload.get("collected_count"),
         "collection_errors": collected_payload.get("collection_errors", []),
         "category_file_counts": {k: len(v) for k, v in groups.items()},
-        "category_batches": {k: [[str(p.relative_to(root)) for p in batch] for batch in batch_plan[k]] for k in CATEGORIES},
+        "category_batches": {
+            k: [[str(p.relative_to(root)) for p in batch] for batch in batch_plan[k]]
+            for k in CATEGORIES
+        },
         "execution_policy": {
             "serial_batches": True,
             "pytest_workers_for_nested_gate": 1,
-            "threads": {"OMP_NUM_THREADS": "1", "MKL_NUM_THREADS": "1", "OPENBLAS_NUM_THREADS": "1"},
+            "threads": {
+                "OMP_NUM_THREADS": "1",
+                "MKL_NUM_THREADS": "1",
+                "OPENBLAS_NUM_THREADS": "1",
+            },
             "tmpdir": str(tmp_root),
             "mypy_custom_typeshed_dir": str(mypy_typeshed) if mypy_typeshed else None,
             "test_selection_reduced": False,
         },
     }
-    (result_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(f"INVENTORY files={len(files)} groups={manifest['category_file_counts']} root={root}", flush=True)
+    (result_dir / "manifest.json").write_text(
+        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        f"INVENTORY files={len(files)} groups={manifest['category_file_counts']} root={root}",
+        flush=True,
+    )
     records: list[dict[str, Any]] = []
     stopped_on_mount = False
     for category in CATEGORIES:
@@ -218,7 +327,18 @@ def run() -> int:
             basetemp = tmp_root / stem
             shutil.rmtree(basetemp, ignore_errors=True)
             basetemp.mkdir(parents=True, exist_ok=True)
-            command = [str(args.python), "-X", "faulthandler", "-m", "pytest", "-vv", "--tb=long", f"--junitxml={xml_path}", f"--basetemp={basetemp}", *[str(p.relative_to(root)) for p in batch]]
+            command = [
+                str(args.python),
+                "-X",
+                "faulthandler",
+                "-m",
+                "pytest",
+                "-vv",
+                "--tb=long",
+                f"--junitxml={xml_path}",
+                f"--basetemp={basetemp}",
+                *[str(p.relative_to(root)) for p in batch],
+            ]
             env = {
                 **os.environ,
                 "PYTHONUNBUFFERED": "1",
@@ -232,12 +352,22 @@ def run() -> int:
             if mypy_typeshed is not None:
                 env["NSE_MYPY_CUSTOM_TYPESHED_DIR"] = str(mypy_typeshed)
                 env["MYPY_CACHE_DIR"] = str(root / ".mypy_cache")
-            print(f"START {stem}/{len(batches)} files={len(batch)} first={batch[0].relative_to(root)} last={batch[-1].relative_to(root)}", flush=True)
+            print(
+                f"START {stem}/{len(batches)} files={len(batch)} first={batch[0].relative_to(root)} last={batch[-1].relative_to(root)}",
+                flush=True,
+            )
             start = time.monotonic()
             spawn_error = None
             with log_path.open("w", encoding="utf-8", errors="replace") as log:
                 try:
-                    proc = subprocess.Popen(command, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=(os.name == "posix"))
+                    proc = subprocess.Popen(
+                        command,
+                        cwd=root,
+                        env=env,
+                        stdout=log,
+                        stderr=subprocess.STDOUT,
+                        start_new_session=(os.name == "posix"),
+                    )
                 except OSError as exc:
                     spawn_error = f"{type(exc).__name__}: {exc}"
                     rc = -98 if getattr(exc, "errno", None) == 107 else -99
@@ -249,7 +379,10 @@ def run() -> int:
                         except subprocess.TimeoutExpired:
                             elapsed = int(time.monotonic() - start)
                             snapshot = _resource_snapshot(root, proc.pid)
-                            print(f"HEARTBEAT {stem} elapsed={elapsed}s snapshot={json.dumps(snapshot, separators=(',', ':'))}", flush=True)
+                            print(
+                                f"HEARTBEAT {stem} elapsed={elapsed}s snapshot={json.dumps(snapshot, separators=(',', ':'))}",
+                                flush=True,
+                            )
                             if elapsed >= args.timeout:
                                 if os.name == "posix":
                                     try:
@@ -288,20 +421,30 @@ def run() -> int:
             done_path.write_text(json.dumps(rec, indent=2) + "\n", encoding="utf-8")
             records.append(rec)
             shutil.rmtree(basetemp, ignore_errors=True)
-            print(f"DONE {stem} rc={rc} elapsed={elapsed}s counts={counts} log={log_path}", flush=True)
+            print(
+                f"DONE {stem} rc={rc} elapsed={elapsed}s counts={counts} log={log_path}", flush=True
+            )
             if rc == -98:
-                print("HALT: venv process spawn reports FUSE transport endpoint disconnected; checkpoint saved", flush=True)
+                print(
+                    "HALT: venv process spawn reports FUSE transport endpoint disconnected; checkpoint saved",
+                    flush=True,
+                )
                 stopped_on_mount = True
                 break
         if stopped_on_mount:
             break
     # Aggregate every completed JUnit, but distinguish partial/incomplete from full.
-    total = {k: sum(r["counts"].get(k, 0) for r in records) for k in ("tests", "passed", "failures", "errors", "skipped")}
+    total = {
+        k: sum(r["counts"].get(k, 0) for r in records)
+        for k in ("tests", "passed", "failures", "errors", "skipped")
+    }
     expected_batches = sum(len(batches) for batches in batch_plan.values())
     all_batches_attempted = len(records) == expected_batches and not stopped_on_mount
     junit_paths = list(result_dir.rglob("*.xml"))
     row_count = write_inventory(root, junit_paths, result_dir / "inventory", collected_path)
-    inventory_summary = json.loads((result_dir / "inventory" / "test_inventory_summary.json").read_text(encoding="utf-8"))
+    inventory_summary = json.loads(
+        (result_dir / "inventory" / "test_inventory_summary.json").read_text(encoding="utf-8")
+    )
     inventory_results = inventory_summary.get("results", {})
     tests_accounted = (
         row_count == collected_payload.get("collected_count")
@@ -327,8 +470,13 @@ def run() -> int:
         "execution_faults": execution_faults,
         "batches": records,
     }
-    (result_dir / "aggregate.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
-    print(f"AGGREGATE {json.dumps(total)} execution_complete={execution_complete} suite_green={suite_green} inventory_rows={row_count} report={result_dir / 'aggregate.json'}", flush=True)
+    (result_dir / "aggregate.json").write_text(
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+    )
+    print(
+        f"AGGREGATE {json.dumps(total)} execution_complete={execution_complete} suite_green={suite_green} inventory_rows={row_count} report={result_dir / 'aggregate.json'}",
+        flush=True,
+    )
     return 0 if suite_green else 2
 
 

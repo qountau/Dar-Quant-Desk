@@ -216,7 +216,9 @@ def collect_contract_snapshot(model_path_override: Path | None = None) -> Contra
     snap.liquidity_enabled = bool(cfg.model.liquidity_features_enabled)
 
     model_path = model_path_override or artifact_path_from_config(cfg)
-    snap.artifact_path = str(model_path if model_path_override is not None else cfg.model.model_artifact_path)
+    snap.artifact_path = str(
+        model_path if model_path_override is not None else cfg.model.model_artifact_path
+    )
     art = probe_artifact(model_path)
     snap.model_dim = art["checkpoint_dim"]
     snap.scaler_dim = art["scaler_dim"]

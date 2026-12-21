@@ -16,6 +16,7 @@ normal      : reads REAL MT5 ticks/bars      → data_class = "LIVE_MT5_FEED"
 NO orders, NO modifications — tick/bar reads only (same read-only contract as
 the commissioning session).
 """
+
 from __future__ import annotations
 
 import argparse
@@ -23,8 +24,18 @@ import json
 import time
 from pathlib import Path
 
-WATCH = ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD",
-         "GBPJPY", "EURJPY", "XAUUSD"]
+WATCH = [
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "USDCHF",
+    "AUDUSD",
+    "USDCAD",
+    "NZDUSD",
+    "GBPJPY",
+    "EURJPY",
+    "XAUUSD",
+]
 
 OUT_SCHEMA = "live-market-feed-1.0.0"
 
@@ -43,13 +54,16 @@ def self_test_feed(out: Path) -> dict:
         pip = 0.001 if "JPY" in w else 0.01 if w.startswith("XAU") else 0.00001
         spread = {"EURUSD": 0.2, "GBPUSD": 0.4, "XAUUSD": 2.0}.get(w, 0.8)  # ASSUMPTION grid values
         symbols[w] = {
-            "bid": round(px - spread * pip / 2, 6), "ask": round(px + spread * pip / 2, 6),
-            "spread_pips": spread, "point": pip,
+            "bid": round(px - spread * pip / 2, 6),
+            "ask": round(px + spread * pip / 2, 6),
+            "spread_pips": spread,
+            "point": pip,
             "closes_recent": closes[-80:],
             "note": "self-test values derived from real snapshot — NOT live market",
         }
     payload = {
-        "schema": OUT_SCHEMA, "data_class": "SELF_TEST_FEED",
+        "schema": OUT_SCHEMA,
+        "data_class": "SELF_TEST_FEED",
         "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "source": "self-test writer (pipeline verification only)",
         "symbols": symbols,
@@ -60,6 +74,7 @@ def self_test_feed(out: Path) -> dict:
 
 def live_feed(out: Path) -> dict:
     import MetaTrader5 as mt5  # type: ignore
+
     if not mt5.initialize():
         raise RuntimeError(f"mt5.initialize() failed: {mt5.last_error()}")
     symbols = {}
@@ -74,14 +89,19 @@ def live_feed(out: Path) -> dict:
         closes = [float(r["close"]) for r in rates] if rates is not None else []
         (t.ask - t.bid) / info.point * (info.trade_tick_size or info.point) / (info.point or 1e-9)
         symbols[w] = {
-            "bid": t.bid, "ask": t.ask,
-            "spread_pips": round((t.ask - t.bid) / (info.point or 1e-9) / (10 if info.digits == 5 else 1), 2),
-            "point": info.point, "digits": info.digits,
+            "bid": t.bid,
+            "ask": t.ask,
+            "spread_pips": round(
+                (t.ask - t.bid) / (info.point or 1e-9) / (10 if info.digits == 5 else 1), 2
+            ),
+            "point": info.point,
+            "digits": info.digits,
             "time": t.time,
             "closes_recent": closes[-80:],
         }
     payload = {
-        "schema": OUT_SCHEMA, "data_class": "LIVE_MT5_FEED",
+        "schema": OUT_SCHEMA,
+        "data_class": "LIVE_MT5_FEED",
         "generated_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "source": f"MetaTrader5 terminal · account {getattr(mt5.account_info(), 'login', '?')}",
         "symbols": symbols,
@@ -92,7 +112,12 @@ def live_feed(out: Path) -> dict:
     hist = out.parent / "live_spread_history.jsonl"
     with hist.open("a") as fh:
         for w, v in symbols.items():
-            fh.write(json.dumps({"ts": payload["generated_utc"], "symbol": w, "spread_pips": v["spread_pips"]}) + "\n")
+            fh.write(
+                json.dumps(
+                    {"ts": payload["generated_utc"], "symbol": w, "spread_pips": v["spread_pips"]}
+                )
+                + "\n"
+            )
     return payload
 
 

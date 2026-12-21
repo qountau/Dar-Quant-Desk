@@ -9,6 +9,7 @@ Safety: live_arming_enabled stays false; real broker execution is out of scope.
         Every row carries source PAPER_SIM (or MT5_DEMO if the demo adapter
         performed it and reported success).
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -38,10 +39,12 @@ class ExecutorAgent:
         approved = False
         if decision_id is not None:
             rows = self.store.query(
-                "SELECT verdict, notes FROM tf_risk_decisions WHERE id=?", (decision_id,))
+                "SELECT verdict, notes FROM tf_risk_decisions WHERE id=?", (decision_id,)
+            )
             approved = False
             if rows:
                 import json as _json
+
                 _v = rows[0]["verdict"]
                 _override = False
                 try:
@@ -55,19 +58,37 @@ class ExecutorAgent:
                 "INSERT INTO tf_orders(ts_utc, decision_id, symbol, side, volume,"
                 " order_type, price, sl, tp, status, reason, source) "
                 "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                (now_iso(), decision_id, sym, side, 0.0, "MARKET",
-                 setup.get("entry"), setup.get("sl"), setup.get("tp"),
-                 "REJECTED", "NOT_APPROVED: no PASS decision in tf_risk_decisions",
-                 SOURCE_PAPER_SIM),
+                (
+                    now_iso(),
+                    decision_id,
+                    sym,
+                    side,
+                    0.0,
+                    "MARKET",
+                    setup.get("entry"),
+                    setup.get("sl"),
+                    setup.get("tp"),
+                    "REJECTED",
+                    "NOT_APPROVED: no PASS decision in tf_risk_decisions",
+                    SOURCE_PAPER_SIM,
+                ),
             )
-            self.store.event(self.name, "execute", "REJECTED",
-                             f"{sym} {side} blocked (not approved)", {"order_id": oid})
-            return error_envelope(ErrorCodes.NOT_APPROVED,
-                                  "risk decision missing or not PASS — order REJECTED",
-                                  extra={"order_id": oid})
+            self.store.event(
+                self.name,
+                "execute",
+                "REJECTED",
+                f"{sym} {side} blocked (not approved)",
+                {"order_id": oid},
+            )
+            return error_envelope(
+                ErrorCodes.NOT_APPROVED,
+                "risk decision missing or not PASS — order REJECTED",
+                extra={"order_id": oid},
+            )
 
         st = self.gateway.status
         from nexus_scalp.agents import execution_mode as em
+
         mstate = em.get_state(self.store)
         mode = mstate.get("mode", "PAPER")
         volume = (setup.get("sizing") or {}).get("lots") or setup.get("lots") or 0.01
@@ -85,33 +106,52 @@ class ExecutorAgent:
                     "INSERT INTO tf_orders(ts_utc, decision_id, symbol, side, volume,"
                     " order_type, price, sl, tp, status, reason, source) "
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (now_iso(), decision_id, sym, side, float(volume), "MARKET",
-                     fill_price, sl, tp, "REJECTED",
-                     f"{mode} requires MT5 gateway (currently {st.mode})", SOURCE_PAPER_SIM))
-                return error_envelope(ErrorCodes.MT5_NOT_CONNECTED,
-                                      f"{mode} order blocked: no MT5 terminal",
-                                      extra={"order_id": oid_r})
+                    (
+                        now_iso(),
+                        decision_id,
+                        sym,
+                        side,
+                        float(volume),
+                        "MARKET",
+                        fill_price,
+                        sl,
+                        tp,
+                        "REJECTED",
+                        f"{mode} requires MT5 gateway (currently {st.mode})",
+                        SOURCE_PAPER_SIM,
+                    ),
+                )
+                return error_envelope(
+                    ErrorCodes.MT5_NOT_CONNECTED,
+                    f"{mode} order blocked: no MT5 terminal",
+                    extra={"order_id": oid_r},
+                )
             if mode == "LIVE" and not (
-                    mstate.get("fingerprint_approved")
-                    and em.account_fingerprint(self.gateway.account_snapshot() or {})
-                    == mstate.get("fingerprint")):
-                self.store.event(self.name, "execute", "REJECTED",
-                                 "LIVE order blocked: fingerprint not approved")
-                return error_envelope("LIVE_NOT_AUTHORIZED",
-                                      "LIVE armed state invalid (fingerprint) — order blocked")
+                mstate.get("fingerprint_approved")
+                and em.account_fingerprint(self.gateway.account_snapshot() or {})
+                == mstate.get("fingerprint")
+            ):
+                self.store.event(
+                    self.name, "execute", "REJECTED", "LIVE order blocked: fingerprint not approved"
+                )
+                return error_envelope(
+                    "LIVE_NOT_AUTHORIZED", "LIVE armed state invalid (fingerprint) — order blocked"
+                )
             try:
                 from nexus_scalp.ports.mt5_port import OrderType
+
                 ot = OrderType.BUY if side == "BUY" else OrderType.SELL
             except Exception:
                 ot = 0 if side == "BUY" else 1
             try:
                 real_ticket = adapter.execute_market_order(
-                    sym, ot, float(volume), float(fill_price or 0.0),
-                    float(sl), float(tp))
+                    sym, ot, float(volume), float(fill_price or 0.0), float(sl), float(tp)
+                )
             except Exception as exc:
                 real_ticket = 0
-                self.store.event(self.name, "execute", "REJECTED",
-                                 f"broker rejected order: {exc!r}")
+                self.store.event(
+                    self.name, "execute", "REJECTED", f"broker rejected order: {exc!r}"
+                )
             if real_ticket:
                 ticket = str(real_ticket)
                 source = "MT5_DEMO" if mode == "MT5_DEMO" else "MT5_LIVE"
@@ -120,12 +160,26 @@ class ExecutorAgent:
                     "INSERT INTO tf_orders(ts_utc, decision_id, symbol, side, volume,"
                     " order_type, price, sl, tp, status, reason, source) "
                     "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-                    (now_iso(), decision_id, sym, side, float(volume), "MARKET",
-                     fill_price, sl, tp, "REJECTED", "broker returned no ticket",
-                     "MT5_DEMO" if mode == "MT5_DEMO" else "MT5_LIVE"))
-                return error_envelope("ORDER_REJECTED",
-                                      "broker rejected/failed the order — see tf_orders",
-                                      extra={"order_id": oid_r})
+                    (
+                        now_iso(),
+                        decision_id,
+                        sym,
+                        side,
+                        float(volume),
+                        "MARKET",
+                        fill_price,
+                        sl,
+                        tp,
+                        "REJECTED",
+                        "broker returned no ticket",
+                        "MT5_DEMO" if mode == "MT5_DEMO" else "MT5_LIVE",
+                    ),
+                )
+                return error_envelope(
+                    "ORDER_REJECTED",
+                    "broker rejected/failed the order — see tf_orders",
+                    extra={"order_id": oid_r},
+                )
         else:
             ticket = f"SIM-{now_iso()}"
 
@@ -133,33 +187,68 @@ class ExecutorAgent:
             "INSERT INTO tf_orders(ts_utc, decision_id, symbol, side, volume,"
             " order_type, price, sl, tp, status, reason, source) "
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (now_iso(), decision_id, sym, side, float(volume), "MARKET",
-             fill_price, sl, tp, "FILLED", "paper fill (explicit PAPER_SIM)", source),
+            (
+                now_iso(),
+                decision_id,
+                sym,
+                side,
+                float(volume),
+                "MARKET",
+                fill_price,
+                sl,
+                tp,
+                "FILLED",
+                "paper fill (explicit PAPER_SIM)",
+                source,
+            ),
         )
         self.store.execute(
             "INSERT INTO tf_fills(ts_utc, order_id, decision_id, ticket, symbol, side,"
             " volume, price, sl, tp, status, source)"
             " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
-            (now_iso(), oid, decision_id, ticket, sym, side, float(volume), fill_price,
-             sl, tp, "OPEN", source),
+            (
+                now_iso(),
+                oid,
+                decision_id,
+                ticket,
+                sym,
+                side,
+                float(volume),
+                fill_price,
+                sl,
+                tp,
+                "OPEN",
+                source,
+            ),
         )
-        self.store.event(self.name, "execute", "PASS",
-                         f"{sym} {side} {volume} lots @ {fill_price} (PAPER_SIM)",
-                         {"order_id": oid, "ticket": ticket})
+        self.store.event(
+            self.name,
+            "execute",
+            "PASS",
+            f"{sym} {side} {volume} lots @ {fill_price} (PAPER_SIM)",
+            {"order_id": oid, "ticket": ticket},
+        )
         return envelope(
-            {"order_id": oid, "ticket": ticket, "symbol": sym, "side": side,
-             "volume": volume, "price": fill_price, "sl": sl, "tp": tp,
-             "status": "FILLED", "mode": "PAPER_SIM"},
+            {
+                "order_id": oid,
+                "ticket": ticket,
+                "symbol": sym,
+                "side": side,
+                "volume": volume,
+                "price": fill_price,
+                "sl": sl,
+                "tp": tp,
+                "status": "FILLED",
+                "mode": "PAPER_SIM",
+            },
             source=source,
         )
 
     # ---- GET /api/agents/executor/orders | /fills -------------------------
     def orders(self, limit: int = 50) -> dict[str, Any]:
-        rows = self.store.query(
-            "SELECT * FROM tf_orders ORDER BY id DESC LIMIT ?", (limit,))
+        rows = self.store.query("SELECT * FROM tf_orders ORDER BY id DESC LIMIT ?", (limit,))
         return envelope({"orders": rows}, source=SOURCE_PAPER_SIM)
 
     def fills(self, limit: int = 50) -> dict[str, Any]:
-        rows = self.store.query(
-            "SELECT * FROM tf_fills ORDER BY id DESC LIMIT ?", (limit,))
+        rows = self.store.query("SELECT * FROM tf_fills ORDER BY id DESC LIMIT ?", (limit,))
         return envelope({"fills": rows}, source=SOURCE_PAPER_SIM)

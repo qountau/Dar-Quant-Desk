@@ -6,6 +6,7 @@ Every step journals to the DB. When the gateway is down the pass still runs
 and records the structured MT5_NOT_CONNECTED state — the floor degrades
 honestly instead of inventing data.
 """
+
 from __future__ import annotations
 
 from typing import Any
@@ -21,8 +22,9 @@ from nexus_scalp.agents.store import TradingFloorStore
 
 
 class TradingFloor:
-    def __init__(self, store: TradingFloorStore | None = None,
-                 gateway: TradingFloorGateway | None = None):
+    def __init__(
+        self, store: TradingFloorStore | None = None, gateway: TradingFloorGateway | None = None
+    ):
         self.store = store or TradingFloorStore()
         self.gateway = gateway or TradingFloorGateway(store=self.store)
         self.scanner = MarketScannerAgent(self.gateway, self.store)
@@ -42,8 +44,11 @@ class TradingFloor:
         out["steps"].append(("scanner", scan.get("ok"), scan.get("error")))
 
         # analyst input = ranked symbols from scanner (multi-pair)
-        syms = [o["symbol"] for o in (scan.get("data") or {}).get("opportunities", [])] \
-            if scan.get("ok") else None
+        syms = (
+            [o["symbol"] for o in (scan.get("data") or {}).get("opportunities", [])]
+            if scan.get("ok")
+            else None
+        )
         an = self.analyst.run(symbols=syms)
         out["analyst"] = _brief(an)
         out["steps"].append(("analyst", an.get("ok"), an.get("error")))
@@ -59,7 +64,9 @@ class TradingFloor:
                 verdict = self.risk.validate(setup)
                 v = (verdict.get("data") or {}).get("verdict")
                 if v in ("PASS", "PASS_WITH_UNVERIFIED") and execute:
-                    res = self.executor.execute(setup, (verdict.get("data") or {}).get("decision_id"))
+                    res = self.executor.execute(
+                        setup, (verdict.get("data") or {}).get("decision_id")
+                    )
                     if res.get("ok"):
                         approved += 1
                     else:
@@ -73,17 +80,21 @@ class TradingFloor:
         out["monitor"] = snap
         out["steps"].append(("monitor", True, None))
 
-        self.store.event("orchestrator", "run_pass", "PASS",
-                         f"approved={approved} rejected={rejected}")
-        out["generated_at"] = self.store.query(
-            "SELECT MAX(ts_utc) AS t FROM tf_events")[0]["t"]
+        self.store.event(
+            "orchestrator", "run_pass", "PASS", f"approved={approved} rejected={rejected}"
+        )
+        out["generated_at"] = self.store.query("SELECT MAX(ts_utc) AS t FROM tf_events")[0]["t"]
         return out
 
 
 def _brief(res: dict[str, Any]) -> dict[str, Any]:
     if res.get("ok"):
         data = res.get("data") or {}
-        return {"ok": True, "source": res.get("source"),
-                "count": len(data.get("opportunities") or data.get("setups")
-                             or data.get("items") or [])}
+        return {
+            "ok": True,
+            "source": res.get("source"),
+            "count": len(
+                data.get("opportunities") or data.get("setups") or data.get("items") or []
+            ),
+        }
     return {"ok": False, "error": res.get("error"), "detail": res.get("detail")}

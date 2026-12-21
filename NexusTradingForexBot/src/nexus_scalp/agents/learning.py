@@ -12,6 +12,7 @@ files) and:
 
 CLI: `nexus agents daily-review`  (also: python -m nexus_scalp.agents.learning)
 """
+
 from __future__ import annotations
 
 import json
@@ -23,8 +24,9 @@ from nexus_scalp.agents.contracts import now_iso
 from nexus_scalp.agents.store import TradingFloorStore
 
 
-def daily_review(store: TradingFloorStore | None = None,
-                 min_trades_for_promotion: int = 30) -> dict[str, Any]:
+def daily_review(
+    store: TradingFloorStore | None = None, min_trades_for_promotion: int = 30
+) -> dict[str, Any]:
     store = store or TradingFloorStore()
     run_utc = now_iso()
 
@@ -45,18 +47,29 @@ def daily_review(store: TradingFloorStore | None = None,
     if pnls:
         wins = [p for p in pnls if p > 0]
         losses = [p for p in pnls if p <= 0]
-        metrics.update({
-            "win_rate_pct": round(len(wins) / len(pnls) * 100.0, 2),
-            "expectancy": round(statistics.fmean(pnls), 4),
-            "profit_factor": round(sum(wins) / abs(sum(losses)), 3) if losses and sum(losses) else None,
-            "avg_win": round(statistics.fmean(wins), 4) if wins else 0.0,
-            "avg_loss": round(statistics.fmean(losses), 4) if losses else 0.0,
-            "best": max(pnls), "worst": min(pnls),
-        })
+        metrics.update(
+            {
+                "win_rate_pct": round(len(wins) / len(pnls) * 100.0, 2),
+                "expectancy": round(statistics.fmean(pnls), 4),
+                "profit_factor": round(sum(wins) / abs(sum(losses)), 3)
+                if losses and sum(losses)
+                else None,
+                "avg_win": round(statistics.fmean(wins), 4) if wins else 0.0,
+                "avg_loss": round(statistics.fmean(losses), 4) if losses else 0.0,
+                "best": max(pnls),
+                "worst": min(pnls),
+            }
+        )
     else:
-        metrics.update({"win_rate_pct": None, "expectancy": None, "profit_factor": None,
-                        "note": "NO_CLOSED_TRADES — outcome metrics stay null until "
-                                "fills close (never invented)"})
+        metrics.update(
+            {
+                "win_rate_pct": None,
+                "expectancy": None,
+                "profit_factor": None,
+                "note": "NO_CLOSED_TRADES — outcome metrics stay null until "
+                "fills close (never invented)",
+            }
+        )
 
     # max DD from the equity journal
     eq = store.query("SELECT equity FROM tf_equity ORDER BY id ASC")
@@ -98,63 +111,94 @@ def daily_review(store: TradingFloorStore | None = None,
 
     # ---- persist lessons -------------------------------------------------
     lessons_created = 0
+
     def add_lesson(category: str, lesson: str, evidence: str, status: str):
         nonlocal lessons_created
         store.execute(
             "INSERT INTO tf_lessons(created_utc, category, lesson, evidence, status)"
-            " VALUES (?,?,?,?,?)", (run_utc, category, lesson, evidence, status))
+            " VALUES (?,?,?,?,?)",
+            (run_utc, category, lesson, evidence, status),
+        )
         lessons_created += 1
 
     if metrics.get("trades_closed", 0) == 0:
-        add_lesson("outcomes",
-                   "no closed trades yet — every outcome metric stays null rather "
-                   "than being fabricated; keep journaling fills to CLOSE",
-                   f"tf_fills rows={len(fills)}", "OPEN")
+        add_lesson(
+            "outcomes",
+            "no closed trades yet — every outcome metric stays null rather "
+            "than being fabricated; keep journaling fills to CLOSE",
+            f"tf_fills rows={len(fills)}",
+            "OPEN",
+        )
     if repeating:
         for r in repeating[:5]:
-            add_lesson("repeating_mistake",
-                       f"risk rule '{r['reason']}' rejected {r['count']}+ setups — "
-                       f"review whether the scanner/analyst keeps proposing these",
-                       json.dumps(r), "OPEN")
+            add_lesson(
+                "repeating_mistake",
+                f"risk rule '{r['reason']}' rejected {r['count']}+ setups — "
+                f"review whether the scanner/analyst keeps proposing these",
+                json.dumps(r),
+                "OPEN",
+            )
     if metrics.get("max_drawdown_pct") is not None and metrics["max_drawdown_pct"] > 3.0:
-        add_lesson("drawdown",
-                   f"recorded max drawdown {metrics['max_drawdown_pct']}% is above the "
-                   f"3% working band (mandate hard limit 5%) — tighten entries",
-                   json.dumps({"max_dd": metrics["max_drawdown_pct"]}), "OPEN")
+        add_lesson(
+            "drawdown",
+            f"recorded max drawdown {metrics['max_drawdown_pct']}% is above the "
+            f"3% working band (mandate hard limit 5%) — tighten entries",
+            json.dumps({"max_dd": metrics["max_drawdown_pct"]}),
+            "OPEN",
+        )
     if pnls and metrics.get("profit_factor") is not None:
         if metrics["profit_factor"] < 1.0 and metrics["trades_closed"] >= 5:
-            add_lesson("performance",
-                       f"profit factor {metrics['profit_factor']} over "
-                       f"{metrics['trades_closed']} closed trades — disable the "
-                       f"currently dominant pattern until re-verified",
-                       json.dumps({"pf": metrics["profit_factor"]}), "OPEN")
+            add_lesson(
+                "performance",
+                f"profit factor {metrics['profit_factor']} over "
+                f"{metrics['trades_closed']} closed trades — disable the "
+                f"currently dominant pattern until re-verified",
+                json.dumps({"pf": metrics["profit_factor"]}),
+                "OPEN",
+            )
         sample_warning = ""
         if metrics["trades_closed"] < min_trades_for_promotion:
-            sample_warning = (f"sample {metrics['trades_closed']} < "
-                              f"{min_trades_for_promotion}: nothing is promotable yet")
-            add_lesson("sample_size", sample_warning,
-                       json.dumps({"trades": metrics["trades_closed"]}), "OPEN")
+            sample_warning = (
+                f"sample {metrics['trades_closed']} < "
+                f"{min_trades_for_promotion}: nothing is promotable yet"
+            )
+            add_lesson(
+                "sample_size",
+                sample_warning,
+                json.dumps({"trades": metrics["trades_closed"]}),
+                "OPEN",
+            )
 
     # ---- active rules/weights -------------------------------------------
     if repeating:
         top = repeating[0]["reason"]
         store.execute(
-            "INSERT OR REPLACE INTO tf_rules(name, value, updated_utc, origin)"
-            " VALUES (?,?,?,?)",
-            (f"downweight_setup_family:{top}", "0.75", run_utc, "daily_review"))
+            "INSERT OR REPLACE INTO tf_rules(name, value, updated_utc, origin) VALUES (?,?,?,?)",
+            (f"downweight_setup_family:{top}", "0.75", run_utc, "daily_review"),
+        )
     store.execute(
-        "INSERT OR REPLACE INTO tf_rules(name, value, updated_utc, origin)"
-        " VALUES (?,?,?,?)",
-        ("sample_size_gate", str(min_trades_for_promotion), run_utc, "daily_review"))
+        "INSERT OR REPLACE INTO tf_rules(name, value, updated_utc, origin) VALUES (?,?,?,?)",
+        ("sample_size_gate", str(min_trades_for_promotion), run_utc, "daily_review"),
+    )
 
     store.execute(
         "INSERT INTO tf_daily_reviews(run_utc, metrics, failures, lessons_created, notes)"
         " VALUES (?,?,?,?,?)",
-        (run_utc, json.dumps(metrics), json.dumps(repeating), lessons_created,
-         "computed from DB rows only"))
-    store.event("learning", "daily_review", "PASS",
-                f"{lessons_created} lessons · {len(repeating)} repeating mistakes",
-                {"metrics": metrics})
+        (
+            run_utc,
+            json.dumps(metrics),
+            json.dumps(repeating),
+            lessons_created,
+            "computed from DB rows only",
+        ),
+    )
+    store.event(
+        "learning",
+        "daily_review",
+        "PASS",
+        f"{lessons_created} lessons · {len(repeating)} repeating mistakes",
+        {"metrics": metrics},
+    )
 
     return {
         "run_utc": run_utc,

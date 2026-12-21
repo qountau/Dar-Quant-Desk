@@ -150,7 +150,9 @@ def test_f1_runtime_mode_probe_failure_loud_and_permissive(monkeypatch) -> None:
 
     msg = assert_single_token(probe, "RUNTIME_MODE_PROBE_FAILED", levels="error")
     assert "denying live mode" in msg
-    assert engine._runtime_mode == "LIVE / TRADE_BLOCKED", "unknown permission must block live execution"
+    assert engine._runtime_mode == "LIVE / TRADE_BLOCKED", (
+        "unknown permission must block live execution"
+    )
 
 
 # ---------------------------------------------------------------------------

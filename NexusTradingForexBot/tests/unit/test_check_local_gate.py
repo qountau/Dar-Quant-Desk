@@ -86,9 +86,12 @@ def test_fast_worker_budget_uses_cgroup_limit() -> None:
     assert _select_fast_test_workers(host_memory_gb=16, cgroup_limit_bytes=2 * 1024**3) == 1
     assert _select_fast_test_workers(host_memory_gb=16, cgroup_limit_bytes=4 * 1024**3) == 2
     assert _select_fast_test_workers(host_memory_gb=8, cgroup_limit_bytes=None) == 4
-    assert _select_fast_test_workers(
-        host_memory_gb=2, cgroup_limit_bytes=2 * 1024**3, requested_workers="4"
-    ) == 1
+    assert (
+        _select_fast_test_workers(
+            host_memory_gb=2, cgroup_limit_bytes=2 * 1024**3, requested_workers="4"
+        )
+        == 1
+    )
 
 
 @pytest.fixture(scope="module")

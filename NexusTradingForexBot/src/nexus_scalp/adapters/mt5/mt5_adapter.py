@@ -700,11 +700,11 @@ class DirectMT5Adapter(IMT5Port):
         return None
 
     def _resolved_symbol(self, symbol: str) -> str:
-        raw = (symbol or '').strip()
+        raw = (symbol or "").strip()
         if not raw:
             return symbol
         key = raw.upper()
-        cache = getattr(self, '_symbol_resolution_cache', None)
+        cache = getattr(self, "_symbol_resolution_cache", None)
         if cache is None:
             cache = {}
             self._symbol_resolution_cache = cache

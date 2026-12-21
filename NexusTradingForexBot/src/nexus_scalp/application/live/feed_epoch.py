@@ -246,7 +246,9 @@ class FeedEpochTracker:
                 # state actually advances, with an explicit STALE class after
                 # the re-acquisition budget is exhausted.
                 if expired:
-                    return self._reject(TickClass.STALE, "pre-disconnect quote persists after reacquisition budget")
+                    return self._reject(
+                        TickClass.STALE, "pre-disconnect quote persists after reacquisition budget"
+                    )
                 return self._reject(TickClass.RECONNECT_REPLAY, "pre-disconnect quote")
 
             # Genuinely new post-reconnect state closes re-acquisition.

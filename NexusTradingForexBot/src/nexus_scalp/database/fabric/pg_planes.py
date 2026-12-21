@@ -640,6 +640,7 @@ class PgWritePlane:
                     translated = PostgreSQLDriver.translate_sql_for_execution(sql, conn)
                     cur.executemany(translated, [tuple(a) for a in seq])
 
+
 @contextmanager
 def contextlib_suppress() -> Iterator[None]:
     """Suppress any exception in a with-block (pool best-effort paths)."""

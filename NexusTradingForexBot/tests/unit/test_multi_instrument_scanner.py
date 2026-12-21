@@ -3,6 +3,7 @@
 ALL broker data here is FIXTURE data (class name says so). Fixtures are never
 presented as authentic broker activity.
 """
+
 import asyncio
 from typing import ClassVar
 
@@ -22,12 +23,16 @@ class FixtureBrokerAdapter:
 
     def get_symbol_info(self, name: str):
         xau = "XAU" in name
-        return {"digits": 2 if xau else (3 if "JPY" in name else 5),
-                "contract_size": 100 if xau else 100000,
-                "tick_size": 0.01 if xau else 0.00001,
-                "tick_value": 1.0,
-                "volume_min": 0.01, "volume_step": 0.01, "volume_max": 5.0,
-                "trade_mode": 4}
+        return {
+            "digits": 2 if xau else (3 if "JPY" in name else 5),
+            "contract_size": 100 if xau else 100000,
+            "tick_size": 0.01 if xau else 0.00001,
+            "tick_value": 1.0,
+            "volume_min": 0.01,
+            "volume_step": 0.01,
+            "volume_max": 5.0,
+            "trade_mode": 4,
+        }
 
 
 def _tick(bid, ask):
@@ -58,8 +63,7 @@ def test_per_instrument_state_isolation():
 
 
 def test_scan_cycle_concurrency_metrics_and_staleness():
-    sc = MultiInstrumentScanner(FixtureBrokerAdapter(), concurrency=4,
-                                stale_after_sec=5.0)
+    sc = MultiInstrumentScanner(FixtureBrokerAdapter(), concurrency=4, stale_after_sec=5.0)
     sc.discover()
 
     def fetch(sym):
@@ -83,8 +87,8 @@ def test_spread_gate_controls_execution_ready():
 
     def fetch(sym):
         if sym == "XAUUSDm":
-            return _tick(4400.0, 4401.0)   # $1 spread = 100 display pips > 25
-        return _tick(1.10000, 1.10008)     # 0.8 pips OK
+            return _tick(4400.0, 4401.0)  # $1 spread = 100 display pips > 25
+        return _tick(1.10000, 1.10008)  # 0.8 pips OK
 
     asyncio.run(sc.scan_cycle(fetch))
     assert sc.registry["XAUUSDm"].execution_ready is False
@@ -106,8 +110,10 @@ def test_rgc001_exposure_constant_is_shared_by_both_gates():
     single order_manager constant (policy + dispatch)."""
     from nexus_scalp.execution import order_manager as om
     from nexus_scalp.execution.lifecycle import dispatch as disp
+
     assert om.MAX_TOTAL_EXPOSURE == 3
     hard_max, total = disp._om_dispatch_symbols()
     assert total == 3 and hard_max == om.HARD_MAX_LOTS
     from nexus_scalp.signals import policy as pol
+
     assert pol.MAX_TOTAL_EXPOSURE == 3

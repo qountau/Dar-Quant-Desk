@@ -11,6 +11,7 @@ No synthetic prices are ever produced here. On non-Windows dev machines the
 native package is absent by design (requirements pin it to win32) and the
 gateway reports MT5_NOT_CONNECTED — exactly as the mission requires.
 """
+
 from __future__ import annotations
 
 import os
@@ -30,13 +31,17 @@ from nexus_scalp.agents.contracts import (
 @dataclass
 class GatewayStatus:
     connected: bool
-    mode: str                 # MT5 | PAPER | OFFLINE
-    source: str | None        # provenance label when connected
+    mode: str  # MT5 | PAPER | OFFLINE
+    source: str | None  # provenance label when connected
     detail: str = ""
 
     def as_dict(self) -> dict[str, Any]:
-        return {"connected": self.connected, "mode": self.mode,
-                "source": self.source, "detail": self.detail}
+        return {
+            "connected": self.connected,
+            "mode": self.mode,
+            "source": self.source,
+            "detail": self.detail,
+        }
 
 
 class TradingFloorGateway:
@@ -59,8 +64,8 @@ class TradingFloorGateway:
     def _boot_mt5(self) -> None:
         if sys.platform != "win32":
             self._status = GatewayStatus(
-                False, "OFFLINE", None,
-                "MetaTrader5 requires Windows (sys.platform != win32)")
+                False, "OFFLINE", None, "MetaTrader5 requires Windows (sys.platform != win32)"
+            )
             return
         try:
             from nexus_scalp.adapters.mt5.mt5_adapter import DirectMT5Adapter
@@ -71,8 +76,9 @@ class TradingFloorGateway:
             adapter = DirectMT5Adapter()
             ok = adapter.connect()
             if not ok:
-                self._status = GatewayStatus(False, "OFFLINE", None,
-                                             "DirectMT5Adapter.connect() returned False")
+                self._status = GatewayStatus(
+                    False, "OFFLINE", None, "DirectMT5Adapter.connect() returned False"
+                )
                 return
             self._adapter = adapter
             account_type = self._safe_account_type(adapter)
@@ -85,6 +91,7 @@ class TradingFloorGateway:
         try:
             from nexus_scalp.adapters.paper.paper_data import build_paper_adapter
             from nexus_scalp.configuration.config import AppConfig
+
             try:
                 _symbol = str(AppConfig().execution.enabled_symbols[0])
             except Exception:
@@ -93,8 +100,9 @@ class TradingFloorGateway:
             if hasattr(adapter, "connect"):
                 adapter.connect()
             self._adapter = adapter
-            self._status = GatewayStatus(True, "PAPER", SOURCE_PAPER_SIM,
-                                         "paper adapter (explicit NEXUS_TF_MODE=paper)")
+            self._status = GatewayStatus(
+                True, "PAPER", SOURCE_PAPER_SIM, "paper adapter (explicit NEXUS_TF_MODE=paper)"
+            )
         except Exception as exc:
             self._status = GatewayStatus(False, "OFFLINE", None, f"paper boot failed: {exc}")
 
@@ -117,8 +125,9 @@ class TradingFloorGateway:
             try:
                 live = bool(self._adapter.is_connected())
                 if not live:
-                    self._status = GatewayStatus(False, "OFFLINE", None,
-                                                 "adapter reports disconnected")
+                    self._status = GatewayStatus(
+                        False, "OFFLINE", None, "adapter reports disconnected"
+                    )
             except Exception as exc:
                 self._status = GatewayStatus(False, "OFFLINE", None, f"is_connected: {exc}")
         return self._status
@@ -204,11 +213,13 @@ def _dataclass_to_dict(obj: Any) -> dict[str, Any]:
 
 def _bar_to_dict(b: Any) -> dict[str, Any] | None:
     d = _dataclass_to_dict(b)
+
     def pick(*names):
         for n in names:
             if n in d and d[n] is not None:
                 return d[n]
         return None
+
     ts = pick("time", "t", "ts", "timestamp")
     o = pick("open", "o")
     h = pick("high", "h")
@@ -217,5 +228,11 @@ def _bar_to_dict(b: Any) -> dict[str, Any] | None:
     if None in (ts, o, h, l, c):
         return None
     vol = pick("volume", "tick_volume", "real_volume", "v")
-    return {"t": ts, "o": float(o), "h": float(h), "l": float(l),
-            "c": float(c), "v": float(vol) if vol is not None else 0.0}
+    return {
+        "t": ts,
+        "o": float(o),
+        "h": float(h),
+        "l": float(l),
+        "c": float(c),
+        "v": float(vol) if vol is not None else 0.0,
+    }

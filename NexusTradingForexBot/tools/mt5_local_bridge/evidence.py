@@ -5,6 +5,7 @@ or close methods. All calls are metadata/market/history reads through the
 official MetaTrader5 Python API. Account identifiers are reduced to a one-way
 fingerprint before persistence or API publication.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -21,7 +22,15 @@ from typing import Any
 from nexus_scalp.adapters.mt5.providers import broker_epoch_to_utc
 
 REQUIRED_PAIRS = (
-    "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD", "GBPJPY", "EURJPY"
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "USDCHF",
+    "AUDUSD",
+    "USDCAD",
+    "NZDUSD",
+    "GBPJPY",
+    "EURJPY",
 )
 TIMEFRAMES = ("M1", "M5", "M15", "H1")
 TIMEFRAME_MINUTES = {"M1": 1, "M5": 5, "M15": 15, "H1": 60}
@@ -108,10 +117,13 @@ def resolve_pair_symbols(raw_symbols: Iterable[Any]) -> dict[str, dict[str, Any]
     result: dict[str, dict[str, Any]] = {}
     for pair in REQUIRED_PAIRS:
         base, quote = pair[:3], pair[3:]
-        candidates = [s for s in symbols
-                      if str(_field(s, "currency_base", "") or "").upper() == base
-                      and str(_field(s, "currency_profit", "") or "").upper() == quote
-                      and str(_field(s, "name", "") or "").strip()]
+        candidates = [
+            s
+            for s in symbols
+            if str(_field(s, "currency_base", "") or "").upper() == base
+            and str(_field(s, "currency_profit", "") or "").upper() == quote
+            and str(_field(s, "name", "") or "").strip()
+        ]
         exact = [s for s in candidates if str(_field(s, "name", "")).upper() == pair]
         if len(exact) == 1:
             selected = exact[0]
@@ -195,67 +207,114 @@ class ReadOnlyEvidenceStore:
         finally:
             db.close()
 
-    def upsert(self, fingerprint: str, kind: str, key: str, payload: Any,
-               market_time: datetime | None = None) -> None:
+    def upsert(
+        self,
+        fingerprint: str,
+        kind: str,
+        key: str,
+        payload: Any,
+        market_time: datetime | None = None,
+    ) -> None:
         retrieved = datetime.now(UTC).isoformat()
         market = _utc(market_time).isoformat() if market_time else None
         with self._connection() as db:
-            db.execute("""INSERT INTO evidence_records
+            db.execute(
+                """INSERT INTO evidence_records
                 (account_fingerprint,record_kind,record_key,market_time_utc,retrieved_at_utc,payload_json)
                 VALUES (?,?,?,?,?,?) ON CONFLICT(account_fingerprint,record_kind,record_key)
                 DO UPDATE SET market_time_utc=excluded.market_time_utc,
                               retrieved_at_utc=excluded.retrieved_at_utc,
                               payload_json=excluded.payload_json""",
-                (fingerprint, kind, key, market, retrieved, _canonical_json(payload)))
+                (fingerprint, kind, key, market, retrieved, _canonical_json(payload)),
+            )
 
-    def insert_if_absent(self, fingerprint: str, kind: str, key: str, payload: Any,
-                         market_time: datetime | None = None) -> bool:
+    def insert_if_absent(
+        self,
+        fingerprint: str,
+        kind: str,
+        key: str,
+        payload: Any,
+        market_time: datetime | None = None,
+    ) -> bool:
         retrieved = datetime.now(UTC).isoformat()
         market = _utc(market_time).isoformat() if market_time else None
         with self._connection() as db:
-            cursor = db.execute("""INSERT OR IGNORE INTO evidence_records
+            cursor = db.execute(
+                """INSERT OR IGNORE INTO evidence_records
                 (account_fingerprint,record_kind,record_key,market_time_utc,retrieved_at_utc,payload_json)
                 VALUES (?,?,?,?,?,?)""",
-                (fingerprint, kind, key, market, retrieved, _canonical_json(payload)))
+                (fingerprint, kind, key, market, retrieved, _canonical_json(payload)),
+            )
         return cursor.rowcount == 1
 
-    def replace_current_inventory(self, fingerprint: str, kind: str,
-                                  rows: Iterable[tuple[str, Any]], captured_at: datetime) -> None:
+    def replace_current_inventory(
+        self, fingerprint: str, kind: str, rows: Iterable[tuple[str, Any]], captured_at: datetime
+    ) -> None:
         captured = _utc(captured_at).isoformat()
-        serialized = [(fingerprint, kind, str(key), captured, _canonical_json(value)) for key, value in rows]
+        serialized = [
+            (fingerprint, kind, str(key), captured, _canonical_json(value)) for key, value in rows
+        ]
         with self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
-            db.execute("DELETE FROM current_inventory WHERE account_fingerprint=? AND inventory_kind=?",
-                       (fingerprint, kind))
+            db.execute(
+                "DELETE FROM current_inventory WHERE account_fingerprint=? AND inventory_kind=?",
+                (fingerprint, kind),
+            )
             db.executemany("INSERT INTO current_inventory VALUES (?,?,?,?,?)", serialized)
             db.commit()
 
-    def completed_window(self, fingerprint: str, symbol: str, kind: str,
-                         start: datetime, end: datetime) -> tuple[int, str] | None:
+    def completed_window(
+        self, fingerprint: str, symbol: str, kind: str, start: datetime, end: datetime
+    ) -> tuple[int, str] | None:
         with self._connection() as db:
-            row = db.execute("""SELECT returned_count,status FROM retrieval_windows
+            row = db.execute(
+                """SELECT returned_count,status FROM retrieval_windows
                 WHERE account_fingerprint=? AND symbol=? AND data_kind=?
                 AND requested_from_utc=? AND requested_to_utc=?""",
-                (fingerprint, symbol, kind, _utc(start).isoformat(), _utc(end).isoformat())).fetchone()
+                (fingerprint, symbol, kind, _utc(start).isoformat(), _utc(end).isoformat()),
+            ).fetchone()
         return (int(row[0]), str(row[1])) if row else None
 
-    def record_window(self, fingerprint: str, symbol: str, kind: str,
-                      start: datetime, end: datetime, count: int, status: str) -> None:
+    def record_window(
+        self,
+        fingerprint: str,
+        symbol: str,
+        kind: str,
+        start: datetime,
+        end: datetime,
+        count: int,
+        status: str,
+    ) -> None:
         with self._connection() as db:
-            db.execute("""INSERT OR REPLACE INTO retrieval_windows VALUES (?,?,?,?,?,?,?,?)""",
-                (fingerprint, symbol, kind, _utc(start).isoformat(), _utc(end).isoformat(),
-                 int(count), status, datetime.now(UTC).isoformat()))
+            db.execute(
+                """INSERT OR REPLACE INTO retrieval_windows VALUES (?,?,?,?,?,?,?,?)""",
+                (
+                    fingerprint,
+                    symbol,
+                    kind,
+                    _utc(start).isoformat(),
+                    _utc(end).isoformat(),
+                    int(count),
+                    status,
+                    datetime.now(UTC).isoformat(),
+                ),
+            )
 
     def coverage(self, fingerprint: str, kind: str, symbol: str | None = None) -> dict[str, Any]:
         with self._connection() as db:
             if symbol:
-                rows = db.execute("""SELECT min(market_time_utc),max(market_time_utc),count(*)
+                rows = db.execute(
+                    """SELECT min(market_time_utc),max(market_time_utc),count(*)
                     FROM evidence_records WHERE account_fingerprint=? AND record_kind=?
-                    AND json_extract(payload_json,'$.symbol')=?""", (fingerprint, kind, symbol)).fetchone()
+                    AND json_extract(payload_json,'$.symbol')=?""",
+                    (fingerprint, kind, symbol),
+                ).fetchone()
             else:
-                rows = db.execute("""SELECT min(market_time_utc),max(market_time_utc),count(*)
+                rows = db.execute(
+                    """SELECT min(market_time_utc),max(market_time_utc),count(*)
                     FROM evidence_records WHERE account_fingerprint=? AND record_kind=?""",
-                    (fingerprint, kind)).fetchone()
+                    (fingerprint, kind),
+                ).fetchone()
         return {"from_utc": rows[0], "to_utc": rows[1], "records": rows[2]}
 
 
@@ -288,7 +347,11 @@ class ReadOnlyEvidenceCollector:
             if not math.isfinite(number) or (field_name != "margin_free" and number < 0):
                 raise RuntimeError(f"non-finite or invalid account field: {field_name}")
         leverage = _field(account, "leverage")
-        if not isinstance(leverage, (int, float)) or not math.isfinite(float(leverage)) or leverage <= 0:
+        if (
+            not isinstance(leverage, (int, float))
+            or not math.isfinite(float(leverage))
+            or leverage <= 0
+        ):
             raise RuntimeError("account leverage is unavailable or invalid")
         if not str(_field(account, "currency", "") or "").strip():
             raise RuntimeError("account currency is unavailable")
@@ -338,7 +401,13 @@ class ReadOnlyEvidenceCollector:
         tick_fn = getattr(mt5, "symbol_info_tick", None)
         sessions_fn = getattr(mt5, "symbol_info_session_trade", None)
         for requested, resolution in resolved.items():
-            row = {**resolution, "spec": None, "tick": None, "sessions": [], "session_status": "UNKNOWN"}
+            row = {
+                **resolution,
+                "spec": None,
+                "tick": None,
+                "sessions": [],
+                "session_status": "UNKNOWN",
+            }
             actual = resolution["broker_symbol"]
             if actual and callable(symbol_info_fn):
                 spec = symbol_info_fn(actual)
@@ -347,35 +416,66 @@ class ReadOnlyEvidenceCollector:
                     actual_quote = str(_field(spec, "currency_profit", "") or "").upper()
                     if actual_base != requested[:3] or actual_quote != requested[3:]:
                         row["status"] = "SPEC_MISMATCH"
-                        row["mapping_validation"] = "BLOCKED_CURRENCY_LEGS_DIFFER_FROM_APPROVED_PAIR"
+                        row["mapping_validation"] = (
+                            "BLOCKED_CURRENCY_LEGS_DIFFER_FROM_APPROVED_PAIR"
+                        )
                     elif str(_field(spec, "name", "") or "") != actual:
                         row["status"] = "SPEC_MISMATCH"
                         row["mapping_validation"] = "BLOCKED_BROKER_SPEC_NAME_MISMATCH"
                     else:
                         row["mapping_validation"] = "VERIFIED_PAIR_LEGS_AND_NAME"
                     row["spec"] = {
-                        name: _primitive(_field(spec, name)) for name in (
-                            "name", "currency_base", "currency_profit", "currency_margin",
-                            "digits", "point", "trade_tick_size", "trade_tick_value",
-                            "trade_contract_size", "volume_min", "volume_max", "volume_step",
-                            "trade_mode", "trade_exemode", "filling_mode", "trade_stops_level",
-                            "trade_freeze_level", "visible", "path", "description"
+                        name: _primitive(_field(spec, name))
+                        for name in (
+                            "name",
+                            "currency_base",
+                            "currency_profit",
+                            "currency_margin",
+                            "digits",
+                            "point",
+                            "trade_tick_size",
+                            "trade_tick_value",
+                            "trade_contract_size",
+                            "volume_min",
+                            "volume_max",
+                            "volume_step",
+                            "trade_mode",
+                            "trade_exemode",
+                            "filling_mode",
+                            "trade_stops_level",
+                            "trade_freeze_level",
+                            "visible",
+                            "path",
+                            "description",
                         )
                     }
                 if callable(tick_fn):
                     tick = tick_fn(actual)
                     if tick is not None:
                         row["tick"] = {
-                            name: _primitive(_field(tick, name)) for name in
-                            ("time", "time_msc", "bid", "ask", "last", "volume", "volume_real", "flags")
+                            name: _primitive(_field(tick, name))
+                            for name in (
+                                "time",
+                                "time_msc",
+                                "bid",
+                                "ask",
+                                "last",
+                                "volume",
+                                "volume_real",
+                                "flags",
+                            )
                         }
                         tms = _field(tick, "time_msc")
                         sec = (float(tms) / 1000.0) if tms else float(_field(tick, "time", 0) or 0)
                         market_utc = broker_epoch_to_utc(sec) if sec > 0 else None
-                        row["tick"]["market_time_utc"] = market_utc.isoformat() if market_utc else None
+                        row["tick"]["market_time_utc"] = (
+                            market_utc.isoformat() if market_utc else None
+                        )
                         bid = _field(tick, "bid")
                         ask = _field(tick, "ask")
-                        row["tick"]["spread"] = float(ask) - float(bid) if ask is not None and bid is not None else None
+                        row["tick"]["spread"] = (
+                            float(ask) - float(bid) if ask is not None and bid is not None else None
+                        )
                         point = row.get("spec", {}).get("point") if row.get("spec") else None
                         row["tick"]["spread_points"] = (
                             (float(ask) - float(bid)) / float(point)
@@ -388,7 +488,9 @@ class ReadOnlyEvidenceCollector:
                             age_seconds = (captured - market_dt).total_seconds()
                             row["tick"]["freshness_ms"] = max(0.0, age_seconds * 1000.0)
                             row["tick"]["stale"] = age_seconds < -2.0 or age_seconds > 30.0
-                            row["tick"]["freshness_status"] = "STALE" if row["tick"]["stale"] else "FRESH"
+                            row["tick"]["freshness_status"] = (
+                                "STALE" if row["tick"]["stale"] else "FRESH"
+                            )
                         else:
                             row["tick"]["freshness_ms"] = None
                             row["tick"]["stale"] = True
@@ -406,10 +508,15 @@ class ReadOnlyEvidenceCollector:
                                     session = None
                                 if session is None:
                                     break
-                                row["sessions"].append({"day_of_week": day, "session_index": index,
-                                                        "from": _primitive(_field(session, "from")),
-                                                        "to": _primitive(_field(session, "to")),
-                                                        "timezone": "BROKER_SERVER_UNSPECIFIED"})
+                                row["sessions"].append(
+                                    {
+                                        "day_of_week": day,
+                                        "session_index": index,
+                                        "from": _primitive(_field(session, "from")),
+                                        "to": _primitive(_field(session, "to")),
+                                        "timezone": "BROKER_SERVER_UNSPECIFIED",
+                                    }
+                                )
                         self._sessions_cache[actual] = (time.monotonic(), list(row["sessions"]))
                     if row["sessions"]:
                         row["session_status"] = "REPORTED_BROKER_LOCAL"
@@ -422,7 +529,9 @@ class ReadOnlyEvidenceCollector:
         deals: list[dict[str, Any]] = []
         if history_lookback_days is not None:
             start = captured - timedelta(days=max(1, int(history_lookback_days)))
-            history_orders = self._read_history("history_orders_get", fingerprint, "history_order", start, captured)
+            history_orders = self._read_history(
+                "history_orders_get", fingerprint, "history_order", start, captured
+            )
             deals = self._read_history("history_deals_get", fingerprint, "deal", start, captured)
         result = {
             "schema": SCHEMA,
@@ -438,7 +547,9 @@ class ReadOnlyEvidenceCollector:
         self.last_snapshot = result
         return result
 
-    def _read_collection(self, method: str, fingerprint: str, kind: str, key_name: str) -> list[dict[str, Any]]:
+    def _read_collection(
+        self, method: str, fingerprint: str, kind: str, key_name: str
+    ) -> list[dict[str, Any]]:
         fn = getattr(self.mt5, method, None)
         if not callable(fn):
             raise RuntimeError(f"MT5 {method} is unsupported")
@@ -456,13 +567,13 @@ class ReadOnlyEvidenceCollector:
             self.store.upsert(fingerprint, kind, key, payload)
             result.append(payload)
         self.store.replace_current_inventory(
-            fingerprint, kind,
-            ((str(row[key_name]), row) for row in result), datetime.now(UTC)
+            fingerprint, kind, ((str(row[key_name]), row) for row in result), datetime.now(UTC)
         )
         return result
 
-    def _read_history(self, method: str, fingerprint: str, kind: str,
-                      start: datetime, end: datetime) -> list[dict[str, Any]]:
+    def _read_history(
+        self, method: str, fingerprint: str, kind: str, start: datetime, end: datetime
+    ) -> list[dict[str, Any]]:
         fn = getattr(self.mt5, method, None)
         if not callable(fn):
             return []
@@ -486,18 +597,33 @@ class ReadOnlyEvidenceCollector:
             result.append(payload)
         return result
 
-    def download_history(self, symbol: str, start: datetime, end: datetime,
-                         *, timeframes: tuple[str, ...] = TIMEFRAMES,
-                         ticks: bool = True, chunk_days: int = 1) -> dict[str, Any]:
+    def download_history(
+        self,
+        symbol: str,
+        start: datetime,
+        end: datetime,
+        *,
+        timeframes: tuple[str, ...] = TIMEFRAMES,
+        ticks: bool = True,
+        chunk_days: int = 1,
+    ) -> dict[str, Any]:
         """Fetch actual broker tick/candle data in bounded UTC chunks; no synthetic fallback."""
         start, end = _utc(start), _utc(end)
         if end <= start:
             raise ValueError("history end must be after start")
         step = timedelta(days=max(1, int(chunk_days)))
-        summary: dict[str, Any] = {"symbol": symbol, "from_utc": start.isoformat(),
-                                   "to_utc": end.isoformat(), "ticks": 0, "duplicate_ticks": 0,
-                                   "skipped_completed_windows": 0, "duplicate_bars": 0,
-                                   "bars": {}, "gaps": [], "quality_issues": []}
+        summary: dict[str, Any] = {
+            "symbol": symbol,
+            "from_utc": start.isoformat(),
+            "to_utc": end.isoformat(),
+            "ticks": 0,
+            "duplicate_ticks": 0,
+            "skipped_completed_windows": 0,
+            "duplicate_bars": 0,
+            "bars": {},
+            "gaps": [],
+            "quality_issues": [],
+        }
         cursor = start
         while cursor < end:
             stop = min(end, cursor + step)
@@ -508,8 +634,9 @@ class ReadOnlyEvidenceCollector:
             cursor = stop
         return summary
 
-    def _download_ticks_chunk(self, symbol: str, start: datetime, end: datetime,
-                              summary: dict[str, Any]) -> None:
+    def _download_ticks_chunk(
+        self, symbol: str, start: datetime, end: datetime, summary: dict[str, Any]
+    ) -> None:
         fingerprint = self.last_snapshot.get("account", {}).get("account_fingerprint")
         if not fingerprint:
             raise RuntimeError("collect account snapshot before storing history")
@@ -517,13 +644,25 @@ class ReadOnlyEvidenceCollector:
         if previous:
             summary["skipped_completed_windows"] += 1
             if previous[0] == 0:
-                summary["gaps"].append({"kind": "ticks", "from": start.isoformat(),
-                                        "to": end.isoformat(), "status": "PREVIOUSLY_RECORDED_EMPTY_WINDOW"})
+                summary["gaps"].append(
+                    {
+                        "kind": "ticks",
+                        "from": start.isoformat(),
+                        "to": end.isoformat(),
+                        "status": "PREVIOUSLY_RECORDED_EMPTY_WINDOW",
+                    }
+                )
             return
         fn = getattr(self.mt5, "copy_ticks_range", None)
         if not callable(fn):
-            summary["gaps"].append({"kind": "ticks", "from": start.isoformat(), "to": end.isoformat(),
-                                    "status": "UNSUPPORTED_BY_PROVIDER"})
+            summary["gaps"].append(
+                {
+                    "kind": "ticks",
+                    "from": start.isoformat(),
+                    "to": end.isoformat(),
+                    "status": "UNSUPPORTED_BY_PROVIDER",
+                }
+            )
             return
         flag = getattr(self.mt5, "COPY_TICKS_ALL", 0)
         rows = fn(symbol, start, end, flag)
@@ -531,34 +670,56 @@ class ReadOnlyEvidenceCollector:
             raise RuntimeError("copy_ticks_range failed; null is not empty tick history")
         status = "DATA" if len(rows) else "NO_RECORDS_RETURNED"
         if not rows:
-            summary["gaps"].append({"kind": "ticks", "from": start.isoformat(), "to": end.isoformat(),
-                                    "status": status})
+            summary["gaps"].append(
+                {
+                    "kind": "ticks",
+                    "from": start.isoformat(),
+                    "to": end.isoformat(),
+                    "status": status,
+                }
+            )
         seen: set[str] = set()
         previous_epoch: float | None = None
-        dataset = hashlib.sha256(f"{fingerprint}|{symbol}|ticks|{start.isoformat()}|{end.isoformat()}".encode()).hexdigest()[:24]
+        dataset = hashlib.sha256(
+            f"{fingerprint}|{symbol}|ticks|{start.isoformat()}|{end.isoformat()}".encode()
+        ).hexdigest()[:24]
         for raw in rows:
             payload = _primitive(raw)
             time_msc = _field(raw, "time_msc")
             epoch = float(time_msc) / 1000 if time_msc else float(_field(raw, "time", 0) or 0)
             market = broker_epoch_to_utc(epoch) if epoch > 0 else None
-            if market is None or market < start - timedelta(seconds=1) or market > end + timedelta(seconds=1):
-                summary["quality_issues"].append({"kind": "tick", "status": "TIMESTAMP_OUTSIDE_REQUESTED_WINDOW"})
+            if (
+                market is None
+                or market < start - timedelta(seconds=1)
+                or market > end + timedelta(seconds=1)
+            ):
+                summary["quality_issues"].append(
+                    {"kind": "tick", "status": "TIMESTAMP_OUTSIDE_REQUESTED_WINDOW"}
+                )
             if previous_epoch is not None and epoch < previous_epoch:
-                summary["quality_issues"].append({"kind": "tick", "status": "NON_MONOTONIC_TIMESTAMP"})
+                summary["quality_issues"].append(
+                    {"kind": "tick", "status": "NON_MONOTONIC_TIMESTAMP"}
+                )
             previous_epoch = epoch
             signature = hashlib.sha256(_canonical_json(payload).encode()).hexdigest()
             if signature in seen:
                 summary["duplicate_ticks"] += 1
             else:
-                payload = {"symbol": symbol, "source": "MT5_BROKER", "dataset_id": dataset, **payload}
+                payload = {
+                    "symbol": symbol,
+                    "source": "MT5_BROKER",
+                    "dataset_id": dataset,
+                    **payload,
+                }
                 if not self.store.insert_if_absent(fingerprint, "tick", signature, payload, market):
                     summary["duplicate_ticks"] += 1
             seen.add(signature)
         self.store.record_window(fingerprint, symbol, "ticks", start, end, len(rows), status)
         summary["ticks"] += len(rows)
 
-    def _download_rates_chunk(self, symbol: str, timeframe: str, start: datetime,
-                              end: datetime, summary: dict[str, Any]) -> None:
+    def _download_rates_chunk(
+        self, symbol: str, timeframe: str, start: datetime, end: datetime, summary: dict[str, Any]
+    ) -> None:
         fingerprint = self.last_snapshot.get("account", {}).get("account_fingerprint")
         if not fingerprint:
             raise RuntimeError("collect account snapshot before storing history")
@@ -567,14 +728,26 @@ class ReadOnlyEvidenceCollector:
             summary["skipped_completed_windows"] += 1
             summary["bars"].setdefault(timeframe, 0)
             if previous[0] == 0:
-                summary["gaps"].append({"kind": timeframe, "from": start.isoformat(),
-                                        "to": end.isoformat(), "status": "PREVIOUSLY_RECORDED_EMPTY_WINDOW"})
+                summary["gaps"].append(
+                    {
+                        "kind": timeframe,
+                        "from": start.isoformat(),
+                        "to": end.isoformat(),
+                        "status": "PREVIOUSLY_RECORDED_EMPTY_WINDOW",
+                    }
+                )
             return
         fn = getattr(self.mt5, "copy_rates_range", None)
         tf = getattr(self.mt5, f"TIMEFRAME_{timeframe}", None)
         if not callable(fn) or tf is None:
-            summary["gaps"].append({"kind": timeframe, "from": start.isoformat(), "to": end.isoformat(),
-                                    "status": "UNSUPPORTED_BY_PROVIDER"})
+            summary["gaps"].append(
+                {
+                    "kind": timeframe,
+                    "from": start.isoformat(),
+                    "to": end.isoformat(),
+                    "status": "UNSUPPORTED_BY_PROVIDER",
+                }
+            )
             return
         rows = fn(symbol, tf, start, end)
         if rows is None:
@@ -582,17 +755,29 @@ class ReadOnlyEvidenceCollector:
         bucket = summary["bars"].setdefault(timeframe, 0)
         status = "DATA" if len(rows) else "NO_RECORDS_RETURNED"
         if not rows:
-            summary["gaps"].append({"kind": timeframe, "from": start.isoformat(), "to": end.isoformat(),
-                                    "status": status})
+            summary["gaps"].append(
+                {
+                    "kind": timeframe,
+                    "from": start.isoformat(),
+                    "to": end.isoformat(),
+                    "status": status,
+                }
+            )
         expected = TIMEFRAME_MINUTES[timeframe] * 60
         previous_epoch: int | None = None
         seen_epochs: set[int] = set()
         for raw in rows:
             payload = _primitive(raw)
             epoch = int(_field(raw, "time", 0) or 0)
-            o, h, low, close = (float(_field(raw, name, 0) or 0) for name in ("open", "high", "low", "close"))
+            o, h, low, close = (
+                float(_field(raw, name, 0) or 0) for name in ("open", "high", "low", "close")
+            )
             quality = "OK"
-            if not all(math.isfinite(x) and x > 0 for x in (o, h, low, close)) or h < max(o, close, low) or low > min(o, close, h):
+            if (
+                not all(math.isfinite(x) and x > 0 for x in (o, h, low, close))
+                or h < max(o, close, low)
+                or low > min(o, close, h)
+            ):
                 quality = "INVALID_OHLC"
                 summary["quality_issues"].append({"kind": timeframe, "status": quality})
             market_dt = broker_epoch_to_utc(epoch) if epoch > 0 else None
@@ -601,19 +786,42 @@ class ReadOnlyEvidenceCollector:
                 summary["quality_issues"].append({"kind": timeframe, "status": quality})
             if epoch in seen_epochs:
                 summary["duplicate_bars"] += 1
-                summary["quality_issues"].append({"kind": timeframe, "status": "DUPLICATE_BAR_TIMESTAMP"})
+                summary["quality_issues"].append(
+                    {"kind": timeframe, "status": "DUPLICATE_BAR_TIMESTAMP"}
+                )
             if previous_epoch is not None and epoch < previous_epoch:
-                summary["quality_issues"].append({"kind": timeframe, "status": "NON_MONOTONIC_TIMESTAMP"})
+                summary["quality_issues"].append(
+                    {"kind": timeframe, "status": "NON_MONOTONIC_TIMESTAMP"}
+                )
             if previous_epoch is not None and epoch > previous_epoch + expected:
-                summary["gaps"].append({"kind": timeframe, "from_epoch": previous_epoch,
-                                        "to_epoch": epoch, "status": "BAR_GAP"})
+                summary["gaps"].append(
+                    {
+                        "kind": timeframe,
+                        "from_epoch": previous_epoch,
+                        "to_epoch": epoch,
+                        "status": "BAR_GAP",
+                    }
+                )
             seen_epochs.add(epoch)
             previous_epoch = epoch
-            dataset = hashlib.sha256(f"{fingerprint}|{symbol}|{timeframe}|{start.isoformat()}|{end.isoformat()}".encode()).hexdigest()[:24]
-            payload = {"symbol": symbol, "timeframe": timeframe, **payload, "quality": quality,
-                       "dataset_id": dataset, "source": "MT5_BROKER"}
-            self.store.upsert(fingerprint, "bar", f"{symbol}|{timeframe}|{epoch}", payload,
-                              broker_epoch_to_utc(epoch) if epoch > 0 else None)
+            dataset = hashlib.sha256(
+                f"{fingerprint}|{symbol}|{timeframe}|{start.isoformat()}|{end.isoformat()}".encode()
+            ).hexdigest()[:24]
+            payload = {
+                "symbol": symbol,
+                "timeframe": timeframe,
+                **payload,
+                "quality": quality,
+                "dataset_id": dataset,
+                "source": "MT5_BROKER",
+            }
+            self.store.upsert(
+                fingerprint,
+                "bar",
+                f"{symbol}|{timeframe}|{epoch}",
+                payload,
+                broker_epoch_to_utc(epoch) if epoch > 0 else None,
+            )
             bucket += 1
         self.store.record_window(fingerprint, symbol, timeframe, start, end, len(rows), status)
         summary["bars"][timeframe] = bucket

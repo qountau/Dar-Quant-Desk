@@ -167,7 +167,10 @@ class TestDispatchParity:
             scenario="RULE",
             action="MODIFY_SL",
         )
-        om._adapter_spy.modify_position.assert_not_called(), "loosening SL must be zeroed (safety floor)"
+        (
+            om._adapter_spy.modify_position.assert_not_called(),
+            "loosening SL must be zeroed (safety floor)",
+        )
 
         # improving target -> modify called with exact args
         om._execute_position_action(

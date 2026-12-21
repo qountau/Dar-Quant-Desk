@@ -104,8 +104,11 @@ class LiveExecutionAuthorization:
     def is_account_approved(self, fingerprint: str) -> bool:
         """True only for the currently observed, locally approved identity."""
         with self._lock:
-            return bool(fingerprint and fingerprint == self._observed_fingerprint
-                        and fingerprint == self._approved_fingerprint)
+            return bool(
+                fingerprint
+                and fingerprint == self._observed_fingerprint
+                and fingerprint == self._approved_fingerprint
+            )
 
     @property
     def status(self) -> dict[str, Any]:

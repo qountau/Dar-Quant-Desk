@@ -29,10 +29,10 @@ import pytest
 from nexus_scalp.adapters.database.provider_store import query_rows, queue_write
 
 _MAIN_CHECKOUT = Path(r"C:/Users/Capsizer/source/repos/NexusTradingForexBot")
-_LIVE_AUDIT_DB = Path(
-    os.environ.get("NSE_PHASE2_LIVE_AUDIT_DB", "").strip()
-).expanduser() if os.environ.get("NSE_PHASE2_LIVE_AUDIT_DB", "").strip() else (
-    _MAIN_CHECKOUT / "artifacts" / "audit.db"
+_LIVE_AUDIT_DB = (
+    Path(os.environ.get("NSE_PHASE2_LIVE_AUDIT_DB", "").strip()).expanduser()
+    if os.environ.get("NSE_PHASE2_LIVE_AUDIT_DB", "").strip()
+    else (_MAIN_CHECKOUT / "artifacts" / "audit.db")
 )
 
 

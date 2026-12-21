@@ -5,6 +5,7 @@ spread/news/volatility limits or FX conversions. Callers must supply complete,
 current evidence; absent evidence is a denial. Protective position management is
 outside this entry-only service.
 """
+
 from __future__ import annotations
 
 import math
@@ -14,7 +15,14 @@ from datetime import date
 from nexus_scalp.database.fabric.durable_entry_counter import DurableEntryCounter
 from nexus_scalp.risk.time_policy import eat_day
 
-__all__ = ["DurableEntryCounter", "EntryEvidence", "PositionRisk", "RiskDecision", "eat_day", "evaluate_entry"]
+__all__ = [
+    "DurableEntryCounter",
+    "EntryEvidence",
+    "PositionRisk",
+    "RiskDecision",
+    "eat_day",
+    "evaluate_entry",
+]
 
 
 @dataclass(frozen=True)
@@ -67,8 +75,9 @@ class RiskDecision:
     currency_exposure: dict[str, float] = field(default_factory=dict)
 
 
-def evaluate_entry(e: EntryEvidence, *, accepted_today: int,
-                   accepted_symbol_today: int) -> RiskDecision:
+def evaluate_entry(
+    e: EntryEvidence, *, accepted_today: int, accepted_symbol_today: int
+) -> RiskDecision:
     """Pure deterministic risk arbitration; any unknown required input denies."""
     reasons: list[str] = []
     if not e.account_id or not e.new_symbol:
@@ -77,20 +86,30 @@ def evaluate_entry(e: EntryEvidence, *, accepted_today: int,
         reasons.append("invalid_equity")
     if e.baseline_equity is None or not math.isfinite(e.baseline_equity) or e.baseline_equity <= 0:
         reasons.append("daily_equity_baseline_unavailable")
-    if (e.proposed_risk_account_currency is None
-            or not math.isfinite(e.proposed_risk_account_currency)
-            or e.proposed_risk_account_currency < 0):
+    if (
+        e.proposed_risk_account_currency is None
+        or not math.isfinite(e.proposed_risk_account_currency)
+        or e.proposed_risk_account_currency < 0
+    ):
         reasons.append("proposed_stop_risk_unavailable")
-    if (e.proposed_gross_notional_account_currency is None
-            or not math.isfinite(e.proposed_gross_notional_account_currency)
-            or e.proposed_gross_notional_account_currency < 0):
+    if (
+        e.proposed_gross_notional_account_currency is None
+        or not math.isfinite(e.proposed_gross_notional_account_currency)
+        or e.proposed_gross_notional_account_currency < 0
+    ):
         reasons.append("proposed_notional_unavailable")
     if e.pending_entry_count < 0:
         reasons.append("pending_entry_count_invalid")
-    numeric_limits = (e.limit_risk_per_trade_pct, e.limit_daily_loss_pct,
-                      e.limit_overall_drawdown_pct, e.limit_daily_entries,
-                      e.limit_symbol_entries, e.limit_positions,
-                      e.limit_aggregate_risk_pct, e.limit_gross_leverage)
+    numeric_limits = (
+        e.limit_risk_per_trade_pct,
+        e.limit_daily_loss_pct,
+        e.limit_overall_drawdown_pct,
+        e.limit_daily_entries,
+        e.limit_symbol_entries,
+        e.limit_positions,
+        e.limit_aggregate_risk_pct,
+        e.limit_gross_leverage,
+    )
     if any(not math.isfinite(float(value)) or value <= 0 for value in numeric_limits):
         reasons.append("risk_limit_invalid")
     if e.daily_loss_pct is None or not math.isfinite(e.daily_loss_pct):
@@ -129,7 +148,11 @@ def evaluate_entry(e: EntryEvidence, *, accepted_today: int,
         reasons.append("symbol_daily_accepted_entry_limit_reached")
 
     risks = [p.risk_account_currency for p in e.positions]
-    if any(v is None or not math.isfinite(v) or v < 0 for v in risks) or e.proposed_risk_account_currency is None or not math.isfinite(e.proposed_risk_account_currency):
+    if (
+        any(v is None or not math.isfinite(v) or v < 0 for v in risks)
+        or e.proposed_risk_account_currency is None
+        or not math.isfinite(e.proposed_risk_account_currency)
+    ):
         reasons.append("open_position_stop_risk_unknown")
         aggregate_risk_pct = None
     else:
@@ -139,7 +162,11 @@ def evaluate_entry(e: EntryEvidence, *, accepted_today: int,
             reasons.append("aggregate_open_risk_limit_exceeded")
 
     notionals = [p.gross_notional_account_currency for p in e.positions]
-    if any(v is None or not math.isfinite(v) or v < 0 for v in notionals) or e.proposed_gross_notional_account_currency is None or not math.isfinite(e.proposed_gross_notional_account_currency):
+    if (
+        any(v is None or not math.isfinite(v) or v < 0 for v in notionals)
+        or e.proposed_gross_notional_account_currency is None
+        or not math.isfinite(e.proposed_gross_notional_account_currency)
+    ):
         reasons.append("gross_notional_unknown")
         leverage = None
     else:
@@ -169,10 +196,15 @@ def evaluate_entry(e: EntryEvidence, *, accepted_today: int,
     if exposure_invalid:
         reasons.append("currency_exposure_unknown")
     concentration_cap = e.currency_concentration_limit
-    if concentration_cap is not None and (not math.isfinite(concentration_cap) or concentration_cap < 0):
+    if concentration_cap is not None and (
+        not math.isfinite(concentration_cap) or concentration_cap < 0
+    ):
         reasons.append("currency_concentration_limit_invalid")
-    elif concentration_cap is not None and math.isfinite(e.equity) and e.equity > 0 and any(
-        abs(amount) / e.equity > concentration_cap for amount in currency_exposure.values()
+    elif (
+        concentration_cap is not None
+        and math.isfinite(e.equity)
+        and e.equity > 0
+        and any(abs(amount) / e.equity > concentration_cap for amount in currency_exposure.values())
     ):
         reasons.append("currency_concentration_limit_exceeded")
     return RiskDecision(not reasons, tuple(dict.fromkeys(reasons)), leverage, currency_exposure)

@@ -662,11 +662,7 @@ class TestWorkerRestartsNextRun:
             worker.start()
             worker.tick()  # must not raise
             worker.stop()
-            failed = [
-                fields
-                for _level, event, fields in log_records
-                if "NEXT_RUN_FAILED" in event
-            ]
+            failed = [fields for _level, event, fields in log_records if "NEXT_RUN_FAILED" in event]
             assert failed, "the fault must be logged, not swallowed"
             assert failed[-1].get("error") == "simulated start_run failure"
         finally:

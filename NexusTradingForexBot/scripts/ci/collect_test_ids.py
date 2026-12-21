@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Collect pytest node IDs without running tests and save auditable JSON."""
+
 from __future__ import annotations
 
 import argparse

@@ -37,7 +37,7 @@ logger = get_logger("nexus_scalp.signals.policy")
 # =============================================================================
 
 #: Max simultaneous exposure: 1 active position OR 1 pending order, engine-wide.
-MAX_TOTAL_EXPOSURE: int = 3   # RGC-001: MUST equal execution/order_manager.MAX_TOTAL_EXPOSURE
+MAX_TOTAL_EXPOSURE: int = 3  # RGC-001: MUST equal execution/order_manager.MAX_TOTAL_EXPOSURE
 # (single shared gate value; coupling asserted in tests/unit/test_multi_instrument_scanner.py)
 
 #: Pending limit orders are immune to cancel/recreate churn for this long.

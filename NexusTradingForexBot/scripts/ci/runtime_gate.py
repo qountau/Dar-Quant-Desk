@@ -560,7 +560,9 @@ def _provision_test_only_model_artifact(artifact: Path) -> Path:
         mean=np.zeros(70, dtype=np.float64),
         std=np.ones(70, dtype=np.float64),
     )
-    classifier = torch.load(artifact, map_location="cpu", weights_only=True).get("classifier.weight")
+    classifier = torch.load(artifact, map_location="cpu", weights_only=True).get(
+        "classifier.weight"
+    )
     if not hasattr(classifier, "shape"):
         raise RuntimeError("test-only fixture checkpoint lacks classifier weights")
     artifact.with_suffix(".meta.json").write_text(
@@ -675,9 +677,7 @@ def l4_model_contract(gate: Gate, res: StageResult) -> None:
     configured_artifact = REPO_ROOT / AppConfig().model.model_artifact_path
     if gate.test_fixture_model:
         assert gate.tmpdir is not None
-        artifact = _provision_test_only_model_artifact(
-            gate.tmpdir / "test-only-model" / "model.pt"
-        )
+        artifact = _provision_test_only_model_artifact(gate.tmpdir / "test-only-model" / "model.pt")
         gate.model_artifact_path = artifact
         gate.model_source = "test_only_deterministic_fixture"
     else:
@@ -1298,7 +1298,9 @@ def gate_json(gate: Gate) -> dict[str, Any]:
         "environment": {
             "python": sys.version.split()[0],
             "platform": sys.platform,
-            "tier": "test-fixture" if gate.test_fixture_model else ("fast" if gate.fast else "full"),
+            "tier": "test-fixture"
+            if gate.test_fixture_model
+            else ("fast" if gate.fast else "full"),
             "network": "offline (loopback only)",
             "live_trading": "disabled (paper adapter, disposable DBs)",
         },

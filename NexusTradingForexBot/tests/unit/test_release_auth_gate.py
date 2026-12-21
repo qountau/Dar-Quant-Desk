@@ -90,10 +90,12 @@ def test_release_blocked_without_runtime_certification() -> None:
     ok, _, missing = authorize(runs)
     assert not ok
     assert sorted(missing) == sorted(
-        (*REQUIRED_RELEASE_RUNTIME_CHECKS,
-         "Successful Windows lane evidence (none of: "
-         + ", ".join(REQUIRED_RELEASE_WINDOWS_EVIDENCE)
-         + ") — run tests-windows.yml on this SHA")
+        (
+            *REQUIRED_RELEASE_RUNTIME_CHECKS,
+            "Successful Windows lane evidence (none of: "
+            + ", ".join(REQUIRED_RELEASE_WINDOWS_EVIDENCE)
+            + ") — run tests-windows.yml on this SHA",
+        )
     )
 
 
@@ -113,7 +115,9 @@ def test_failed_windows_lane_blocks_even_with_successful_sibling() -> None:
     runs = [*_all_success(), _run(REQUIRED_RELEASE_WINDOWS_EVIDENCE[1], "failure")]
     ok, failures, _ = authorize(runs)
     assert not ok
-    assert any(REQUIRED_RELEASE_WINDOWS_EVIDENCE[1] in item and "failure" in item for item in failures)
+    assert any(
+        REQUIRED_RELEASE_WINDOWS_EVIDENCE[1] in item and "failure" in item for item in failures
+    )
 
 
 def test_runtime_checks_disjoint_and_nonempty() -> None:

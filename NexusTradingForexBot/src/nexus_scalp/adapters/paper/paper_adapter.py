@@ -151,9 +151,13 @@ class PaperMT5Adapter(IMT5Port):
     # BUGFIX(2026-12-21, multi-pair): the mandate watchlist pairs were missing
     # from the baselines and fell through to the legacy 2000.00 sentinel,
     # producing gold-scale FX quotes. These are PAPER_SIM reference scales only.
-    _SEED_BASELINES.update({  # type: ignore[name-defined]
-        "AUDUSD": 0.65, "USDCAD": 1.36, "USDCHF": 0.88,
-    })
+    _SEED_BASELINES.update(
+        {  # type: ignore[name-defined]
+            "AUDUSD": 0.65,
+            "USDCAD": 1.36,
+            "USDCHF": 0.88,
+        }
+    )
 
     #: Baseline simulated spread for gold-class instruments: 8-18 cents.
     #: The legacy 25-45c band priced every PAPER signal out (spread/ATR gate
@@ -1642,6 +1646,7 @@ class PaperMT5Adapter(IMT5Port):
         anchor = self._seed_price(upper)
         price = self._price_for(upper)
         import random as _random
+
         bar_rng = _random.Random(f"{_seed_now}:{upper}")
         bars: list[BarData] = []
 

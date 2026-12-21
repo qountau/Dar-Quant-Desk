@@ -1,4 +1,5 @@
 """Small, testable status protocol shared by the local bridge and MT5 monitor."""
+
 from __future__ import annotations
 
 import hashlib
@@ -49,7 +50,9 @@ def write_json_atomic(path: Path, data: dict[str, Any]) -> None:
     """Atomic replace prevents the chart monitor/API reading a partial snapshot."""
     path.parent.mkdir(parents=True, exist_ok=True)
     temp_path = path.with_suffix(path.suffix + ".tmp")
-    temp_path.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    temp_path.write_text(
+        json.dumps(data, ensure_ascii=False, separators=(",", ":")), encoding="utf-8"
+    )
     replace_with_retry(temp_path, path)
 
 

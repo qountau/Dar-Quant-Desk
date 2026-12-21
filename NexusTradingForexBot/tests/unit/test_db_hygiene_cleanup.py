@@ -72,7 +72,9 @@ def _validated_admin_conninfo(url: str) -> dict[str, Any]:
     try:
         params = conninfo_to_dict(url)
     except Exception:
-        raise ValueError("NSE_HYGIENE_TEST_URL could not be parsed; DSN details are withheld") from None
+        raise ValueError(
+            "NSE_HYGIENE_TEST_URL could not be parsed; DSN details are withheld"
+        ) from None
     if params.get("dbname") != _TEST_DATABASE:
         raise ValueError("hygiene DSN must target the dedicated nse_hygiene_test database")
     if params.get("user") != _TEST_ROLE:
@@ -110,9 +112,7 @@ def pg_url() -> str:
             "WHERE datname = %s AND pid <> pg_backend_pid()",
             (_TEST_DATABASE,),
         )
-        admin.execute(
-            sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(_TEST_DATABASE))
-        )
+        admin.execute(sql.SQL("DROP DATABASE IF EXISTS {}").format(sql.Identifier(_TEST_DATABASE)))
         admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(_TEST_DATABASE)))
     finally:
         admin.close()

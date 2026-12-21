@@ -3,6 +3,7 @@
 Pure Python over real bar dicts {"t,o,h,l,c,v"}. No external deps, no
 fabrication: functions return None/[] when the series is too short.
 """
+
 from __future__ import annotations
 
 import math

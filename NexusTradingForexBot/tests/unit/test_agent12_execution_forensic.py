@@ -33,7 +33,6 @@ from tests.unit.maintenance_time_helpers import outside_maintenance_utc
 _os.environ.setdefault("NEXUS_PAPER_PERSIST", "0")
 
 
-
 def _proposal(action: ActionType, rid: str, now: datetime) -> TradeProposal:
     is_buy = action in (
         ActionType.BUY,

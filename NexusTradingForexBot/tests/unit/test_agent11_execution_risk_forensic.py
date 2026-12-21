@@ -211,14 +211,23 @@ class TestBug240EngineWideExposure:
         tickets = []
         for sym in ("EURUSD", "GBPUSD", "XAUUSD"):
             px = float(paper.get_tick(sym).bid)  # open at fixture market price
-            tickets.append(paper._open_simulated_position(
-                symbol=sym, order_type=OrderType.BUY, volume=0.1, price=px,
-                stop_loss=px * 0.999, take_profit=px * 1.002, magic=888101))
+            tickets.append(
+                paper._open_simulated_position(
+                    symbol=sym,
+                    order_type=OrderType.BUY,
+                    volume=0.1,
+                    price=px,
+                    stop_loss=px * 0.999,
+                    take_profit=px * 1.002,
+                    magic=888101,
+                )
+            )
         assert all(tickets), f"fixture opens refused: {tickets}"
         try:
             assert manager.count_total_exposure()[0] == base + 3
-            assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3), \
+            assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3), (
                 "engine-wide cap 3 must block once 3 exposures are open"
+            )
         finally:
             for t in tickets:
                 manager.close_position_manual(ticket=t)
@@ -230,9 +239,17 @@ class TestBug240EngineWideExposure:
         tickets = []
         for sym in ("EURUSD", "GBPUSD"):
             px = float(paper.get_tick(sym).bid)
-            tickets.append(paper._open_simulated_position(
-                symbol=sym, order_type=OrderType.BUY, volume=0.1, price=px,
-                stop_loss=px * 0.999, take_profit=px * 1.002, magic=888101))
+            tickets.append(
+                paper._open_simulated_position(
+                    symbol=sym,
+                    order_type=OrderType.BUY,
+                    volume=0.1,
+                    price=px,
+                    stop_loss=px * 0.999,
+                    take_profit=px * 1.002,
+                    magic=888101,
+                )
+            )
         assert all(tickets), f"fixture opens refused: {tickets}"
         try:
             assert manager._is_exposure_available(symbol="XAUUSD") is (base + 2 < 3)
@@ -248,9 +265,17 @@ class TestBug240EngineWideExposure:
         tickets = []
         mkt = float(paper.get_tick("XAUUSD").bid)
         for px in (mkt, mkt * 1.001, mkt * 1.002):
-            tickets.append(paper._open_simulated_position(
-                symbol="XAUUSD", order_type=OrderType.BUY, volume=0.5, price=px,
-                stop_loss=px * 0.997, take_profit=px * 1.01, magic=888101))
+            tickets.append(
+                paper._open_simulated_position(
+                    symbol="XAUUSD",
+                    order_type=OrderType.BUY,
+                    volume=0.5,
+                    price=px,
+                    stop_loss=px * 0.997,
+                    take_profit=px * 1.01,
+                    magic=888101,
+                )
+            )
         assert all(tickets), f"fixture opens refused: {tickets}"
         try:
             assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3)

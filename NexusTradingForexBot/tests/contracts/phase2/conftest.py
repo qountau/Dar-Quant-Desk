@@ -45,6 +45,7 @@ def _configured_live_audit_path() -> Path:
         return Path(override).expanduser()
     return _MAIN_CHECKOUT / "artifacts" / "audit.db"
 
+
 from nexus_scalp.adapters.database.audit_repository import AuditRepository  # noqa: E402
 from nexus_scalp.model_lifecycle.models import ModelStatus  # noqa: E402
 
@@ -61,6 +62,7 @@ def isolate_default_audit_store(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     the pre-existing source only through their read-only URI fixture.
     """
     monkeypatch.setenv("NEXUS_AUDIT_DB", str(tmp_path / "default-audit-test.db"))
+
 
 _PHASE2_DATADIR = os.environ.get(
     "NSE_PHASE2_PG_DATADIR",

@@ -7,26 +7,33 @@ from pathlib import Path
 from scripts.ci.test_inventory import build_inventory
 
 
-def test_collected_inventory_marks_absent_junit_as_not_run_and_matches_observed(tmp_path: Path) -> None:
+def test_collected_inventory_marks_absent_junit_as_not_run_and_matches_observed(
+    tmp_path: Path,
+) -> None:
     root = tmp_path / "repo"
     test_file = root / "tests" / "unit" / "test_sample_security.py"
     test_file.parent.mkdir(parents=True)
     test_file.write_text("def test_seen(): pass\ndef test_missing(): pass\n", encoding="utf-8")
     collected = root / "collected.json"
-    collected.write_text(json.dumps({
-        "pytest_exit_code": 0,
-        "collection_errors": [],
-        "collected_count": 2,
-        "items": [
-            {"nodeid": "tests/unit/test_sample_security.py::test_seen"},
-            {"nodeid": "tests/unit/test_sample_security.py::test_missing"},
-        ],
-    }), encoding="utf-8")
+    collected.write_text(
+        json.dumps(
+            {
+                "pytest_exit_code": 0,
+                "collection_errors": [],
+                "collected_count": 2,
+                "items": [
+                    {"nodeid": "tests/unit/test_sample_security.py::test_seen"},
+                    {"nodeid": "tests/unit/test_sample_security.py::test_missing"},
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     junit = root / "results.xml"
     junit.write_text(
         '<testsuite tests="1" failures="0" errors="0" skipped="0">'
         '<testcase classname="tests.unit.test_sample_security" name="test_seen" time="0.03" />'
-        '</testsuite>',
+        "</testsuite>",
         encoding="utf-8",
     )
 
@@ -68,7 +75,19 @@ def test_category_batch_limits_isolate_nested_cli_and_large_ml_runs() -> None:
     files = [Path(f"tests/unit/test_x_{i}.py") for i in range(11)]
     assert [len(batch) for batch in category_batches("cli_subprocess", files, 15)] == [1] * 11
     assert max(map(len, category_batches("ml_torch", files, 15))) == 4
-    groups = {name: [] for name in ("fast_unit", "integration", "database", "ml_torch", "cli_subprocess", "security", "windows_mt5", "external_data")}
+    groups = {
+        name: []
+        for name in (
+            "fast_unit",
+            "integration",
+            "database",
+            "ml_torch",
+            "cli_subprocess",
+            "security",
+            "windows_mt5",
+            "external_data",
+        )
+    }
     groups["fast_unit"] = files[:]
     groups["cli_subprocess"] = files[:]
     groups["ml_torch"] = files[:]

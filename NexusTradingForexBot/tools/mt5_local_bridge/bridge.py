@@ -4,6 +4,7 @@ This service deliberately has no order placement/modify/close endpoints. It watc
 for terminals already opened by the user and starts one isolated Python worker per
 terminal executable. Runtime: Windows only, with the official MetaTrader5 package.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -60,7 +61,10 @@ def _running_mt5_terminals() -> list[dict[str, Any]]:
     kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
     kernel32.OpenProcess.restype = wintypes.HANDLE
     kernel32.QueryFullProcessImageNameW.argtypes = [
-        wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        wintypes.LPWSTR,
+        ctypes.POINTER(wintypes.DWORD),
     ]
     kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
     kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
@@ -76,12 +80,16 @@ def _running_mt5_terminals() -> list[dict[str, Any]]:
         while has_entry:
             exe_name = str(entry.szExeFile).casefold()
             if exe_name in {"terminal64.exe", "terminal.exe"}:
-                process = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, entry.th32ProcessID)
+                process = kernel32.OpenProcess(
+                    PROCESS_QUERY_LIMITED_INFORMATION, False, entry.th32ProcessID
+                )
                 if process:
                     try:
                         buffer = ctypes.create_unicode_buffer(32768)
                         length = wintypes.DWORD(len(buffer))
-                        if kernel32.QueryFullProcessImageNameW(process, 0, buffer, ctypes.byref(length)):
+                        if kernel32.QueryFullProcessImageNameW(
+                            process, 0, buffer, ctypes.byref(length)
+                        ):
                             path = buffer.value[: length.value]
                             key = terminal_key(path)
                             results[key] = {"terminal_id": key, "executable_path": path}
@@ -172,7 +180,9 @@ class WorkerSupervisor:
                 "state": "DISCOVERED_WAITING_FOR_WORKER",
                 "mode": "UNKNOWN",
             }
-            snapshot["worker_running"] = key in self.processes and self.processes[key].poll() is None
+            snapshot["worker_running"] = (
+                key in self.processes and self.processes[key].poll() is None
+            )
             snapshots.append(snapshot)
         return snapshots
 
@@ -224,7 +234,9 @@ def main() -> None:
     import uvicorn
 
     # Loopback only: never expose the local terminal/account inventory to a LAN/VPS.
-    uvicorn.run("tools.mt5_local_bridge.bridge:app", host="127.0.0.1", port=8765, log_level="warning")
+    uvicorn.run(
+        "tools.mt5_local_bridge.bridge:app", host="127.0.0.1", port=8765, log_level="warning"
+    )
 
 
 if __name__ == "__main__":

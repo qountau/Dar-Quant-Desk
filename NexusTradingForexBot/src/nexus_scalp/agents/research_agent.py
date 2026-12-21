@@ -15,6 +15,7 @@ the response is exactly
 
 — never fabricated headlines, scores or sentiment.
 """
+
 from __future__ import annotations
 
 import os
@@ -32,8 +33,8 @@ from nexus_scalp.agents.contracts import (
 )
 
 # ---- blackout window policy (documented; audit item D) ----------------------
-NEWS_LOOKBACK_HOURS = 24        # news items older than 24h never block
-CALENDAR_LOOKAHEAD_HOURS = 4    # scheduled HIGH events block up to 4h ahead
+NEWS_LOOKBACK_HOURS = 24  # news items older than 24h never block
+CALENDAR_LOOKAHEAD_HOURS = 4  # scheduled HIGH events block up to 4h ahead
 CALENDAR_LOOKBACK_HOURS = 24
 
 _ENGINE_DB_DEFAULT = Path("artifacts") / "news.db"
@@ -77,13 +78,20 @@ class ResearchAgent:
         for it in items:
             if not it.get("headline") and not it.get("summary"):
                 continue
-            ts = it.get("ts_utc") or now_iso()   # preserve real event time when given
+            ts = it.get("ts_utc") or now_iso()  # preserve real event time when given
             self.store.execute(
                 "INSERT INTO tf_research(ts_utc, kind, headline, summary, sentiment,"
                 " impact, source_url, source) VALUES (?,?,?,?,?,?,?,?)",
-                (ts, it.get("kind", "news"), it.get("headline"),
-                 it.get("summary"), it.get("sentiment"), it.get("impact"),
-                 it.get("source_url"), it.get("source", SOURCE_DB_RECORDED)),
+                (
+                    ts,
+                    it.get("kind", "news"),
+                    it.get("headline"),
+                    it.get("summary"),
+                    it.get("sentiment"),
+                    it.get("impact"),
+                    it.get("source_url"),
+                    it.get("source", SOURCE_DB_RECORDED),
+                ),
             )
             n += 1
         if n:
@@ -91,8 +99,9 @@ class ResearchAgent:
         return n
 
     # ---- ingest from the ENGINE's real news/calendar tables -----------------
-    def ingest_from_engine(self, engine_db: str | os.PathLike[str] | None = None,
-                           max_rows: int = 200) -> int:
+    def ingest_from_engine(
+        self, engine_db: str | os.PathLike[str] | None = None, max_rows: int = 200
+    ) -> int:
         """Read recent rows from the engine's own news DB (artifacts/news.db —
         `news_articles` written by the news worker, `calendar_events` by the
         calendar worker) and mirror them into tf_research with their ORIGINAL
@@ -101,67 +110,87 @@ class ResearchAgent:
         """
         db_path = Path(engine_db or os.environ.get("NEXUS_NEWS_DB") or _ENGINE_DB_DEFAULT)
         if not db_path.exists():
-            self.store.event(self.name, "ingest_from_engine", "NOT_VERIFIED",
-                             f"engine news db absent: {db_path}")
+            self.store.event(
+                self.name, "ingest_from_engine", "NOT_VERIFIED", f"engine news db absent: {db_path}"
+            )
             return 0
         try:
             conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
             conn.row_factory = sqlite3.Row
         except sqlite3.Error as exc:
-            self.store.event(self.name, "ingest_from_engine", "NOT_VERIFIED",
-                             f"cannot open {db_path}: {exc}")
+            self.store.event(
+                self.name, "ingest_from_engine", "NOT_VERIFIED", f"cannot open {db_path}: {exc}"
+            )
             return 0
         try:
-            tables = {r[0] for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table'")}
-            existing = {(r.get("headline"), r.get("ts_utc")) for r in self.store.query(
-                "SELECT headline, ts_utc FROM tf_research ORDER BY id DESC LIMIT 1000")}
+            tables = {
+                r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
+            existing = {
+                (r.get("headline"), r.get("ts_utc"))
+                for r in self.store.query(
+                    "SELECT headline, ts_utc FROM tf_research ORDER BY id DESC LIMIT 1000"
+                )
+            }
             items: list[dict[str, Any]] = []
 
             if "calendar_events" in tables:
                 for r in conn.execute(
-                        "SELECT * FROM calendar_events ORDER BY scheduled_at DESC LIMIT ?",
-                        (max_rows,)):
+                    "SELECT * FROM calendar_events ORDER BY scheduled_at DESC LIMIT ?", (max_rows,)
+                ):
                     key = (r["title"], r["scheduled_at"])
                     if key in existing:
                         continue
-                    items.append({
-                        "kind": "calendar_event",
-                        "headline": r["title"],
-                        "summary": (f"{r['country']} · scheduled {r['scheduled_at']} · "
-                                    f"actual={r['actual'] or '—'} forecast={r['forecast'] or '—'} "
-                                    f"previous={r['previous'] or '—'}"),
-                        "sentiment": None,  # only ever real values; calendar has none
-                        "impact": map_impact(r["importance"]),
-                        "source_url": r["source_url"] or None,
-                        "ts_utc": r["scheduled_at"],
-                        "source": "DB_RECORDED",
-                    })
+                    items.append(
+                        {
+                            "kind": "calendar_event",
+                            "headline": r["title"],
+                            "summary": (
+                                f"{r['country']} · scheduled {r['scheduled_at']} · "
+                                f"actual={r['actual'] or '—'} forecast={r['forecast'] or '—'} "
+                                f"previous={r['previous'] or '—'}"
+                            ),
+                            "sentiment": None,  # only ever real values; calendar has none
+                            "impact": map_impact(r["importance"]),
+                            "source_url": r["source_url"] or None,
+                            "ts_utc": r["scheduled_at"],
+                            "source": "DB_RECORDED",
+                        }
+                    )
             if "news_articles" in tables:
                 for r in conn.execute(
-                        "SELECT * FROM news_articles WHERE is_duplicate=0 "
-                        "ORDER BY published_at DESC LIMIT ?", (max_rows,)):
+                    "SELECT * FROM news_articles WHERE is_duplicate=0 "
+                    "ORDER BY published_at DESC LIMIT ?",
+                    (max_rows,),
+                ):
                     key = (r["title"], r["published_at"])
                     if key in existing:
                         continue
-                    items.append({
-                        "kind": "news",
-                        "headline": r["title"],
-                        "summary": r["summary"] or None,
-                        "sentiment": None,  # no real sentiment analysis -> NULL
-                        "impact": map_impact(r["importance"]),
-                        "source_url": r["canonical_url"] or None,
-                        "ts_utc": r["published_at"],
-                        "source": "DB_RECORDED",
-                    })
+                    items.append(
+                        {
+                            "kind": "news",
+                            "headline": r["title"],
+                            "summary": r["summary"] or None,
+                            "sentiment": None,  # no real sentiment analysis -> NULL
+                            "impact": map_impact(r["importance"]),
+                            "source_url": r["canonical_url"] or None,
+                            "ts_utc": r["published_at"],
+                            "source": "DB_RECORDED",
+                        }
+                    )
             n = self.ingest(items) if items else 0
             if not n:
-                self.store.event(self.name, "ingest_from_engine", "PASS",
-                                 f"engine db present ({db_path}) — 0 new rows")
+                self.store.event(
+                    self.name,
+                    "ingest_from_engine",
+                    "PASS",
+                    f"engine db present ({db_path}) — 0 new rows",
+                )
             return n
         except sqlite3.Error as exc:
-            self.store.event(self.name, "ingest_from_engine", "NOT_VERIFIED",
-                             f"engine db read failed: {exc}")
+            self.store.event(
+                self.name, "ingest_from_engine", "NOT_VERIFIED", f"engine db read failed: {exc}"
+            )
             return 0
         finally:
             conn.close()
@@ -186,18 +215,18 @@ class ResearchAgent:
             else:
                 in_window = cutoff_past <= ts <= now
             if in_window:
-                active.append({"ts_utc": r.get("ts_utc"), "kind": kind,
-                               "headline": r.get("headline")})
+                active.append(
+                    {"ts_utc": r.get("ts_utc"), "kind": kind, "headline": r.get("headline")}
+                )
         return bool(active), active
 
     # ---- context for analyst/risk/dashboard -------------------------------
     def context(self, limit: int = 20) -> dict[str, Any]:
         try:
-            self.ingest_from_engine()   # keep tf_research fed from real engine rows
-        except Exception as exc:       # best-effort; never blocks the response
+            self.ingest_from_engine()  # keep tf_research fed from real engine rows
+        except Exception as exc:  # best-effort; never blocks the response
             self.store.event(self.name, "ingest_from_engine", "NOT_VERIFIED", str(exc))
-        rows = self.store.query(
-            "SELECT * FROM tf_research ORDER BY id DESC LIMIT ?", (limit,))
+        rows = self.store.query("SELECT * FROM tf_research ORDER BY id DESC LIMIT ?", (limit,))
         if not rows:
             self.store.event(self.name, "context", "NEWS_NOT_INGESTED", "tf_research empty")
             return error_envelope(
@@ -220,9 +249,23 @@ class ResearchAgent:
 
         blackout, active_items = self._blackout_from_rows(rows)
         avg_sent = round(sum(sentiments) / len(sentiments), 3) if sentiments else None
-        items = [{k: r[k] for k in ("ts_utc", "kind", "headline", "summary",
-                                    "sentiment", "impact", "source_url", "source")
-                  if k in r} for r in rows]
+        items = [
+            {
+                k: r[k]
+                for k in (
+                    "ts_utc",
+                    "kind",
+                    "headline",
+                    "summary",
+                    "sentiment",
+                    "impact",
+                    "source_url",
+                    "source",
+                )
+                if k in r
+            }
+            for r in rows
+        ]
         return envelope(
             {
                 "items": items,
@@ -239,7 +282,7 @@ class ResearchAgent:
                     },
                 },
                 "source_note": "items mirror real engine rows (DB_RECORDED); "
-                               "sentiment NULL unless a real score exists",
+                "sentiment NULL unless a real score exists",
             },
             source=SOURCE_DB_RECORDED,
         )

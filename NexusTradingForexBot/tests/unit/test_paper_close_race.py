@@ -2,6 +2,7 @@
 
 FIXTURE adapter state (NEXUS_PAPER_PERSIST=0) — never broker activity.
 """
+
 import os
 import threading
 
@@ -14,8 +15,14 @@ from nexus_scalp.execution.order_manager import OrderType
 def _open_one(paper):
     px = float(paper.get_tick("XAUUSD").bid)
     ticket = paper._open_simulated_position(
-        symbol="XAUUSD", order_type=OrderType.BUY, volume=0.5, price=px,
-        stop_loss=px * 0.99, take_profit=px * 1.02, magic=777001)
+        symbol="XAUUSD",
+        order_type=OrderType.BUY,
+        volume=0.5,
+        price=px,
+        stop_loss=px * 0.99,
+        take_profit=px * 1.02,
+        magic=777001,
+    )
     assert ticket, "fixture open refused"
     return ticket
 

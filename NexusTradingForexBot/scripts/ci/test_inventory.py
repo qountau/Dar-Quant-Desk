@@ -5,6 +5,7 @@ Inventory is heuristic for static requirements, but identifiers/results/runtime
 come from pytest collection/JUnit. Missing JUnit means NOT RUN/NOT VERIFIED,
 never a pass. The scanner does not import test modules or alter the test set.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -43,28 +44,95 @@ def classify_file(path: Path, source: str = "") -> tuple[str, list[str]]:
     has_windows = (
         any(x in key for x in ("/windows/", "mt5", "native_cert"))
         or "import metatrader5" in text
-        or "sys.platform == \"win32\"" in text
+        or 'sys.platform == "win32"' in text
     )
-    has_security = any(x in key for x in ("security", "auth", "permission", "csrf", "injection", "secret", "failclosed", "authorization"))
-    has_database = any(x in key for x in ("/database/", "postgres", "postgresql", "sqlite", "_pg", "audit_db", "migration", "persistence"))
-    has_ml = any(x in key for x in ("model", "training", "torch", "70d", "60d", "50d", "attention", "calibration", "walk_forward", "scaler", "tensor"))
-    has_cli = any(x in key for x in (
-        "/cli/", "_cli", "cli_", "subprocess", "local_gate",
-        "check_local", "command_line", "spawn", "forensic_cli",
-        "gate_bypass_detection",
-    ))
-    has_external = any(x in key for x in (
-        "external_data", "real_market", "market_history", "live_data",
-        "provider_history", "historical_ticks", "market_data", "marketdata",
-        "data_ingest", "history_reconstruction", "data_lineage", "broker_history",
-        "tick", "price_feed", "provider_routing", "provider_lifecycle",
-    ))
+    has_security = any(
+        x in key
+        for x in (
+            "security",
+            "auth",
+            "permission",
+            "csrf",
+            "injection",
+            "secret",
+            "failclosed",
+            "authorization",
+        )
+    )
+    has_database = any(
+        x in key
+        for x in (
+            "/database/",
+            "postgres",
+            "postgresql",
+            "sqlite",
+            "_pg",
+            "audit_db",
+            "migration",
+            "persistence",
+        )
+    )
+    has_ml = any(
+        x in key
+        for x in (
+            "model",
+            "training",
+            "torch",
+            "70d",
+            "60d",
+            "50d",
+            "attention",
+            "calibration",
+            "walk_forward",
+            "scaler",
+            "tensor",
+        )
+    )
+    has_cli = any(
+        x in key
+        for x in (
+            "/cli/",
+            "_cli",
+            "cli_",
+            "subprocess",
+            "local_gate",
+            "check_local",
+            "command_line",
+            "spawn",
+            "forensic_cli",
+            "gate_bypass_detection",
+        )
+    )
+    has_external = any(
+        x in key
+        for x in (
+            "external_data",
+            "real_market",
+            "market_history",
+            "live_data",
+            "provider_history",
+            "historical_ticks",
+            "market_data",
+            "marketdata",
+            "data_ingest",
+            "history_reconstruction",
+            "data_lineage",
+            "broker_history",
+            "tick",
+            "price_feed",
+            "provider_routing",
+            "provider_lifecycle",
+        )
+    )
     has_integration = any(x in key for x in ("/integration/", "/e2e/", "/manual/", "/performance/"))
     tags: list[str] = []
     for enabled, tag in (
-        (has_windows, "windows_mt5"), (has_security, "security"),
-        (has_database, "database"), (has_ml, "ml_torch"),
-        (has_cli, "cli_subprocess"), (has_external, "external_data"),
+        (has_windows, "windows_mt5"),
+        (has_security, "security"),
+        (has_database, "database"),
+        (has_ml, "ml_torch"),
+        (has_cli, "cli_subprocess"),
+        (has_external, "external_data"),
         (has_integration, "integration"),
     ):
         if enabled:
@@ -99,28 +167,81 @@ def static_requirements(path: Path, source: str) -> tuple[str, str, str]:
                 imports.add(node.module.split(".")[0])
     except SyntaxError:
         imports.add("<AST_PARSE_ERROR>")
-    deps = sorted(x for x in imports if x not in {
-        "__future__", "argparse", "asyncio", "base64", "collections", "concurrent",
-        "contextlib", "copy", "csv", "ctypes", "datetime", "decimal", "enum",
-        "functools", "hashlib", "hmac", "importlib", "io", "itertools", "json",
-        "logging", "math", "multiprocessing", "operator", "os", "pathlib", "pickle",
-        "platform", "random", "re", "shutil", "signal", "socket", "sqlite3",
-        "statistics", "string", "subprocess", "sys", "tempfile", "threading",
-        "time", "types", "typing", "unittest", "urllib", "uuid", "warnings",
-        "weakref", "xml", "zipfile",
-    })
+    deps = sorted(
+        x
+        for x in imports
+        if x
+        not in {
+            "__future__",
+            "argparse",
+            "asyncio",
+            "base64",
+            "collections",
+            "concurrent",
+            "contextlib",
+            "copy",
+            "csv",
+            "ctypes",
+            "datetime",
+            "decimal",
+            "enum",
+            "functools",
+            "hashlib",
+            "hmac",
+            "importlib",
+            "io",
+            "itertools",
+            "json",
+            "logging",
+            "math",
+            "multiprocessing",
+            "operator",
+            "os",
+            "pathlib",
+            "pickle",
+            "platform",
+            "random",
+            "re",
+            "shutil",
+            "signal",
+            "socket",
+            "sqlite3",
+            "statistics",
+            "string",
+            "subprocess",
+            "sys",
+            "tempfile",
+            "threading",
+            "time",
+            "types",
+            "typing",
+            "unittest",
+            "urllib",
+            "uuid",
+            "warnings",
+            "weakref",
+            "xml",
+            "zipfile",
+        }
+    )
     text = (path.as_posix() + "\n" + source).lower()
     resources: list[str] = []
     env_names = sorted(set(re.findall(r"\b[A-Z][A-Z0-9_]{3,}\b", source)))
     if any(x in text for x in ("nse_pg_test_url", "postgres", "postgresql")):
         resources.append("PostgreSQL service/URL where the PostgreSQL arm is enabled")
     if any(x in text for x in ("metatrader5", "mt5", "terminal64", "scripts/windows")):
-        resources.append("Windows/MT5 terminal for live acceptance; unit tests may use isolated mocks")
+        resources.append(
+            "Windows/MT5 terminal for live acceptance; unit tests may use isolated mocks"
+        )
     if any(x in text for x in ("artifacts/models", ".pt", "model.scaler", "champion")):
-        resources.append("Local champion/model/data artifact; absent artifacts should remain NOT VERIFIED")
+        resources.append(
+            "Local champion/model/data artifact; absent artifacts should remain NOT VERIFIED"
+        )
     if any(x in text for x in ("httpx", "requests.", "urllib.request", "socket.create_connection")):
         resources.append("Network/provider endpoint only when explicitly configured by test")
-    if any(x in text for x in ("market_history", "historical_ticks", "real_market_data", "tick_data")):
+    if any(
+        x in text for x in ("market_history", "historical_ticks", "real_market_data", "tick_data")
+    ):
         resources.append("Genuine market history/tick store; no synthetic production evidence")
     if not resources:
         resources.append("None inferred statically; inspect test skip reasons and fixtures")
@@ -135,7 +256,11 @@ def static_requirements(path: Path, source: str) -> tuple[str, str, str]:
         "windows_mt5": "Static/unit contracts on Linux; real Windows 11 + read-only MT5 terminal for owner acceptance",
         "external_data": "Configured provider/store and genuine data; otherwise explicit NOT VERIFIED/skip",
     }[category]
-    return ",".join(deps), "; ".join(resources), expected + ("; env: " + ",".join(env_names[:12]) if env_names else "")
+    return (
+        ",".join(deps),
+        "; ".join(resources),
+        expected + ("; env: " + ",".join(env_names[:12]) if env_names else ""),
+    )
 
 
 def _failure_class(case: ET.Element, status: str, message: str) -> str:
@@ -146,9 +271,15 @@ def _failure_class(case: ET.Element, status: str, message: str) -> str:
         return "timeout"
     if any(w in blob for w in ("no module named", "module not found", "not installed")):
         return "missing_dependency"
-    if any(w in blob for w in ("connection refused", "postgres", "database unavailable", "nse_pg_test_url")):
+    if any(
+        w in blob
+        for w in ("connection refused", "postgres", "database unavailable", "nse_pg_test_url")
+    ):
         return "external_database_or_service"
-    if any(w in blob for w in ("artifact not present", "not present on this machine", "data file absent")):
+    if any(
+        w in blob
+        for w in ("artifact not present", "not present on this machine", "data file absent")
+    ):
         return "missing_external_artifact"
     return "assertion_or_runtime_failure"
 
@@ -177,20 +308,24 @@ def read_junit(xml_paths: list[Path]) -> list[dict[str, Any]]:
                 status, message = "skipped", skipped.attrib.get("message", "")
             else:
                 status, message = "passed", ""
-            result.append({
-                "test_id": test_id,
-                "classname": classname,
-                "name": name,
-                "actual_result": status,
-                "runtime_seconds": float(case.attrib.get("time", 0.0) or 0.0),
-                "failure_classification": _failure_class(case, status, message),
-                "skip_or_failure_reason": message,
-                "evidence_file": str(xml_path),
-            })
+            result.append(
+                {
+                    "test_id": test_id,
+                    "classname": classname,
+                    "name": name,
+                    "actual_result": status,
+                    "runtime_seconds": float(case.attrib.get("time", 0.0) or 0.0),
+                    "failure_classification": _failure_class(case, status, message),
+                    "skip_or_failure_reason": message,
+                    "evidence_file": str(xml_path),
+                }
+            )
     return result
 
 
-def build_inventory(root: Path, junit_paths: list[Path], collected_path: Path | None = None) -> list[dict[str, Any]]:
+def build_inventory(
+    root: Path, junit_paths: list[Path], collected_path: Path | None = None
+) -> list[dict[str, Any]]:
     junit = read_junit(junit_paths)
     rows: list[dict[str, Any]] = []
     discovered = discover_files(root)
@@ -209,6 +344,7 @@ def build_inventory(root: Path, junit_paths: list[Path], collected_path: Path | 
             dependencies, external, expected = static_requirements(Path(rel), source)
             metadata_cache[rel] = (category, tags, dependencies, external, expected)
         return metadata_cache[rel]
+
     if collected_path and collected_path.is_file():
         collected_payload = json.loads(collected_path.read_text(encoding="utf-8"))
         collected_items = collected_payload.get("items", [])
@@ -224,10 +360,23 @@ def build_inventory(root: Path, junit_paths: list[Path], collected_path: Path | 
                 path = root / rel
             module = Path(rel).with_suffix("").as_posix().replace("/", ".")
             name = nodeid.split("::")[-1]
-            match_index = next((i for i, entry in enumerate(junit) if i not in observed and entry["name"] == name and (entry["classname"] == module or entry["classname"].startswith(module + "."))), None)
+            match_index = next(
+                (
+                    i
+                    for i, entry in enumerate(junit)
+                    if i not in observed
+                    and entry["name"] == name
+                    and (
+                        entry["classname"] == module or entry["classname"].startswith(module + ".")
+                    )
+                ),
+                None,
+            )
             if match_index is not None:
                 observed.add(match_index)
-                outcome = {k: v for k, v in junit[match_index].items() if k not in {"classname", "name"}}
+                outcome = {
+                    k: v for k, v in junit[match_index].items() if k not in {"classname", "name"}
+                }
             else:
                 outcome = {
                     "test_id": nodeid,
@@ -238,48 +387,78 @@ def build_inventory(root: Path, junit_paths: list[Path], collected_path: Path | 
                     "evidence_file": "",
                 }
             category, tags, dependencies, external, expected = metadata(rel, path)
-            rows.append({
-                **outcome, "test_id": nodeid, "file": rel, "category": category,
-                "tags": ",".join(tags), "required_dependencies_inferred": dependencies,
-                "external_resource_requirements_inferred": external,
-                "expected_environment_inferred": expected,
-            })
+            rows.append(
+                {
+                    **outcome,
+                    "test_id": nodeid,
+                    "file": rel,
+                    "category": category,
+                    "tags": ",".join(tags),
+                    "required_dependencies_inferred": dependencies,
+                    "external_resource_requirements_inferred": external,
+                    "expected_environment_inferred": expected,
+                }
+            )
         # Any JUnit cases absent from the collection manifest are retained and
         # explicitly marked as unmatched rather than silently dropped.
         for i, outcome in enumerate(junit):
             if i in observed:
                 continue
-            rows.append({
-                **outcome, "actual_result": "unmatched_junit", "failure_classification": "not_in_collection_manifest",
-                "file": "", "category": "unclassified", "tags": "",
-                "required_dependencies_inferred": "", "external_resource_requirements_inferred": "",
-                "expected_environment_inferred": "Collection manifest missing this JUnit case.",
-            })
+            rows.append(
+                {
+                    **outcome,
+                    "actual_result": "unmatched_junit",
+                    "failure_classification": "not_in_collection_manifest",
+                    "file": "",
+                    "category": "unclassified",
+                    "tags": "",
+                    "required_dependencies_inferred": "",
+                    "external_resource_requirements_inferred": "",
+                    "expected_environment_inferred": "Collection manifest missing this JUnit case.",
+                }
+            )
     else:
         for outcome in junit:
             module = outcome["classname"].split(".")
             path = by_file.get(module[-1])
             rel = path.relative_to(root).as_posix() if path else ""
-            category, tags, dependencies, external, expected = metadata(rel, path) if path else metadata(rel, root / rel)
-            rows.append({
-                **outcome, "file": rel, "category": category, "tags": ",".join(tags),
-                "required_dependencies_inferred": dependencies,
-                "external_resource_requirements_inferred": external,
-                "expected_environment_inferred": expected,
-            })
+            category, tags, dependencies, external, expected = (
+                metadata(rel, path) if path else metadata(rel, root / rel)
+            )
+            rows.append(
+                {
+                    **outcome,
+                    "file": rel,
+                    "category": category,
+                    "tags": ",".join(tags),
+                    "required_dependencies_inferred": dependencies,
+                    "external_resource_requirements_inferred": external,
+                    "expected_environment_inferred": expected,
+                }
+            )
     return rows
 
 
-def write_inventory(root: Path, junit_paths: list[Path], output_dir: Path, collected_path: Path | None = None) -> int:
+def write_inventory(
+    root: Path, junit_paths: list[Path], output_dir: Path, collected_path: Path | None = None
+) -> int:
     rows = build_inventory(root, junit_paths, collected_path)
     output_dir.mkdir(parents=True, exist_ok=True)
     csv_path = output_dir / "test_inventory.csv"
     json_path = output_dir / "test_inventory.json"
     fields = [
-        "test_id", "file", "category", "tags", "required_dependencies_inferred",
-        "external_resource_requirements_inferred", "expected_environment_inferred",
-        "actual_result", "runtime_seconds", "failure_classification",
-        "skip_or_failure_reason", "evidence_file",
+        "test_id",
+        "file",
+        "category",
+        "tags",
+        "required_dependencies_inferred",
+        "external_resource_requirements_inferred",
+        "expected_environment_inferred",
+        "actual_result",
+        "runtime_seconds",
+        "failure_classification",
+        "skip_or_failure_reason",
+        "evidence_file",
     ]
     with csv_path.open("w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=fields)
@@ -294,13 +473,21 @@ def write_inventory(root: Path, junit_paths: list[Path], output_dir: Path, colle
     summary = {
         "discovered_test_files": len(discover_files(root)),
         "inventory_rows": len(rows),
-        "collected_manifest": str(collected_path) if collected_path and collected_path.is_file() else None,
-        "collected_test_count": json.loads(collected_path.read_text(encoding="utf-8")).get("collected_count") if collected_path and collected_path.is_file() else None,
+        "collected_manifest": str(collected_path)
+        if collected_path and collected_path.is_file()
+        else None,
+        "collected_test_count": json.loads(collected_path.read_text(encoding="utf-8")).get(
+            "collected_count"
+        )
+        if collected_path and collected_path.is_file()
+        else None,
         "results": counts,
         "sources": [str(p) for p in junit_paths if p.exists()],
         "inventory_scope": "JUnit-observed cases only; missing JUnit is unverified and is not treated as a pass",
     }
-    (output_dir / "test_inventory_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    (output_dir / "test_inventory_summary.json").write_text(
+        json.dumps(summary, indent=2) + "\n", encoding="utf-8"
+    )
     return len(rows)
 
 
@@ -311,8 +498,15 @@ def main() -> int:
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--collected", type=Path)
     args = parser.parse_args()
-    count = write_inventory(args.root.resolve(), list(args.junit_root.rglob("*.xml")), args.out.resolve(), args.collected.resolve() if args.collected else None)
-    print(f"inventory_rows={count} csv={args.out / 'test_inventory.csv'} json={args.out / 'test_inventory.json'}")
+    count = write_inventory(
+        args.root.resolve(),
+        list(args.junit_root.rglob("*.xml")),
+        args.out.resolve(),
+        args.collected.resolve() if args.collected else None,
+    )
+    print(
+        f"inventory_rows={count} csv={args.out / 'test_inventory.csv'} json={args.out / 'test_inventory.json'}"
+    )
     return 0
 
 

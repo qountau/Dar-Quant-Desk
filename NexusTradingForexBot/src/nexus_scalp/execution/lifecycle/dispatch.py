@@ -48,11 +48,11 @@ logger = get_logger("nexus_scalp.execution.lifecycle.dispatch")
 def _entry_correlation_comment(intent: Any, fallback: str) -> str:
     if not intent:
         return fallback
-    request_id = str(getattr(intent, "request_id", None)
-                     or getattr(intent, "order_id", None) or "")
+    request_id = str(getattr(intent, "request_id", None) or getattr(intent, "order_id", None) or "")
     if not request_id:
         return fallback
     from nexus_scalp.risk.live_portfolio_authority import broker_correlation_key
+
     return broker_correlation_key(request_id)
 
 
@@ -84,9 +84,15 @@ class DispatchEngine:
         # (single source of truth, S5 discipline).
         self.om = om
 
-    def _record_entry_risk_result(self, intent: Any, volume: float, *, accepted: bool,
-                                  broker_ticket: int | None = None,
-                                  outcome_status: str | None = None) -> bool:
+    def _record_entry_risk_result(
+        self,
+        intent: Any,
+        volume: float,
+        *,
+        accepted: bool,
+        broker_ticket: int | None = None,
+        outcome_status: str | None = None,
+    ) -> bool:
         """Persist broker outcome; ambiguous return values stay reserved."""
         if getattr(self.om, "entry_risk_decider", None) is None:
             return True
@@ -99,13 +105,20 @@ class DispatchEngine:
             accepted_ok = False
         else:
             try:
-                accepted_ok = bool(recorder(
-                    intent=intent, volume=float(volume), accepted=bool(accepted),
-                    broker_ticket=broker_ticket, outcome_known=bool(accepted),
-                    outcome_status=outcome_status or ("ACCEPTED" if accepted else "UNKNOWN"),
-                ))
+                accepted_ok = bool(
+                    recorder(
+                        intent=intent,
+                        volume=float(volume),
+                        accepted=bool(accepted),
+                        broker_ticket=broker_ticket,
+                        outcome_known=bool(accepted),
+                        outcome_status=outcome_status or ("ACCEPTED" if accepted else "UNKNOWN"),
+                    )
+                )
             except Exception as exc:
-                logger.exception("ENTRY_RISK_OUTCOME_PERSIST_FAILED; block subsequent entries", error=str(exc))
+                logger.exception(
+                    "ENTRY_RISK_OUTCOME_PERSIST_FAILED; block subsequent entries", error=str(exc)
+                )
                 accepted_ok = False
         if not accepted_ok:
             risk_engine = getattr(self.om, "risk_engine", None)
@@ -128,28 +141,39 @@ class DispatchEngine:
         if checker is None:
             return True
         if not callable(getattr(self.om, "entry_risk_result", None)):
-            logger.error("[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK outcome_handler_missing")
+            logger.error(
+                "[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK outcome_handler_missing"
+            )
             return False
         if not callable(getattr(self.om, "release_entry_risk", None)):
-            logger.error("[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK release_handler_missing")
+            logger.error(
+                "[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK release_handler_missing"
+            )
             return False
         if not callable(getattr(self.om, "reserve_entry_risk", None)):
-            logger.error("[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK reservation_handler_missing")
+            logger.error(
+                "[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK reservation_handler_missing"
+            )
             return False
         try:
             result = checker(intent=intent, volume=float(volume))
             allowed = bool(getattr(result, "allowed", result))
             if allowed:
-                request_id = str(getattr(intent, "request_id", None)
-                                 or getattr(intent, "order_id", None) or "")
+                request_id = str(
+                    getattr(intent, "request_id", None) or getattr(intent, "order_id", None) or ""
+                )
                 if not request_id:
-                    logger.error("[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK request_id_missing")
+                    logger.error(
+                        "[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK request_id_missing"
+                    )
                     return False
                 reserver = getattr(self.om, "reserve_entry_risk", None)
-                if not callable(reserver) or not bool(reserver(
-                    intent=intent, volume=float(volume), request_id=request_id
-                )):
-                    logger.error("[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK reservation_failed")
+                if not callable(reserver) or not bool(
+                    reserver(intent=intent, volume=float(volume), request_id=request_id)
+                ):
+                    logger.error(
+                        "[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK reservation_failed"
+                    )
                     return False
             if not allowed:
                 logger.warning(
@@ -158,7 +182,9 @@ class DispatchEngine:
                 )
             return allowed
         except Exception as exc:
-            logger.exception("[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK checker_failed", error=str(exc))
+            logger.exception(
+                "[ENTRY_BLOCKED] layer=AUTHORITATIVE_PORTFOLIO_RISK checker_failed", error=str(exc)
+            )
             return False
 
     def execute_order(self, order: TradeOrder) -> bool:
@@ -223,6 +249,7 @@ class DispatchEngine:
         try:
             if getattr(self.om, "entry_risk_decider", None) is not None:
                 from nexus_scalp.risk.live_portfolio_authority import broker_correlation_key
+
                 order = order.model_copy(update={"comment": broker_correlation_key(request_id)})
             success = bool(self.om.adapter.send_order(order))
         except Exception as exc:
@@ -230,10 +257,15 @@ class DispatchEngine:
                 order, float(order.volume), accepted=False, outcome_status="UNKNOWN"
             )
             self.om.global_state = "SAFE_MODE"
-            logger.exception("ENTRY_SUBMISSION_OUTCOME_UNKNOWN; reservation retained", error=str(exc))
+            logger.exception(
+                "ENTRY_SUBMISSION_OUTCOME_UNKNOWN; reservation retained", error=str(exc)
+            )
             return False
         self._record_entry_risk_result(
-            order, float(order.volume), accepted=success, broker_ticket=None,
+            order,
+            float(order.volume),
+            accepted=success,
+            broker_ticket=None,
             outcome_status="ACCEPTED" if success else "UNKNOWN",
         )
 
@@ -603,22 +635,29 @@ class DispatchEngine:
             try:
                 ticket = int(
                     self.om.mt5_adapter.execute_market_order(
-                    symbol=symbol,
-                    order_type=order_type,
-                    volume=volume,
-                    price=price,
-                    stop_loss=sl,
-                    take_profit=tp,
-                    comment=_entry_correlation_comment(decision, "NSE_MARKET"),
-                )
+                        symbol=symbol,
+                        order_type=order_type,
+                        volume=volume,
+                        price=price,
+                        stop_loss=sl,
+                        take_profit=tp,
+                        comment=_entry_correlation_comment(decision, "NSE_MARKET"),
+                    )
                 )
             except Exception as exc:
-                self._record_entry_risk_result(decision, volume, accepted=False, outcome_status="UNKNOWN")
+                self._record_entry_risk_result(
+                    decision, volume, accepted=False, outcome_status="UNKNOWN"
+                )
                 self.om.global_state = "SAFE_MODE"
-                logger.exception("MARKET_SUBMISSION_OUTCOME_UNKNOWN; reservation retained", error=str(exc))
+                logger.exception(
+                    "MARKET_SUBMISSION_OUTCOME_UNKNOWN; reservation retained", error=str(exc)
+                )
                 return False
             self._record_entry_risk_result(
-                decision, volume, accepted=ticket > 0, broker_ticket=ticket if ticket > 0 else None,
+                decision,
+                volume,
+                accepted=ticket > 0,
+                broker_ticket=ticket if ticket > 0 else None,
                 outcome_status="ACCEPTED" if ticket > 0 else "UNKNOWN",
             )
             # OBS-TRACE (2026-09-09): the *** REAL ORDER/EXECUTION EXECUTED ***
@@ -708,22 +747,29 @@ class DispatchEngine:
             try:
                 ticket = int(
                     self.om.mt5_adapter.place_pending_order(
-                    symbol=symbol,
-                    order_type=order_type,
-                    volume=volume,
-                    price=price,
-                    stop_loss=sl,
-                    take_profit=tp,
-                    comment=_entry_correlation_comment(decision, "NSE_PENDING"),
-                )
+                        symbol=symbol,
+                        order_type=order_type,
+                        volume=volume,
+                        price=price,
+                        stop_loss=sl,
+                        take_profit=tp,
+                        comment=_entry_correlation_comment(decision, "NSE_PENDING"),
+                    )
                 )
             except Exception as exc:
-                self._record_entry_risk_result(decision, volume, accepted=False, outcome_status="UNKNOWN")
+                self._record_entry_risk_result(
+                    decision, volume, accepted=False, outcome_status="UNKNOWN"
+                )
                 self.om.global_state = "SAFE_MODE"
-                logger.exception("PENDING_SUBMISSION_OUTCOME_UNKNOWN; reservation retained", error=str(exc))
+                logger.exception(
+                    "PENDING_SUBMISSION_OUTCOME_UNKNOWN; reservation retained", error=str(exc)
+                )
                 return False
             self._record_entry_risk_result(
-                decision, volume, accepted=ticket > 0, broker_ticket=ticket if ticket > 0 else None,
+                decision,
+                volume,
+                accepted=ticket > 0,
+                broker_ticket=ticket if ticket > 0 else None,
                 outcome_status="ACCEPTED" if ticket > 0 else "UNKNOWN",
             )
             if ticket > 0:

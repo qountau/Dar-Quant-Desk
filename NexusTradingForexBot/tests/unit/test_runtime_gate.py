@@ -525,7 +525,9 @@ class TestEndToEndSubprocess:
         )
         assert proc.returncode == rg.EXIT_CERTIFIED, proc.stderr[-1200:]
         report = json.loads(proc.stdout)
-        assert proc.stderr, "runtime diagnostics should remain off the machine-readable stdout stream"
+        assert proc.stderr, (
+            "runtime diagnostics should remain off the machine-readable stdout stream"
+        )
         assert report["status"] == "TEST_FIXTURE_CERTIFIED"
         assert report["environment"]["tier"] == "test-fixture"
         assert report["model"]["test_only"] is True

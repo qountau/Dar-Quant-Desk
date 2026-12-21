@@ -11,7 +11,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _template() -> dict:
-    return yaml.safe_load((ROOT / "configs/mt5_demo/broker.example.yaml").read_text(encoding="utf-8"))
+    return yaml.safe_load(
+        (ROOT / "configs/mt5_demo/broker.example.yaml").read_text(encoding="utf-8")
+    )
 
 
 def test_readonly_profile_is_structurally_safe_but_entries_are_blocked():

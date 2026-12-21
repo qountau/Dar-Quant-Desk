@@ -1,4 +1,5 @@
 """Safety contract for native MT5 verification: READ_ONLY with no trade paths."""
+
 from __future__ import annotations
 
 import ast
@@ -61,7 +62,9 @@ def test_native_cert_cli_has_no_demo_trade_option(capsys: pytest.CaptureFixture[
     assert "--history-years" in help_text
 
 
-def test_non_windows_environment_is_blocked_without_importing_or_contacting_mt5(monkeypatch: pytest.MonkeyPatch):
+def test_non_windows_environment_is_blocked_without_importing_or_contacting_mt5(
+    monkeypatch: pytest.MonkeyPatch,
+):
     monkeypatch.setattr(_MOD.os, "name", "posix")
     with pytest.raises(RuntimeError, match="requires Windows"):
         _MOD.verify_read_only()

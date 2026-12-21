@@ -6,6 +6,7 @@ Dar production policy intentionally remains deny-all while unapproved market
 controls (news, volatility, currency concentration) or an EAT baseline are
 missing.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -38,7 +39,15 @@ POSITION_LIMIT = 3
 DAILY_ENTRY_LIMIT = 6
 INSTRUMENT_ENTRY_LIMIT = 2
 REQUIRED_FX_PAIRS = (
-    "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "NZDUSD", "GBPJPY", "EURJPY"
+    "EURUSD",
+    "GBPUSD",
+    "USDJPY",
+    "USDCHF",
+    "AUDUSD",
+    "USDCAD",
+    "NZDUSD",
+    "GBPJPY",
+    "EURJPY",
 )
 MAX_EVIDENCE_AGE_SECONDS = 30.0
 HISTORY_LOOKBACK_DAYS = 400
@@ -98,11 +107,19 @@ class LivePortfolioRiskAuthority:
     observed identity as approved. No credentials or account switching occur.
     """
 
-    def __init__(self, *, read_adapter: Any, risk_engine: Any, authorization: Any,
-                 mandate_digest: str, ledger_path: str | Path,
-                 clock: Any = None, market_controls: Any = None,
-                 test_only_market_controls: bool = False,
-                 peak_equity_provider: Callable[[], float] | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        read_adapter: Any,
+        risk_engine: Any,
+        authorization: Any,
+        mandate_digest: str,
+        ledger_path: str | Path,
+        clock: Any = None,
+        market_controls: Any = None,
+        test_only_market_controls: bool = False,
+        peak_equity_provider: Callable[[], float] | None = None,
+    ) -> None:
         self.read_adapter = read_adapter
         self.risk_engine = risk_engine
         self.authorization = authorization
@@ -114,7 +131,9 @@ class LivePortfolioRiskAuthority:
         # Only deterministic integration fixtures may inject those booleans;
         # production cannot enable them via profile/config or environment.
         if market_controls is not None and not test_only_market_controls:
-            raise ValueError("market-control overrides are test-only; approved policy inputs are unavailable")
+            raise ValueError(
+                "market-control overrides are test-only; approved policy inputs are unavailable"
+            )
         self.market_controls = market_controls
         self._peak_equity_provider = peak_equity_provider
         self._lock = threading.RLock()
@@ -161,10 +180,20 @@ class LivePortfolioRiskAuthority:
             raise RuntimeError("risk clock must return aware UTC timestamp")
         now = now.astimezone(UTC)
         errors: list[str] = []
-        required = ("get_account_snapshot", "get_terminal_state", "get_all_positions",
-                    "get_pending_orders_snapshot", "get_history_orders", "get_history_deals",
-                    "get_symbol_snapshot", "get_symbol_catalog", "order_calc_profit_snapshot")
-        missing = [name for name in required if not callable(getattr(self.read_adapter, name, None))]
+        required = (
+            "get_account_snapshot",
+            "get_terminal_state",
+            "get_all_positions",
+            "get_pending_orders_snapshot",
+            "get_history_orders",
+            "get_history_deals",
+            "get_symbol_snapshot",
+            "get_symbol_catalog",
+            "order_calc_profit_snapshot",
+        )
+        missing = [
+            name for name in required if not callable(getattr(self.read_adapter, name, None))
+        ]
         if missing:
             raise RuntimeError("read adapter incomplete: " + ",".join(missing))
 
@@ -178,8 +207,10 @@ class LivePortfolioRiskAuthority:
             errors.append("terminal_disconnected")
         identity = account_fingerprint(
             account={
-                "login": _get(account, "login"), "server": _get(account, "server"),
-                "trade_mode": _get(account, "trade_mode"), "currency": _get(account, "currency"),
+                "login": _get(account, "login"),
+                "server": _get(account, "server"),
+                "trade_mode": _get(account, "trade_mode"),
+                "currency": _get(account, "currency"),
                 "company": _get(account, "company"),
             },
             terminal=terminal if isinstance(terminal, dict) else {},
@@ -213,18 +244,40 @@ class LivePortfolioRiskAuthority:
 
         history_start = now - timedelta(days=HISTORY_LOOKBACK_DAYS)
         cache = self._history_cache
-        if identity and cache and cache[0] == identity and time.monotonic() - cache[1] <= self._history_cache_seconds:
+        if (
+            identity
+            and cache
+            and cache[0] == identity
+            and time.monotonic() - cache[1] <= self._history_cache_seconds
+        ):
             history_orders, deals = cache[2], cache[3]
         else:
-            history_orders = self.read_adapter.get_history_orders(from_utc=history_start, to_utc=now)
+            history_orders = self.read_adapter.get_history_orders(
+                from_utc=history_start, to_utc=now
+            )
             deals = self.read_adapter.get_history_deals(from_utc=history_start, to_utc=now)
             if history_orders is None or deals is None:
                 errors.append("history_query_failed")
                 history_orders, deals = history_orders or (), deals or ()
             elif identity:
-                self._history_cache = (identity, time.monotonic(), tuple(history_orders), tuple(deals))
-        errors.extend(self._diagnostic_check(("account_info", "terminal_info", "positions_get", "orders_get",
-                                              "history_orders_get", "history_deals_get")))
+                self._history_cache = (
+                    identity,
+                    time.monotonic(),
+                    tuple(history_orders),
+                    tuple(deals),
+                )
+        errors.extend(
+            self._diagnostic_check(
+                (
+                    "account_info",
+                    "terminal_info",
+                    "positions_get",
+                    "orders_get",
+                    "history_orders_get",
+                    "history_deals_get",
+                )
+            )
+        )
 
         catalog = self.read_adapter.get_symbol_catalog()
         if catalog is None:
@@ -235,12 +288,17 @@ class LivePortfolioRiskAuthority:
         pair_to_symbol: dict[str, str] = {}
         for pair in REQUIRED_FX_PAIRS:
             base, quote = pair[:3], pair[3:]
-            candidates = [row for row in catalog
-                          if str(_get(row, "currency_base", "") or "").upper() == base
-                          and str(_get(row, "currency_profit", "") or "").upper() == quote
-                          and str(_get(row, "name", "") or "").strip()]
+            candidates = [
+                row
+                for row in catalog
+                if str(_get(row, "currency_base", "") or "").upper() == base
+                and str(_get(row, "currency_profit", "") or "").upper() == quote
+                and str(_get(row, "name", "") or "").strip()
+            ]
             exact = [row for row in candidates if str(_get(row, "name", "")).upper() == pair]
-            selected = exact[0] if len(exact) == 1 else candidates[0] if len(candidates) == 1 else None
+            selected = (
+                exact[0] if len(exact) == 1 else candidates[0] if len(candidates) == 1 else None
+            )
             if selected is None:
                 errors.append(f"symbol_mapping_unavailable_or_ambiguous:{pair}")
             else:
@@ -279,8 +337,12 @@ class LivePortfolioRiskAuthority:
             bid, ask = _float(tick.get("bid")), _float(tick.get("ask"))
             if bid is None or ask is None or bid <= 0 or ask < bid:
                 errors.append(f"invalid_quote:{name}")
-            row = {"spec": spec, "tick": tick, "age_seconds": age,
-                   "captured_at_utc": now.isoformat()}
+            row = {
+                "spec": spec,
+                "tick": tick,
+                "age_seconds": age,
+                "captured_at_utc": now.isoformat(),
+            }
             symbols[name] = row
         errors.extend(self._diagnostic_check(("symbols_get", "symbol_info", "symbol_info_tick")))
 
@@ -290,8 +352,10 @@ class LivePortfolioRiskAuthority:
             account_currency=currency,
             balance=balance or 0.0,
             equity=equity or 0.0,
-            positions=tuple(positions or ()), pending_orders=tuple(pending or ()),
-            historical_orders=tuple(history_orders or ()), deals=tuple(deals or ()),
+            positions=tuple(positions or ()),
+            pending_orders=tuple(pending or ()),
+            historical_orders=tuple(history_orders or ()),
+            deals=tuple(deals or ()),
             symbols=symbols,
             pair_to_symbol=pair_to_symbol,
             validation_errors=tuple(dict.fromkeys(errors)),
@@ -318,8 +382,9 @@ class LivePortfolioRiskAuthority:
         return graph
 
     @staticmethod
-    def _convert(amount: float, source: str, target: str,
-                 graph: dict[str, list[tuple[str, float]]]) -> float | None:
+    def _convert(
+        amount: float, source: str, target: str, graph: dict[str, list[tuple[str, float]]]
+    ) -> float | None:
         if source == target:
             return amount
         queue: list[tuple[str, float]] = [(source, amount)]
@@ -336,21 +401,34 @@ class LivePortfolioRiskAuthority:
                 queue.append((next_currency, converted))
         return None
 
-    def _stop_risk(self, snapshot: PortfolioSnapshot, symbol: str, side: int,
-                   volume: float, entry: float, stop: float) -> float | None:
+    def _stop_risk(
+        self,
+        snapshot: PortfolioSnapshot,
+        symbol: str,
+        side: int,
+        volume: float,
+        entry: float,
+        stop: float,
+    ) -> float | None:
         calc = self.read_adapter.order_calc_profit_snapshot(symbol, side, volume, entry, stop)
         if not bool(_get(calc, "available", False)):
             return None
         value = _float(_get(calc, "value"))
         return abs(value) if value is not None else None
 
-    def _position_risk(self, snapshot: PortfolioSnapshot, row: Any, *, pending: bool = False) -> PositionRisk:
+    def _position_risk(
+        self, snapshot: PortfolioSnapshot, row: Any, *, pending: bool = False
+    ) -> PositionRisk:
         symbol = str(_get(row, "symbol", "") or "")
         volume = _float(_get(row, "volume", _get(row, "volume_current")))
         entry = _float(_get(row, "price_open"))
         stop = _float(_get(row, "sl"))
         raw_side = int(_get(row, "type", -1))
-        side = (0 if raw_side in (0, 2, 4, 6) else 1 if raw_side in (1, 3, 5, 7) else -1) if pending else raw_side
+        side = (
+            (0 if raw_side in (0, 2, 4, 6) else 1 if raw_side in (1, 3, 5, 7) else -1)
+            if pending
+            else raw_side
+        )
         spec_row = snapshot.symbols.get(symbol, {})
         spec = spec_row.get("spec", {})
         tick = spec_row.get("tick", {})
@@ -361,7 +439,9 @@ class LivePortfolioRiskAuthority:
         graph = self._currency_graph(snapshot.symbols)
         gross = None
         exposures: dict[str, float] = {}
-        protected = bool(stop and stop > 0 and volume and volume > 0 and entry and entry > 0 and side in (0, 1))
+        protected = bool(
+            stop and stop > 0 and volume and volume > 0 and entry and entry > 0 and side in (0, 1)
+        )
         if protected and contract and price and base and quote:
             base_value = contract * volume
             quote_value = base_value * price
@@ -372,11 +452,17 @@ class LivePortfolioRiskAuthority:
             exposures[base] = direction * base_value
             exposures[quote] = -direction * quote_value
         risk = self._stop_risk(snapshot, symbol, side, volume, entry, stop) if protected else None
-        return PositionRisk(symbol=symbol, risk_account_currency=risk,
-                            gross_notional_account_currency=gross,
-                            currency_exposure=exposures, protected=protected)
+        return PositionRisk(
+            symbol=symbol,
+            risk_account_currency=risk,
+            gross_notional_account_currency=gross,
+            currency_exposure=exposures,
+            protected=protected,
+        )
 
-    def _baseline_and_drawdown(self, now: datetime, equity: float) -> tuple[float | None, float | None, float | None]:
+    def _baseline_and_drawdown(
+        self, now: datetime, equity: float
+    ) -> tuple[float | None, float | None, float | None]:
         breakers = getattr(self.risk_engine, "breakers", None)
         baseline = getattr(breakers, "_day_start_equity", None)
         day = getattr(breakers, "_day", None)
@@ -389,15 +475,17 @@ class LivePortfolioRiskAuthority:
         drawdown = ((peak - equity) / peak * 100.0) if peak and peak > 0 else None
         return baseline, daily_loss, drawdown
 
-    def evaluate_entry(self, intent: Any, volume: float,
-                       _reservation_request_id: str | None = None) -> RiskDecision:
+    def evaluate_entry(
+        self, intent: Any, volume: float, _reservation_request_id: str | None = None
+    ) -> RiskDecision:
         with self._lock:
             return self._evaluate_entry_locked(
                 intent=intent, volume=volume, _reservation_request_id=_reservation_request_id
             )
 
-    def _evaluate_entry_locked(self, *, intent: Any, volume: float,
-                               _reservation_request_id: str | None = None) -> RiskDecision:
+    def _evaluate_entry_locked(
+        self, *, intent: Any, volume: float, _reservation_request_id: str | None = None
+    ) -> RiskDecision:
         request_id = _request_id(intent)
         if not request_id:
             return self._deny("request_id_missing")
@@ -412,7 +500,18 @@ class LivePortfolioRiskAuthority:
             symbol = str(_get(intent, "symbol", "") or "")
             if symbol not in snapshot.symbols:
                 return self._deny("proposed_symbol_evidence_unavailable")
-            side = 0 if "BUY" in str(_get(_get(intent, "order_type", _get(intent, "action", "")), "value", _get(intent, "order_type", _get(intent, "action", "")))).upper() else 1
+            side = (
+                0
+                if "BUY"
+                in str(
+                    _get(
+                        _get(intent, "order_type", _get(intent, "action", "")),
+                        "value",
+                        _get(intent, "order_type", _get(intent, "action", "")),
+                    )
+                ).upper()
+                else 1
+            )
             entry = _float(_get(intent, "price", _get(intent, "proposed_entry")))
             stop = _float(_get(intent, "stop_loss", _get(intent, "sl")))
             if entry is None or stop is None or stop <= 0:
@@ -425,36 +524,60 @@ class LivePortfolioRiskAuthority:
             base = str(spec.get("currency_base", "") or "").upper()
             quote = str(spec.get("currency_profit", "") or "").upper()
             contract = _float(spec.get("trade_contract_size"))
-            mid = (_float(tick.get("bid")) + _float(tick.get("ask"))) / 2 if _float(tick.get("bid")) and _float(tick.get("ask")) else None
+            mid = (
+                (_float(tick.get("bid")) + _float(tick.get("ask"))) / 2
+                if _float(tick.get("bid")) and _float(tick.get("ask"))
+                else None
+            )
             notional = None
             if base and contract and contract > 0:
-                notional = self._convert(contract * float(volume), base, snapshot.account_currency,
-                                         self._currency_graph(snapshot.symbols))
+                notional = self._convert(
+                    contract * float(volume),
+                    base,
+                    snapshot.account_currency,
+                    self._currency_graph(snapshot.symbols),
+                )
                 if notional is None and quote and mid:
-                    notional = self._convert(contract * float(volume) * mid, quote,
-                                             snapshot.account_currency, self._currency_graph(snapshot.symbols))
-            proposed_risk_pct = proposed_risk / snapshot.equity * 100.0 if snapshot.equity > 0 else None
+                    notional = self._convert(
+                        contract * float(volume) * mid,
+                        quote,
+                        snapshot.account_currency,
+                        self._currency_graph(snapshot.symbols),
+                    )
+            proposed_risk_pct = (
+                proposed_risk / snapshot.equity * 100.0 if snapshot.equity > 0 else None
+            )
             if notional is None:
                 return self._deny("account_currency_conversion_unavailable")
             positions = tuple(self._position_risk(snapshot, row) for row in snapshot.positions)
-            positions += tuple(self._position_risk(snapshot, row, pending=True) for row in snapshot.pending_orders)
+            positions += tuple(
+                self._position_risk(snapshot, row, pending=True) for row in snapshot.pending_orders
+            )
             unresolved = self.ledger.unresolved(snapshot.account_fingerprint)
-            blocking_unresolved = [row for row in unresolved
-                                   if row["request_id"] != _reservation_request_id]
+            blocking_unresolved = [
+                row for row in unresolved if row["request_id"] != _reservation_request_id
+            ]
             if blocking_unresolved:
                 return self._deny("unresolved_entry_reservations_require_history_reconciliation")
             if self._last_reconciliation.get("status") == "INCONSISTENCIES_FOUND":
                 return self._deny("broker_history_reconciliation_inconsistency")
             eat_date = eat_day(snapshot.captured_at_utc)
-            accepted_today, accepted_symbol = self.ledger.counts(snapshot.account_fingerprint, eat_date, symbol)
+            accepted_today, accepted_symbol = self.ledger.counts(
+                snapshot.account_fingerprint, eat_date, symbol
+            )
             if _reservation_request_id:
                 context = self.ledger.request_context(_reservation_request_id)
-                if context and context["account_id"] == snapshot.account_fingerprint \
-                        and context["eat_day"] == eat_date.isoformat():
+                if (
+                    context
+                    and context["account_id"] == snapshot.account_fingerprint
+                    and context["eat_day"] == eat_date.isoformat()
+                ):
                     accepted_today = max(0, accepted_today - 1)
                     if context["symbol"] == symbol:
                         accepted_symbol = max(0, accepted_symbol - 1)
-            baseline, daily_loss, drawdown = self._baseline_and_drawdown(snapshot.captured_at_utc, snapshot.equity)
+            baseline, daily_loss, drawdown = self._baseline_and_drawdown(
+                snapshot.captured_at_utc, snapshot.equity
+            )
             policy = self.market_controls
             # No unapproved numeric spread/volatility or currency threshold is
             # manufactured. Missing event/session providers are vetoes.
@@ -473,19 +596,31 @@ class LivePortfolioRiskAuthority:
             # it exactly: any positive spread fails, and no threshold is guessed.
             spread_clear = spread is not None and spread <= 0.0
             evidence = EntryEvidence(
-                account_id=snapshot.account_fingerprint, eat_day=eat_date,
-                equity=snapshot.equity, new_symbol=symbol,
+                account_id=snapshot.account_fingerprint,
+                eat_day=eat_date,
+                equity=snapshot.equity,
+                new_symbol=symbol,
                 proposed_risk_account_currency=proposed_risk,
                 proposed_gross_notional_account_currency=notional,
-                proposed_currency_exposure={base: float(volume) * (contract or 0.0),
-                                            quote: -float(volume) * (contract or 0.0) * (mid or 0.0)},
-                positions=positions, pending_entry_count=0,
-                freshness_ok=all(row["age_seconds"] is not None and 0 <= row["age_seconds"] <= MAX_EVIDENCE_AGE_SECONDS
-                                 for row in snapshot.symbols.values()),
-                broker_session_ok=broker_session_ok, news_clear=news_clear,
-                spread_clear=spread_clear, volatility_clear=volatility_clear,
-                baseline_equity=baseline, daily_loss_pct=daily_loss,
-                overall_drawdown_pct=drawdown, proposed_risk_pct=proposed_risk_pct,
+                proposed_currency_exposure={
+                    base: float(volume) * (contract or 0.0),
+                    quote: -float(volume) * (contract or 0.0) * (mid or 0.0),
+                },
+                positions=positions,
+                pending_entry_count=0,
+                freshness_ok=all(
+                    row["age_seconds"] is not None
+                    and 0 <= row["age_seconds"] <= MAX_EVIDENCE_AGE_SECONDS
+                    for row in snapshot.symbols.values()
+                ),
+                broker_session_ok=broker_session_ok,
+                news_clear=news_clear,
+                spread_clear=spread_clear,
+                volatility_clear=volatility_clear,
+                baseline_equity=baseline,
+                daily_loss_pct=daily_loss,
+                overall_drawdown_pct=drawdown,
+                proposed_risk_pct=proposed_risk_pct,
                 limit_risk_per_trade_pct=RISK_PER_TRADE_PCT,
                 limit_daily_loss_pct=DAILY_LOSS_LIMIT_PCT,
                 limit_overall_drawdown_pct=OVERALL_DRAWDOWN_LIMIT_PCT,
@@ -496,8 +631,9 @@ class LivePortfolioRiskAuthority:
                 limit_gross_leverage=GROSS_LEVERAGE_LIMIT,
                 currency_concentration_limit=currency_cap,
             )
-            result = evaluate_entry(evidence, accepted_today=accepted_today,
-                                   accepted_symbol_today=accepted_symbol)
+            result = evaluate_entry(
+                evidence, accepted_today=accepted_today, accepted_symbol_today=accepted_symbol
+            )
             if not result.allowed:
                 self._last_denial = result.reasons
                 return result
@@ -523,24 +659,37 @@ class LivePortfolioRiskAuthority:
         symbol = str(_get(intent, "symbol", "") or "")
         day = eat_day(now)
         reserved, _reason = self.ledger.reserve_entry(
-            account_id, day, symbol, request_id, now,
-            max_daily=DAILY_ENTRY_LIMIT, max_per_symbol=INSTRUMENT_ENTRY_LIMIT,
+            account_id,
+            day,
+            symbol,
+            request_id,
+            now,
+            max_daily=DAILY_ENTRY_LIMIT,
+            max_per_symbol=INSTRUMENT_ENTRY_LIMIT,
             correlation_key=broker_correlation_key(request_id),
         )
         if not reserved:
             return False
         # Revalidate identity/market/portfolio after reserving. A local pre-submit
         # release is safe here because no mutation boundary has been crossed.
-        recheck = self.evaluate_entry(intent=intent, volume=volume,
-                                      _reservation_request_id=request_id)
+        recheck = self.evaluate_entry(
+            intent=intent, volume=volume, _reservation_request_id=request_id
+        )
         if not recheck.allowed:
             self.ledger.release_definitively_rejected(account_id, request_id)
             return False
         return True
 
-    def record_result(self, *, intent: Any, volume: float, accepted: bool,
-                      broker_ticket: int | None = None, outcome_known: bool = False,
-                      outcome_status: str | None = None) -> bool:
+    def record_result(
+        self,
+        *,
+        intent: Any,
+        volume: float,
+        accepted: bool,
+        broker_ticket: int | None = None,
+        outcome_known: bool = False,
+        outcome_status: str | None = None,
+    ) -> bool:
         request_id = _request_id(intent)
         if not request_id:
             return False
@@ -550,16 +699,25 @@ class LivePortfolioRiskAuthority:
         account_id = context["account_id"]
         day = datetime.fromisoformat(context["eat_day"]).date()
         symbol = context["symbol"]
-        status = outcome_status or ("ACCEPTED" if accepted else ("REJECTED" if outcome_known else "UNKNOWN"))
+        status = outcome_status or (
+            "ACCEPTED" if accepted else ("REJECTED" if outcome_known else "UNKNOWN")
+        )
         key = context.get("correlation_key") or broker_correlation_key(request_id)
         now = self.clock()
         if now.tzinfo is None:
             return False
         now = now.astimezone(UTC)
         if status in {"ACCEPTED", "PARTIAL_FILL", "FILLED"}:
-            self.ledger.record_accepted(account_id, day, symbol, request_id, now,
-                                        str(broker_ticket) if broker_ticket else None, key,
-                                        requested_volume=float(volume))
+            self.ledger.record_accepted(
+                account_id,
+                day,
+                symbol,
+                request_id,
+                now,
+                str(broker_ticket) if broker_ticket else None,
+                key,
+                requested_volume=float(volume),
+            )
             return True
         if status in {"REJECTED", "CANCELLED_NO_FILL"} and outcome_known:
             self.ledger.release_definitively_rejected(account_id, request_id)
@@ -567,14 +725,16 @@ class LivePortfolioRiskAuthority:
         self.ledger.mark_unknown(account_id, request_id)
         return True
 
-    def release_entry(self, *, intent: Any, request_id: str | None = None,
-                      outcome_status: str = "NOT_SUBMITTED") -> bool:
+    def release_entry(
+        self, *, intent: Any, request_id: str | None = None, outcome_status: str = "NOT_SUBMITTED"
+    ) -> bool:
         if outcome_status != "NOT_SUBMITTED":
             return False
         resolved = request_id or _request_id(intent)
         context = self.ledger.request_context(resolved) if resolved else None
-        return bool(context and
-                    self.ledger.release_definitively_rejected(context["account_id"], resolved))
+        return bool(
+            context and self.ledger.release_definitively_rejected(context["account_id"], resolved)
+        )
 
     def reconcile(self, snapshot: PortfolioSnapshot | None = None) -> dict[str, Any]:
         snapshot = snapshot or self._last_snapshot
@@ -587,25 +747,38 @@ class LivePortfolioRiskAuthority:
         for raw in snapshot.historical_orders:
             epoch = _get(raw, "time_done") or _get(raw, "time_setup")
             stamp = broker_epoch_to_utc(epoch) if epoch else None
-            orders.append({
-                "ticket": _get(raw, "ticket"), "symbol": _get(raw, "symbol"),
-                "type": _get(raw, "type"), "state": _get(raw, "state"),
-                "comment": _get(raw, "comment"), "volume_initial": _get(raw, "volume_initial"),
-                "volume_current": _get(raw, "volume_current"), "time_setup": _get(raw, "time_setup"),
-                "time_done": _get(raw, "time_done"), "accepted_at": stamp,
-            })
+            orders.append(
+                {
+                    "ticket": _get(raw, "ticket"),
+                    "symbol": _get(raw, "symbol"),
+                    "type": _get(raw, "type"),
+                    "state": _get(raw, "state"),
+                    "comment": _get(raw, "comment"),
+                    "volume_initial": _get(raw, "volume_initial"),
+                    "volume_current": _get(raw, "volume_current"),
+                    "time_setup": _get(raw, "time_setup"),
+                    "time_done": _get(raw, "time_done"),
+                    "accepted_at": stamp,
+                }
+            )
         for raw in snapshot.deals:
             epoch = _get(raw, "time_msc") or _get(raw, "time")
             if epoch and float(epoch) > 10**11:
                 epoch = float(epoch) / 1000.0
             event_at = broker_epoch_to_utc(epoch) if epoch else None
-            deals.append({
-                "ticket": _get(raw, "ticket"), "order": _get(raw, "order"),
-                "position_id": _get(raw, "position_id"), "symbol": _get(raw, "symbol"),
-                "entry": _get(raw, "entry"), "volume": _get(raw, "volume"),
-                "time": _get(raw, "time"), "comment": _get(raw, "comment"),
-                "event_at": event_at.isoformat() if event_at else None,
-            })
+            deals.append(
+                {
+                    "ticket": _get(raw, "ticket"),
+                    "order": _get(raw, "order"),
+                    "position_id": _get(raw, "position_id"),
+                    "symbol": _get(raw, "symbol"),
+                    "entry": _get(raw, "entry"),
+                    "volume": _get(raw, "volume"),
+                    "time": _get(raw, "time"),
+                    "comment": _get(raw, "comment"),
+                    "event_at": event_at.isoformat() if event_at else None,
+                }
+            )
         result = self.ledger.reconcile_broker_records(
             snapshot.account_fingerprint, orders, deals, snapshot.captured_at_utc
         )
@@ -619,9 +792,15 @@ class LivePortfolioRiskAuthority:
         if snapshot is None:
             return None
         is_approved = getattr(self.authorization, "is_account_approved", None)
-        return snapshot.account_fingerprint if callable(is_approved) and is_approved(snapshot.account_fingerprint) else None
+        return (
+            snapshot.account_fingerprint
+            if callable(is_approved) and is_approved(snapshot.account_fingerprint)
+            else None
+        )
 
     def _deny(self, *reasons: str) -> RiskDecision:
-        normalized = tuple(dict.fromkeys(str(reason) for reason in reasons if reason)) or ("risk_denied",)
+        normalized = tuple(dict.fromkeys(str(reason) for reason in reasons if reason)) or (
+            "risk_denied",
+        )
         self._last_denial = normalized
         return RiskDecision(False, normalized)

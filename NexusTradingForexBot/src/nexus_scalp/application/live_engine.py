@@ -1603,8 +1603,10 @@ class LiveEngine:
             from nexus_scalp.risk.live_portfolio_authority import LivePortfolioRiskAuthority
 
             ledger_override = os.environ.get("NEXUS_DAR_ENTRY_DB", "").strip()
-            ledger_path = Path(ledger_override).expanduser() if ledger_override else (
-                app_data_root() / "databases" / "dar_entry_ledger.sqlite3"
+            ledger_path = (
+                Path(ledger_override).expanduser()
+                if ledger_override
+                else (app_data_root() / "databases" / "dar_entry_ledger.sqlite3")
             )
             ledger_path.parent.mkdir(parents=True, exist_ok=True)
             self.live_portfolio_authority = LivePortfolioRiskAuthority(
@@ -2409,13 +2411,14 @@ class LiveEngine:
                 scanner = si.build_scanner(self)
                 self._multi_scanner = scanner
                 gov = si.govern_universe(self, scanner)
-                logger.info("[SCANNER] universe governed", **{
-                    k: gov.get(k) for k in ("discovered", "eligible", "catalog_hash")})
+                logger.info(
+                    "[SCANNER] universe governed",
+                    **{k: gov.get(k) for k in ("discovered", "eligible", "catalog_hash")},
+                )
             rep = await si.scan_and_feed(self, scanner)
             self._multi_scanner_last_report = rep
         except Exception as exc:
-            logger.error("[SCANNER] cycle failed (position mgmt unaffected)",
-                         error=str(exc))
+            logger.error("[SCANNER] cycle failed (position mgmt unaffected)", error=str(exc))
 
     #: PHASE 28: per-call timeout for background worker kicks executed via
     #: asyncio.to_thread inside run_loop. A hung C-extension call (MT5 IPC,
@@ -4630,7 +4633,8 @@ class LiveEngine:
         authorization = getattr(self, "execution_authorization", None)
         if authorization is None:
             raise AuthorizationUnavailableError(
-                "local execution authorization is not enabled for this profile")
+                "local execution authorization is not enabled for this profile"
+            )
         fingerprint = self._current_execution_account_fingerprint()
         authorization.observe_account(fingerprint)
         if not fingerprint:
@@ -4648,11 +4652,16 @@ class LiveEngine:
 
             path = _os.environ.get(
                 "NEXUS_AUTH_AUDIT_LOG",
-                _os.path.join("artifacts", "execution_authorization_audit.jsonl"))
+                _os.path.join("artifacts", "execution_authorization_audit.jsonl"),
+            )
             _os.makedirs(_os.path.dirname(path) or ".", exist_ok=True)
-            row = {"ts_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
-                   "action": action, "outcome": outcome, "detail": detail,
-                   "mode": self._configured_execution_mode()}
+            row = {
+                "ts_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+                "action": action,
+                "outcome": outcome,
+                "detail": detail,
+                "mode": self._configured_execution_mode(),
+            }
             with open(path, "a", encoding="utf-8") as fh:
                 fh.write(_json.dumps(row) + "\n")
         except Exception:
@@ -4678,7 +4687,8 @@ class LiveEngine:
         authorization = getattr(self, "execution_authorization", None)
         if authorization is None:
             raise AuthorizationUnavailableError(
-                "local execution authorization is not enabled for this profile")
+                "local execution authorization is not enabled for this profile"
+            )
         if self._configured_execution_mode() != "LIVE":
             raise IllegalStateError("switch to LIVE locally before arming; READ_ONLY never arms")
         if not bool(getattr(self.config.execution, "live_arming_enabled", False)):
@@ -4687,7 +4697,8 @@ class LiveEngine:
             )
         if str(_os.environ.get("NEXUS_ALLOW_LIVE", "")).strip().lower() not in ("1", "true", "yes"):
             raise PermissionError(
-                "LIVE arming requires NEXUS_ALLOW_LIVE=1 in the engine process environment")
+                "LIVE arming requires NEXUS_ALLOW_LIVE=1 in the engine process environment"
+            )
         fingerprint = self._current_execution_account_fingerprint()
         authorization.observe_account(fingerprint)
         authorization.arm_live(

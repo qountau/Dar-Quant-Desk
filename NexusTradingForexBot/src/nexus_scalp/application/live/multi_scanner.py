@@ -14,6 +14,7 @@ depth, stale/dropped counts — all returned from scan_cycle(), never invented.
 Everything here is deterministic and free of broker I/O beyond the adapter
 interface; tests use labeled fixtures that are never presented as broker data.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -38,6 +39,7 @@ def _display_pip(symbol: str) -> float:
 @dataclass
 class InstrumentState:
     """Isolated per-instrument processing state (one record per BROKER symbol)."""
+
     broker_symbol: str
     canonical: str
     specs: dict[str, Any] = field(default_factory=dict)
@@ -54,12 +56,17 @@ class InstrumentState:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "broker_symbol": self.broker_symbol, "canonical": self.canonical,
-            "specs": self.specs, "aliases": sorted(self.aliases),
-            "last_tick": self.last_tick, "bars": len(self.bars),
+            "broker_symbol": self.broker_symbol,
+            "canonical": self.canonical,
+            "specs": self.specs,
+            "aliases": sorted(self.aliases),
+            "last_tick": self.last_tick,
+            "bars": len(self.bars),
             "signal_history": len(self.signal_history),
-            "freshness_ts": self.freshness_ts, "regime": self.regime,
-            "eligible": self.eligible, "ineligible_reason": self.ineligible_reason,
+            "freshness_ts": self.freshness_ts,
+            "regime": self.regime,
+            "eligible": self.eligible,
+            "ineligible_reason": self.ineligible_reason,
             "execution_ready": self.execution_ready,
             "scan_latency_ms": self.scan_latency_ms,
         }
@@ -68,16 +75,22 @@ class InstrumentState:
 class MultiInstrumentScanner:
     """Broker-catalogue scanner with bounded concurrency and bounded state."""
 
-    def __init__(self, adapter: Any, *, max_instruments: int = 64,
-                 concurrency: int = 8, spread_caps: dict[str, float] | None = None,
-                 stale_after_sec: float = 5.0):
+    def __init__(
+        self,
+        adapter: Any,
+        *,
+        max_instruments: int = 64,
+        concurrency: int = 8,
+        spread_caps: dict[str, float] | None = None,
+        stale_after_sec: float = 5.0,
+    ):
         self.adapter = adapter
         self.max_instruments = max_instruments
         self.concurrency = max(1, int(concurrency))
         self.spread_caps = spread_caps or {"XAU": 25.0, "FX": 8.0}
         self.stale_after_sec = stale_after_sec
         self.registry: dict[str, InstrumentState] = {}
-        self._alias_index: dict[str, str] = {}   # alias/canonical -> broker_symbol (no merging)
+        self._alias_index: dict[str, str] = {}  # alias/canonical -> broker_symbol (no merging)
         self._sem = asyncio.Semaphore(self.concurrency)
 
     # ---- discovery (mission §4: broker catalogue, specs, aliases) ----------
@@ -111,8 +124,9 @@ class MultiInstrumentScanner:
             st = self.registry[name]
             # canonical identity via the adapter resolver when available; the
             # broker symbol itself remains the primary key (never merged).
-            resolver = getattr(self.adapter, "resolve_symbol", None) \
-                or getattr(self.adapter, "_resolved_symbol", None)
+            resolver = getattr(self.adapter, "resolve_symbol", None) or getattr(
+                self.adapter, "_resolved_symbol", None
+            )
             if callable(resolver):
                 try:
                     resolved = resolver(name)
@@ -135,11 +149,14 @@ class MultiInstrumentScanner:
             st.eligible, st.ineligible_reason = self._structural_eligibility(st)
             if not st.eligible:
                 ineligible[name] = st.ineligible_reason
-        catalog_hash = hashlib.sha256(
-            "|".join(sorted(self.registry)).encode()).hexdigest()[:16]
-        return {"discovered": len(self.registry), "new": added,
-                "eligible": sum(1 for st in self.registry.values() if st.eligible),
-                "ineligible": ineligible, "catalog_hash": catalog_hash}
+        catalog_hash = hashlib.sha256("|".join(sorted(self.registry)).encode()).hexdigest()[:16]
+        return {
+            "discovered": len(self.registry),
+            "new": added,
+            "eligible": sum(1 for st in self.registry.values() if st.eligible),
+            "ineligible": ineligible,
+            "catalog_hash": catalog_hash,
+        }
 
     def _structural_eligibility(self, st: InstrumentState) -> tuple[bool, str]:
         sp = st.specs or {}
@@ -160,24 +177,27 @@ class MultiInstrumentScanner:
         # eligible_symbols() below is the stricter "fresh + monitorable" view.
         symbols = [s for s, st in self.registry.items() if st.eligible]
         queue_depth = len(symbols)
-        results = await asyncio.gather(
-            *(self._refresh_one(sym, tick_fetcher) for sym in symbols))
+        results = await asyncio.gather(*(self._refresh_one(sym, tick_fetcher) for sym in symbols))
         stale = [s for s, ok in zip(symbols, results, strict=False) if not ok]
         dropped = sum(1 for s in symbols if self.registry[s].last_tick is None)
         cycle_ms = (time.perf_counter() - t0) * 1000.0
         return {
-            "cycle_ms": round(cycle_ms, 2), "queue_depth": queue_depth,
-            "stale": stale, "dropped": dropped,
-            "per_symbol_ms": {s: round(self.registry[s].scan_latency_ms, 2)
-                              for s in symbols},
+            "cycle_ms": round(cycle_ms, 2),
+            "queue_depth": queue_depth,
+            "stale": stale,
+            "dropped": dropped,
+            "per_symbol_ms": {s: round(self.registry[s].scan_latency_ms, 2) for s in symbols},
         }
 
     async def _refresh_one(self, symbol: str, tick_fetcher: Callable[[str], Any]) -> bool:
         async with self._sem:
             t0 = time.perf_counter()
             try:
-                tick = await tick_fetcher(symbol) if asyncio.iscoroutinefunction(tick_fetcher) \
+                tick = (
+                    await tick_fetcher(symbol)
+                    if asyncio.iscoroutinefunction(tick_fetcher)
                     else tick_fetcher(symbol)
+                )
             except Exception:
                 tick = None
             st = self.registry[symbol]
@@ -188,29 +208,44 @@ class MultiInstrumentScanner:
             ask = _f(getattr(tick, "ask", None) if not isinstance(tick, dict) else tick.get("ask"))
             if bid is None or ask is None:
                 return False
-            ts = _f(getattr(tick, "timestamp", None) if not isinstance(tick, dict)
-                    else tick.get("timestamp")) or time.time()
+            ts = (
+                _f(
+                    getattr(tick, "timestamp", None)
+                    if not isinstance(tick, dict)
+                    else tick.get("timestamp")
+                )
+                or time.time()
+            )
             st.last_tick = {"bid": bid, "ask": ask, "ts": ts}
             st.freshness_ts = time.time()
             spread = (ask - bid) / _display_pip(symbol)
             st.execution_ready = spread <= self.spread_caps.get(
                 "XAU" if ("XAU" in symbol.upper() or "GOLD" in symbol.upper()) else "FX",
-                float("inf"))
+                float("inf"),
+            )
             return True
 
     # ---- accessors ---------------------------------------------------------
     def eligible_symbols(self) -> list[str]:
-        return [s for s, st in self.registry.items()
-                if st.eligible and st.last_tick is not None
-                and (time.time() - st.freshness_ts) <= self.stale_after_sec]
+        return [
+            s
+            for s, st in self.registry.items()
+            if st.eligible
+            and st.last_tick is not None
+            and (time.time() - st.freshness_ts) <= self.stale_after_sec
+        ]
 
     def instrument_context(self, symbol: str) -> dict[str, Any] | None:
-        st = self.registry.get(symbol) or self.registry.get(self._alias_index.get(symbol.upper(), ""), None)
+        st = self.registry.get(symbol) or self.registry.get(
+            self._alias_index.get(symbol.upper(), ""), None
+        )
         return st.to_dict() if st else None
 
     def save(self, path: str) -> None:
         with open(path, "w", encoding="utf-8") as fh:
-            json.dump({"version": 1, "registry": {k: v.to_dict() for k, v in self.registry.items()}}, fh)
+            json.dump(
+                {"version": 1, "registry": {k: v.to_dict() for k, v in self.registry.items()}}, fh
+            )
 
     def load(self, path: str) -> int:
         try:
@@ -234,10 +269,21 @@ def _specs_dict(info: Any) -> dict[str, Any]:
     if isinstance(info, dict):
         d = info
     else:
-        d = {k: getattr(info, k) for k in
-             ("digits", "contract_size", "tick_size", "tick_value", "volume_min",
-              "volume_step", "volume_max", "trade_mode", "point")
-             if hasattr(info, k)}
+        d = {
+            k: getattr(info, k)
+            for k in (
+                "digits",
+                "contract_size",
+                "tick_size",
+                "tick_value",
+                "volume_min",
+                "volume_step",
+                "volume_max",
+                "trade_mode",
+                "point",
+            )
+            if hasattr(info, k)
+        }
     out = dict(d)
     if "trade_mode" in out and "trade_mode_ok" not in out:
         try:

@@ -1,4 +1,5 @@
 """Scanner<->engine interlink tests (FIXTURE engine/adapter — never broker data)."""
+
 import asyncio
 from typing import ClassVar
 
@@ -16,8 +17,14 @@ class FixtureBrokerAdapter:
         return name[:-1] if name.endswith("m") else name
 
     def get_symbol_info(self, name):
-        return {"digits": 5, "contract_size": 100000, "volume_min": 0.01,
-                "volume_step": 0.01, "volume_max": 5.0, "trade_mode": 4}
+        return {
+            "digits": 5,
+            "contract_size": 100000,
+            "volume_min": 0.01,
+            "volume_step": 0.01,
+            "volume_max": 5.0,
+            "trade_mode": 4,
+        }
 
     def get_broker_tick(self, sym):
         return {"bid": 1.10, "ask": 1.10010, "timestamp": 1700000000.0}

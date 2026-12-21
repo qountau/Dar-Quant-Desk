@@ -10,6 +10,7 @@ Work  : deterministic TA (EMA20/50/200, RSI14, MACD, ATR, S/R, regime, pattern
 
 Output: tf_setups + GET /api/agents/analyst/setups.
 """
+
 from __future__ import annotations
 
 import json
@@ -25,8 +26,12 @@ from nexus_scalp.agents.contracts import (
 )
 
 # pattern -> (typical R:R target multiple of ATR-based risk)
-PATTERN_TARGETS = {"BREAKOUT_RETEST": 2.2, "MOMENTUM_CONTINUATION": 2.0,
-                   "RANGE_FADE": 1.2, "TREND_PULLBACK": 1.8}
+PATTERN_TARGETS = {
+    "BREAKOUT_RETEST": 2.2,
+    "MOMENTUM_CONTINUATION": 2.0,
+    "RANGE_FADE": 1.2,
+    "TREND_PULLBACK": 1.8,
+}
 
 
 class TechnicalAnalystAgent:
@@ -36,18 +41,25 @@ class TechnicalAnalystAgent:
         self.gateway = gateway
         self.store = store
 
-    def run(self, symbols: list[str] | None = None, timeframe: str = "M5",
-            bars_count: int = 250) -> dict[str, Any]:
+    def run(
+        self, symbols: list[str] | None = None, timeframe: str = "M5", bars_count: int = 250
+    ) -> dict[str, Any]:
         st = self.gateway.status
         if not st.connected:
-            return error_envelope(ErrorCodes.MT5_NOT_CONNECTED,
-                                  f"analyst needs real bars: {st.detail}")
+            return error_envelope(
+                ErrorCodes.MT5_NOT_CONNECTED, f"analyst needs real bars: {st.detail}"
+            )
 
-        syms = symbols or [r["symbol"] for r in self.store.query(
-            "SELECT DISTINCT symbol FROM tf_opportunities ORDER BY rank LIMIT 7")]
+        syms = symbols or [
+            r["symbol"]
+            for r in self.store.query(
+                "SELECT DISTINCT symbol FROM tf_opportunities ORDER BY rank LIMIT 7"
+            )
+        ]
         if not syms:
-            return error_envelope(ErrorCodes.NO_DATA,
-                                  "no scanner opportunities in DB — run scanner first")
+            return error_envelope(
+                ErrorCodes.NO_DATA, "no scanner opportunities in DB — run scanner first"
+            )
 
         ai_status = self._ai_provider_status()
         setups: list[dict[str, Any]] = []
@@ -64,23 +76,47 @@ class TechnicalAnalystAgent:
                 "INSERT INTO tf_setups(ts_utc, symbol, side, entry, entry_low,"
                 " entry_high, sl, tp, confidence, reason, evidence, regime,"
                 " ai_provider, status, source) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                (now_iso(), s["symbol"], s["side"], s["entry"], s["entry_low"],
-                 s["entry_high"], s["sl"], s["tp"], s["confidence"], s["reason"],
-                 json.dumps(s["evidence"]), s["regime"], s["ai_provider"],
-                 "CANDIDATE", SOURCE_COMPUTED_FROM_BARS),
+                (
+                    now_iso(),
+                    s["symbol"],
+                    s["side"],
+                    s["entry"],
+                    s["entry_low"],
+                    s["entry_high"],
+                    s["sl"],
+                    s["tp"],
+                    s["confidence"],
+                    s["reason"],
+                    json.dumps(s["evidence"]),
+                    s["regime"],
+                    s["ai_provider"],
+                    "CANDIDATE",
+                    SOURCE_COMPUTED_FROM_BARS,
+                ),
             )
-        self.store.event(self.name, "evaluate_setups", "PASS" if setups else "NO_DATA",
-                         f"{len(setups)} setups from {len(syms)} symbols")
+        self.store.event(
+            self.name,
+            "evaluate_setups",
+            "PASS" if setups else "NO_DATA",
+            f"{len(setups)} setups from {len(syms)} symbols",
+        )
         if not setups:
-            return envelope({"setups": [], "ai_provider": ai_status,
-                             "note": "no qualifying setup on current bars"},
-                            source=SOURCE_COMPUTED_FROM_BARS)
-        return envelope({"setups": setups, "ai_provider": ai_status},
-                        source=SOURCE_COMPUTED_FROM_BARS)
+            return envelope(
+                {
+                    "setups": [],
+                    "ai_provider": ai_status,
+                    "note": "no qualifying setup on current bars",
+                },
+                source=SOURCE_COMPUTED_FROM_BARS,
+            )
+        return envelope(
+            {"setups": setups, "ai_provider": ai_status}, source=SOURCE_COMPUTED_FROM_BARS
+        )
 
     # ---- deterministic evaluation ----------------------------------------
-    def _evaluate(self, sym: str, bars: list[dict], timeframe: str,
-                  ai_status: str) -> dict[str, Any] | None:
+    def _evaluate(
+        self, sym: str, bars: list[dict], timeframe: str, ai_status: str
+    ) -> dict[str, Any] | None:
         closes = [b["c"] for b in bars]
         pip = ta.pip_size(sym)
         a = ta.atr(bars, 14)
@@ -123,7 +159,9 @@ class TechnicalAnalystAgent:
         if (side == "BUY" and rsi_v > 50) or (side == "SELL" and rsi_v < 50):
             score += 10
             reasons.append(f"RSI {rsi_v:.1f} supportive")
-        if macd_h is not None and ((side == "BUY" and macd_h > 0) or (side == "SELL" and macd_h < 0)):
+        if macd_h is not None and (
+            (side == "BUY" and macd_h > 0) or (side == "SELL" and macd_h < 0)
+        ):
             score += 10
             reasons.append("MACD histogram aligned")
         if (side == "BUY" and reg == "UPTREND") or (side == "SELL" and reg == "DOWNTREND"):
@@ -131,25 +169,35 @@ class TechnicalAnalystAgent:
             reasons.append(f"regime {reg}")
         if a / pip > 8:
             score += 5
-            reasons.append(f"volatility {a/pip:.0f}p ATR")
+            reasons.append(f"volatility {a / pip:.0f}p ATR")
 
         evidence = {
-            "ema20": e20[-1], "ema50": e50[-1],
+            "ema20": e20[-1],
+            "ema50": e50[-1],
             "ema200": e200[-1] if e200 else None,
             "rsi14": round(rsi_v, 2),
             "macd": {"line": macd_l, "signal": macd_s, "hist": macd_h},
             "atr_pips": round(a / pip, 1),
-            "support": sup, "resistance": res,
-            "bars": len(bars), "timeframe": timeframe,
+            "support": sup,
+            "resistance": res,
+            "bars": len(bars),
+            "timeframe": timeframe,
             "last_bar_utc": bars[-1]["t"],
         }
         return {
-            "symbol": sym, "side": side, "pattern": pattern,
-            "entry": price, "entry_low": entry_low, "entry_high": entry_high,
-            "sl": sl, "tp": tp, "risk_reward": rr,
+            "symbol": sym,
+            "side": side,
+            "pattern": pattern,
+            "entry": price,
+            "entry_low": entry_low,
+            "entry_high": entry_high,
+            "sl": sl,
+            "tp": tp,
+            "risk_reward": rr,
             "confidence": round(min(97.0, score), 1),
             "reason": "; ".join(reasons),
-            "regime": reg, "ai_provider": ai_status,
+            "regime": reg,
+            "ai_provider": ai_status,
             "evidence": evidence,
             "source": SOURCE_COMPUTED_FROM_BARS,
         }
@@ -190,9 +238,11 @@ class TechnicalAnalystAgent:
     def _ai_provider_status() -> str:
         """Real provider detection — never a placeholder."""
         import os
+
         if os.environ.get("NEXUS_AI_PROVIDER_KEY") or os.environ.get("NEXUS_AI_API_KEY"):
             try:  # provider present: only claim configured if integration imports
                 from nexus_scalp.ai_providers import integration  # noqa: F401
+
                 return "CONFIGURED"
             except Exception:
                 return "NOT_CONFIGURED"

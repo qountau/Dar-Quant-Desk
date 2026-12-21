@@ -198,9 +198,7 @@ def test_official_model_publish_download_install_ready(
         def require_download_authorization(self):
             authorization_calls.append("verified-test-prerequisite")
 
-    monkeypatch.setattr(
-        platform_link, "get_platform_link_service", _TestVerifiedPlatformService
-    )
+    monkeypatch.setattr(platform_link, "get_platform_link_service", _TestVerifiedPlatformService)
     coordinator = prov.FirstRunCoordinator(official=off.OfficialBundleSource(base_url=stable))
     replaced = []
     real_replace = os.replace

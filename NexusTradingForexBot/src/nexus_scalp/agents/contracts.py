@@ -12,6 +12,7 @@ Error shape (rule 0.3 of the mission):
 
     {"ok": false, "error": "MT5_NOT_CONNECTED", "detail": "...", ...}
 """
+
 from __future__ import annotations
 
 import time

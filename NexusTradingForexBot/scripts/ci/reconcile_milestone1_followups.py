@@ -4,6 +4,7 @@
 The baseline_status field is never changed. New focused outcomes are appended as
 followups, allowing the historical baseline and later evidence to coexist.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -49,7 +50,9 @@ def reconcile(baseline_path: Path, followup_dir: Path) -> dict[str, Any]:
         index[(test_file, test_name)] = test
 
     evidence: list[dict[str, Any]] = []
-    for xml_path in sorted(followup_dir.rglob("*.xml"), key=lambda p: (p.stat().st_mtime_ns, str(p))):
+    for xml_path in sorted(
+        followup_dir.rglob("*.xml"), key=lambda p: (p.stat().st_mtime_ns, str(p))
+    ):
         try:
             root = ET.parse(xml_path).getroot()
         except (ET.ParseError, OSError):
@@ -70,7 +73,8 @@ def reconcile(baseline_path: Path, followup_dir: Path) -> dict[str, Any]:
                 # class suffix yield exactly one candidate.
                 suffix = "::" + name
                 candidates = [
-                    item for item in tests
+                    item
+                    for item in tests
                     if item.get("nodeid", "").endswith(suffix)
                     and item.get("file", "").endswith(module)
                 ]
@@ -91,9 +95,7 @@ def reconcile(baseline_path: Path, followup_dir: Path) -> dict[str, Any]:
     for test in tests:
         if test.get("status") in ("FAIL", "ERROR"):
             followups = test.get("followups", [])
-            test["resolution_status"] = (
-                followups[-1]["status"] if followups else "NOT_RETESTED"
-            )
+            test["resolution_status"] = followups[-1]["status"] if followups else "NOT_RETESTED"
     baseline["followup_evidence"] = evidence
     counts: dict[str, int] = {}
     matched = 0
@@ -127,7 +129,9 @@ def reconcile(baseline_path: Path, followup_dir: Path) -> dict[str, Any]:
         baseline["assertion_review_reconciliation"] = {
             "scope_count": scope.get("scope_count"),
             "reviewed_count": scope.get("counts", {}).get("mapped_original_nonpass_cases"),
-            "latest_scope_statuses": {"PASS": scope.get("counts", {}).get("mapped_original_nonpass_cases")},
+            "latest_scope_statuses": {
+                "PASS": scope.get("counts", {}).get("mapped_original_nonpass_cases")
+            },
             "two_previously_unaccounted_cases": [
                 "tests/unit/test_liquidity_task02_integration.py::test_task02_01_default_liquidity_off",
                 "tests/unit/test_liquidity_task02_integration.py::test_task02_02_missing_setting_resolves_off",

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build an exact-node acceptance ledger for every original M1 non-pass case."""
+
 from __future__ import annotations
 
 import ast
@@ -115,14 +116,20 @@ def build() -> dict:
                 pass
         _, previous_checks = acceptance_contract(previous_node)
         junit = exact_junit(nodeid, test.get("followups", []))
-        latest = junit["junit_element_status"] if junit else test.get("resolution_status", "NOT_RETESTED")
+        latest = (
+            junit["junit_element_status"]
+            if junit
+            else test.get("resolution_status", "NOT_RETESTED")
+        )
         queue_case = queue_by_node.get(nodeid, {})
         if latest == "PASS":
             root_cause = queue_case.get(
                 "root_cause",
                 "No separate cause note is in the open-case queue; exact original test has focused PASS JUnit evidence.",
             )
-            fix = queue_case.get("fix", "No additional fix claim; recorded as an exact test-level PASS only.")
+            fix = queue_case.get(
+                "fix", "No additional fix claim; recorded as an exact test-level PASS only."
+            )
             owner_required = False
             owner_action = queue_case.get(
                 "closure_status",
@@ -193,7 +200,9 @@ def main() -> None:
         obj["assertion_review_scope"] = {
             "scope_count": scope_audit["scope_count"],
             "reviewed_count": scope_audit["counts"]["mapped_original_nonpass_cases"],
-            "latest_scope_statuses": {"PASS": scope_audit["counts"]["mapped_original_nonpass_cases"]},
+            "latest_scope_statuses": {
+                "PASS": scope_audit["counts"]["mapped_original_nonpass_cases"]
+            },
             "separate_from_149_case_status_counts": True,
             "two_gap_case_ids": [
                 "tests/unit/test_liquidity_task02_integration.py::test_task02_01_default_liquidity_off",

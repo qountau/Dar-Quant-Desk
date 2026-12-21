@@ -25,8 +25,10 @@ for cand in ("XAUUSDm", "XAUUSD"):
         break
 
 if symbol is None:
-    print("neither XAUUSDm nor XAUUSD found; symbols containing XAU:",
-          [s.name for s in (mt5.symbols_get() or []) if "XAU" in s.name.upper()])
+    print(
+        "neither XAUUSDm nor XAUUSD found; symbols containing XAU:",
+        [s.name for s in (mt5.symbols_get() or []) if "XAU" in s.name.upper()],
+    )
     mt5.shutdown()
     raise SystemExit(1)
 

@@ -48,7 +48,7 @@ df = pl.DataFrame(
 before = df.height
 df = df.unique(subset=["time_utc"], keep="first", maintain_order=True)
 after = df.height
-print(f"rows raw={before} after_dedup={after} duplicates_removed={before-after}")
+print(f"rows raw={before} after_dedup={after} duplicates_removed={before - after}")
 
 OUT.parent.mkdir(parents=True, exist_ok=True)
 df.write_parquet(OUT)

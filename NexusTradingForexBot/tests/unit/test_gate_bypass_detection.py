@@ -94,7 +94,9 @@ def _plan(tree: Path):
     """Evaluate the real pure push-plan resolver without running CI stages."""
     import runpy
 
-    namespace = runpy.run_path(str(tree / "scripts" / "ci" / "check_local.py"), run_name="gate_plan_test")
+    namespace = runpy.run_path(
+        str(tree / "scripts" / "ci" / "check_local.py"), run_name="gate_plan_test"
+    )
     # runpy returns a mapping separate from the executed functions' globals;
     # patch the actual function namespace so git/path probes use this fixture.
     gate_globals = namespace["prepush_plan"].__globals__
@@ -135,7 +137,16 @@ def test_modified_gate_file_forces_full_tree(tmp_path: Path) -> None:
     subprocess.run(["git", "init", "-q"], cwd=tree, check=True)
     subprocess.run(["git", "add", "-A"], cwd=tree, check=True)
     subprocess.run(
-        ["git", "-c", "user.email=gate-test@example.invalid", "-c", "user.name=gate-test", "commit", "-qm", "base"],
+        [
+            "git",
+            "-c",
+            "user.email=gate-test@example.invalid",
+            "-c",
+            "user.name=gate-test",
+            "commit",
+            "-qm",
+            "base",
+        ],
         cwd=tree,
         check=True,
     )
@@ -145,7 +156,9 @@ def test_modified_gate_file_forces_full_tree(tmp_path: Path) -> None:
     # the tiny disposable repository. No copy of the whole checkout is needed.
     import runpy
 
-    namespace = runpy.run_path(str(REPO / "scripts" / "ci" / "check_local.py"), run_name="gate_dispatch_test")
+    namespace = runpy.run_path(
+        str(REPO / "scripts" / "ci" / "check_local.py"), run_name="gate_dispatch_test"
+    )
     gate = namespace["main"].__globals__
     gate["REPO_ROOT"] = tree
     gate["CRITICAL_MANIFEST"] = manifest

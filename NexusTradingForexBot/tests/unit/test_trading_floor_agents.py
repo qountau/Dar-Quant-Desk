@@ -6,6 +6,7 @@ honest error paths (MT5_NOT_CONNECTED / NO_DATA / NEWS_NOT_INGESTED), the
 mandate sizing math (incl. the verified XAUUSD 0.10-lot reproduction), the
 deterministic risk gate, and the daily-learning loop over recorded rows.
 """
+
 from __future__ import annotations
 
 import json
@@ -41,14 +42,16 @@ def _bars(seed: float, n: int = 220):
         c = price + drift
         h = max(o, c) + 0.0002
         l = min(o, c) - 0.0002
-        out.append({"t": 1700000000 + i * 300, "o": o, "h": h, "l": l,
-                    "c": c, "v": 100.0 + (i % 7)})
+        out.append(
+            {"t": 1700000000 + i * 300, "o": o, "h": h, "l": l, "c": c, "v": 100.0 + (i % 7)}
+        )
         price = c
     return out
 
 
 class FakeGateway:
     """Test double exposing the gateway surface over fixture bars."""
+
     class _St:
         connected = True
         mode = "PAPER"
@@ -56,8 +59,12 @@ class FakeGateway:
         detail = "fixture gateway"
 
         def as_dict(self):
-            return {"connected": True, "mode": "PAPER", "source": "PAPER_SIM",
-                    "detail": "fixture gateway"}
+            return {
+                "connected": True,
+                "mode": "PAPER",
+                "source": "PAPER_SIM",
+                "detail": "fixture gateway",
+            }
 
     status = _St()
 
@@ -116,8 +123,13 @@ def test_risk_agent_blocks_bad_setups(store):
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
     risk = RiskManagerAgent(gw, store, research)
-    bad = {"symbol": "EURUSD", "side": "BUY", "entry": 1.1000,
-           "sl": 1.1090, "tp": 1.1005}          # R:R ~0.06 -> REJECT
+    bad = {
+        "symbol": "EURUSD",
+        "side": "BUY",
+        "entry": 1.1000,
+        "sl": 1.1090,
+        "tp": 1.1005,
+    }  # R:R ~0.06 -> REJECT
     res = risk.validate(bad)
     assert res["ok"] is True
     assert res["data"]["verdict"] == "REJECT"
@@ -132,8 +144,13 @@ def test_risk_agent_passes_sane_setup_with_sizing(store):
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
     risk = RiskManagerAgent(gw, store, research)
-    ok_setup = {"symbol": "EURUSD", "side": "BUY", "entry": 1.10000,
-                "sl": 1.09980, "tp": 1.10045}   # 20-pip risk, 45-pip target -> RR 2.25
+    ok_setup = {
+        "symbol": "EURUSD",
+        "side": "BUY",
+        "entry": 1.10000,
+        "sl": 1.09980,
+        "tp": 1.10045,
+    }  # 20-pip risk, 45-pip target -> RR 2.25
     res = risk.validate(ok_setup)
     data = res["data"]
     # critical rules NOT_VERIFIED (news not ingested / no equity rows) -> must BLOCK
@@ -161,8 +178,16 @@ def test_news_not_ingested_is_explicit(store):
 def test_research_ingest_and_context_roundtrip(store):
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
-    n = research.ingest([{"headline": "CPI print", "impact": "HIGH",
-                          "sentiment": -0.4, "source_url": "https://example.invalid/cpi"}])
+    n = research.ingest(
+        [
+            {
+                "headline": "CPI print",
+                "impact": "HIGH",
+                "sentiment": -0.4,
+                "source_url": "https://example.invalid/cpi",
+            }
+        ]
+    )
     assert n == 1
     res = research.context()
     assert res["ok"] is True
@@ -183,13 +208,14 @@ def test_executor_rejects_unapproved(store):
 def test_daily_review_on_empty_db_is_honest(store):
     out = daily_review(store)
     assert out["metrics"]["trades_closed"] == 0
-    assert out["metrics"]["win_rate_pct"] is None   # never invented
+    assert out["metrics"]["win_rate_pct"] is None  # never invented
     assert out["metrics"]["profit_factor"] is None
     assert out["lessons_created"] >= 1
     # summary from DB, not static files
     floor_sum = TradingFloor.__new__(TradingFloor)
     floor_sum.store = store
     from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
+
     mon = MonitorPortfolioAgent(FakeGateway(), store)
     ls = mon.learning_summary()
     assert ls["ok"] is True
@@ -198,6 +224,7 @@ def test_daily_review_on_empty_db_is_honest(store):
 
 def test_portfolio_summary_no_data_error(store):
     from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
+
     mon = MonitorPortfolioAgent(FakeGateway(), store)
     res = mon.portfolio_summary()
     assert res["ok"] is False
@@ -208,14 +235,21 @@ def test_router_module_imports_and_registers():
     from fastapi import FastAPI
 
     from nexus_scalp.web.agents_router import install_agents_router
+
     app = FastAPI()
     install_agents_router(app)
     paths = set(app.openapi().get("paths", {}))
-    for p in ("/api/agents/scanner/opportunities", "/api/agents/analyst/setups",
-              "/api/agents/research/context", "/api/agents/risk/checks",
-              "/api/agents/risk/validate", "/api/agents/executor/orders",
-              "/api/agents/executor/fills", "/api/agents/learning/summary",
-              "/api/agents/portfolio/summary"):
+    for p in (
+        "/api/agents/scanner/opportunities",
+        "/api/agents/analyst/setups",
+        "/api/agents/research/context",
+        "/api/agents/risk/checks",
+        "/api/agents/risk/validate",
+        "/api/agents/executor/orders",
+        "/api/agents/executor/fills",
+        "/api/agents/learning/summary",
+        "/api/agents/portfolio/summary",
+    ):
         assert p in paths, p
 
 
@@ -223,10 +257,17 @@ def test_paper_adapter_multi_pair_isolation():
     """BUGFIX regression: each symbol keeps its own price scale (no shared walk,
     no negative closes, mandate pairs present)."""
     from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
+
     a = PaperMT5Adapter()
-    scales = {"EURUSD": (0.5, 2.0), "GBPUSD": (0.5, 2.0), "USDJPY": (50, 300),
-              "USDCAD": (0.8, 2.5), "USDCHF": (0.5, 1.5), "AUDUSD": (0.3, 1.2),
-              "XAUUSD": (500, 9000)}
+    scales = {
+        "EURUSD": (0.5, 2.0),
+        "GBPUSD": (0.5, 2.0),
+        "USDJPY": (50, 300),
+        "USDCAD": (0.8, 2.5),
+        "USDCHF": (0.5, 1.5),
+        "AUDUSD": (0.3, 1.2),
+        "XAUUSD": (500, 9000),
+    }
     for sym, (lo, hi) in scales.items():
         bars = a.get_rate_history(sym, "M5", 60)
         assert bars, sym
@@ -244,7 +285,8 @@ def test_execution_mode_gates(store):
     """LIVE arming is mandate-gated: confirm phrase + fingerprint + runtime flag."""
     from nexus_scalp.agents import execution_mode as em
     from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
-    gw = FakeGateway()   # paper-mode gateway (mode PAPER)
+
+    gw = FakeGateway()  # paper-mode gateway (mode PAPER)
     mon = MonitorPortfolioAgent(gw, store)
     # PAPER switch always works
     r = em.set_mode(store, gw, mon, "PAPER")
@@ -259,12 +301,13 @@ def test_execution_mode_gates(store):
 
 def test_backtest_lab_on_real_bars(store):
     from nexus_scalp.agents.backtest import run_backtest
+
     gw = FakeGateway()
     r = run_backtest(gw, "EURUSD", "F7_BREAKOUT_RETEST", "M5", 220, store=store)
     assert r["ok"] is True
     assert r["verdict"] in ("REVIEWABLE_EDGE", "NOT_PROMOTABLE")
     assert r["train"]["trades"] + r["oos"]["trades"] == r["full"]["trades"]
-    assert r["cost"]["class"] == "ASSUMPTION"   # honest cost label
+    assert r["cost"]["class"] == "ASSUMPTION"  # honest cost label
     # verdict gate honesty: OOS < 30 trades can never be REVIEWABLE_EDGE
     if r["oos"]["trades"] < 30:
         assert r["verdict"] == "NOT_PROMOTABLE"
@@ -274,19 +317,25 @@ def test_backtest_lab_on_real_bars(store):
 
 def test_backtest_refuses_without_bars():
     from nexus_scalp.agents.backtest import run_backtest
+
     class Down(FakeGateway):
         class _St2:
             connected = False
             mode = "OFFLINE"
             source = None
             detail = "down"
-            def as_dict(self): return {"connected": False, "mode": "OFFLINE", "source": None, "detail": "down"}
+
+            def as_dict(self):
+                return {"connected": False, "mode": "OFFLINE", "source": None, "detail": "down"}
+
         status = _St2()
+
     r = run_backtest(Down(), "EURUSD")
     assert r["ok"] is False and r["error"] == ErrorCodes.MT5_NOT_CONNECTED
 
 
 # ---- audit-fix coverage (2026-12-21 deep audit) ------------------------------
+
 
 def test_engine_news_ingest_and_blackout_window(store, tmp_path):
     """ingest_from_engine reads REAL engine rows; old HIGH items stop blocking."""
@@ -294,6 +343,7 @@ def test_engine_news_ingest_and_blackout_window(store, tmp_path):
     from datetime import datetime, timedelta, timezone
 
     from nexus_scalp.agents.research_agent import ResearchAgent
+
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
     db = tmp_path / "news.db"
@@ -306,21 +356,29 @@ def test_engine_news_ingest_and_blackout_window(store, tmp_path):
         forecast TEXT DEFAULT '', previous TEXT DEFAULT '',
         model_version TEXT DEFAULT 'x')""")
     now = datetime.now(UTC)
+
     def iso(dt):
         return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
-    conn.execute("INSERT INTO calendar_events VALUES ('e1','','US CPI','US',?,"
-                 "'HIGH','fed','https://real.invalid/cpi',?,'UTC','done','3.2',"
-                 "'3.0','3.1','x')", (iso(now), iso(now)))
-    conn.execute("INSERT INTO calendar_events VALUES ('e2','','Old event','US',?,"
-                 "'HIGH','fed','','','UTC','done','','','','x')",
-                 (iso(now - timedelta(hours=48)),))
+
+    conn.execute(
+        "INSERT INTO calendar_events VALUES ('e1','','US CPI','US',?,"
+        "'HIGH','fed','https://real.invalid/cpi',?,'UTC','done','3.2',"
+        "'3.0','3.1','x')",
+        (iso(now), iso(now)),
+    )
+    conn.execute(
+        "INSERT INTO calendar_events VALUES ('e2','','Old event','US',?,"
+        "'HIGH','fed','','','UTC','done','','','','x')",
+        (iso(now - timedelta(hours=48)),),
+    )
     conn.commit()
     conn.close()
     assert research.ingest_from_engine(db) == 2
-    assert research.blackout_active() is True          # fresh HIGH blocks
-    store.execute("UPDATE tf_research SET ts_utc=? WHERE headline='US CPI'",
-                  (iso(now - timedelta(hours=48)),))
-    assert research.blackout_active() is False         # 48h-old HIGH never blocks forever
+    assert research.blackout_active() is True  # fresh HIGH blocks
+    store.execute(
+        "UPDATE tf_research SET ts_utc=? WHERE headline='US CPI'", (iso(now - timedelta(hours=48)),)
+    )
+    assert research.blackout_active() is False  # 48h-old HIGH never blocks forever
     res = research.context()
     assert res["ok"] is True
     assert res["data"]["summary"]["high_impact_blackout"] is False
@@ -335,18 +393,20 @@ def test_critical_not_verified_blocks_execution(store):
     from nexus_scalp.agents.executor_agent import ExecutorAgent
     from nexus_scalp.agents.research_agent import ResearchAgent
     from nexus_scalp.agents.risk_agent import RiskManagerAgent
+
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
     risk = RiskManagerAgent(gw, store, research)
-    setup = {"symbol": "EURUSD", "side": "BUY", "entry": 1.10000,
-             "sl": 1.09980, "tp": 1.10045}
+    setup = {"symbol": "EURUSD", "side": "BUY", "entry": 1.10000, "sl": 1.09980, "tp": 1.10045}
     d = risk.validate(setup)["data"]
     assert d["verdict"] == "BLOCKED_PENDING_VERIFICATION"
     assert set(d["notes"]["unverified_critical"]) >= {"news_blackout"}
     # executor must refuse a BLOCKED decision
     ex = ExecutorAgent(gw, store)
-    res = ex.execute({"symbol": "EURUSD", "side": "BUY", "entry": 1.10000,
-                      "sizing": {"lots": 0.01}}, decision_id=d["decision_id"])
+    res = ex.execute(
+        {"symbol": "EURUSD", "side": "BUY", "entry": 1.10000, "sizing": {"lots": 0.01}},
+        decision_id=d["decision_id"],
+    )
     assert res["ok"] is False
     # owner override is explicit + logged, and unlocks only with the flag
     d2 = risk.validate(setup, owner_override=True)["data"]
@@ -360,18 +420,30 @@ def test_monitor_reconcile_and_exposure_math(store):
     """tf_fills -> tf_positions reconciliation; exposure = SL risk USD / equity."""
     from nexus_scalp.agents.contracts import now_iso
     from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
+
     gw = FakeGateway()
     mon = MonitorPortfolioAgent(gw, store)
     for i in (1, 2):
         store.execute(
             "INSERT INTO tf_fills(ts_utc, order_id, ticket, symbol, side, volume,"
             " price, sl, tp, status, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (now_iso(), i, f"T{i}", "EURUSD", "BUY", 0.01, 1.10000, 1.09700,
-             1.10400, "OPEN", "PAPER_SIM"))   # 30-pip SL, wide TP (cannot hit)
+            (
+                now_iso(),
+                i,
+                f"T{i}",
+                "EURUSD",
+                "BUY",
+                0.01,
+                1.10000,
+                1.09700,
+                1.10400,
+                "OPEN",
+                "PAPER_SIM",
+            ),
+        )  # 30-pip SL, wide TP (cannot hit)
     rec = mon.reconcile()
     assert rec["open_positions"] == 2
-    n_pos = store.query("SELECT COUNT(*) AS n FROM tf_positions"
-                        " WHERE status='OPEN'")[0]["n"]
+    n_pos = store.query("SELECT COUNT(*) AS n FROM tf_positions WHERE status='OPEN'")[0]["n"]
     assert n_pos == 2
     d = mon.portfolio_summary()["data"]
     assert d["open_fills"] == d["open_positions"] == 2
