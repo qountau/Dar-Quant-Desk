@@ -393,7 +393,7 @@ def test_execution_authorization_controls_are_loopback_only(mode_client) -> None
     assert (
         local.post(
             "/api/engine/authorization/arm-live",
-            json={"confirmation": "ARM DAR QUANT LIVE"},
+            json={"confirmation": "ARM LIVE"},
         ).json()["state"]
         == "LIVE_ARMED"
     )
@@ -405,7 +405,7 @@ def test_execution_authorization_controls_are_loopback_only(mode_client) -> None
     assert (
         remote.post(
             "/api/engine/authorization/arm-live",
-            json={"confirmation": "ARM DAR QUANT LIVE"},
+            json={"confirmation": "ARM LIVE"},
         ).status_code
         == 403
     )
