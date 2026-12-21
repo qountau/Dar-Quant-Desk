@@ -8,7 +8,10 @@ terminal (Exness-MT5Trial9, account 477970701).
 0. Test recipe hygiene (DL-011): when running pytest in parallel streams, give
    EVERY stream its own `--basetemp=<dir>` — concurrent sessions sharing one
    TMPDIR delete each other's numbered basetems and cascade into mass
-   `FileNotFoundError` setup errors.
+   `FileNotFoundError` setup errors. On small runners (<4 GB RAM) also run
+   streams SEQUENTIALLY with `OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+   OPENBLAS_NUM_THREADS=1` — the 70d training tests spawn torch subprocesses
+   and OOM-kill concurrent runs.
 1. `git checkout feature/live-scalping-runtime` (after push) OR unzip the FULL
    package into `D:\Dar-Quant-Desk\`.
 2. `.venv\Scripts\python -m pip install -r requirements.txt` (Python 3.11).
