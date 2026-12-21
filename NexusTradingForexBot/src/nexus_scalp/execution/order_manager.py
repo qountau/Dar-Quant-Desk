@@ -91,8 +91,14 @@ logger = get_logger("nexus_scalp.execution.order_manager")
 #: only 5 tightens it. See DispatchEngine._clamp_dispatch_volume.
 HARD_MAX_LOTS: float = 10.0
 
-#: Maximum simultaneous exposure: 1 active position OR 1 pending order, engine-wide.
-MAX_TOTAL_EXPOSURE: int = 1
+#: Maximum simultaneous exposure: N active positions OR pending orders, engine-wide.
+#: RGC-001 (docs/live_scalping/RISK_GOVERNANCE_DECISION_RECORD.md): raised 1 -> 3
+#: = the owner's approved mandate ceiling (max 3 simultaneous positions). Both
+#: exposure gates (this module's _is_exposure_available AND SignalPolicy
+#: _evaluate_exposure_limits) read this single constant. Every other mandate
+#: limit (0.25%/trade, 1% daily, 5% DD, 0.75% open risk, 2x leverage, 6+2
+#: entries) is unchanged and independently enforced.
+MAX_TOTAL_EXPOSURE: int = 3
 
 #: Re-export: the churn-lock constant is owned by PendingOrderLifecycle (S7)
 #: and imported at the top of this module (facade compatibility).
@@ -1203,6 +1209,24 @@ class OrderLifecycleManager:
                     pendings += 1
                 else:
                     positions += 1
+        # BUG-240 completion (RGC-001 boundary safety): the live-tickets cache
+        # is identity-filtered (expected symbol+magic), so engine positions on
+        # OTHER symbols are invisible to it. Sweep broker truth too and take
+        # the MAX — never double-counts, and a missed position can never hold
+        # the gate open (fail-closed direction).
+        adapter = getattr(self, "mt5_adapter", None) or getattr(self, "adapter", None)
+        get_positions = getattr(adapter, "get_positions", None)
+        if callable(get_positions):
+            try:
+                broker_positions = 0
+                for p in get_positions() or []:
+                    ps = getattr(p, "symbol", None) if not isinstance(p, dict) else p.get("symbol")
+                    if symbol and ps not in (None, symbol):
+                        continue
+                    broker_positions += 1
+                positions = max(positions, broker_positions)
+            except Exception:
+                pass  # adapter error -> fall back to cache count only
         return positions, pendings
 
     def _is_exposure_available(self, symbol: str | None = None) -> bool:

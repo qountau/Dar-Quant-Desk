@@ -37,7 +37,8 @@ logger = get_logger("nexus_scalp.signals.policy")
 # =============================================================================
 
 #: Max simultaneous exposure: 1 active position OR 1 pending order, engine-wide.
-MAX_TOTAL_EXPOSURE: int = 1
+MAX_TOTAL_EXPOSURE: int = 3   # RGC-001: MUST equal execution/order_manager.MAX_TOTAL_EXPOSURE
+# (single shared gate value; coupling asserted in tests/unit/test_multi_instrument_scanner.py)
 
 #: Pending limit orders are immune to cancel/recreate churn for this long.
 PENDING_ORDER_LOCK_SECONDS: float = 30.0
@@ -1950,7 +1951,7 @@ class SignalPolicy:
         # path) re-resolves from the tick being evaluated.
         if expected_symbol is None:
             expected_symbol, expected_magic = self._expected_live_ticket_identity(current_tick)
-        # 2. Strict Single-Position Exposure Gate (MAX_TOTAL_EXPOSURE = 1)
+        # 2. Engine-wide exposure gate (MAX_TOTAL_EXPOSURE = 3 per RGC-001)
         # Total of Active Open Positions + Active Pending Orders MUST NOT exceed 1.
         if total_exposure >= MAX_TOTAL_EXPOSURE:
             # Check price proximity to find if we should return SAME_LEVEL_REENTRY_BLOCKED (threshold is $0.50)
