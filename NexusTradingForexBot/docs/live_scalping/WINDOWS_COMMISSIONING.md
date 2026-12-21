@@ -77,6 +77,7 @@ MOD   src/nexus_scalp/application/live_engine.py       (_multi_scanner_cycle hoo
 MOD   tests/unit/test_agent11_execution_risk_forensic.py (RGC-001 rebase + isolation)
 MOD   tests/unit/test_agent12_execution_forensic.py       (RGC-001 rebase + isolation)
 MOD   src/nexus_scalp/adapters/paper/paper_adapter.py     (DL-009 atomic close claim)
+MOD   src/nexus_scalp/agents/gateway.py                  (DL-013 paper factory routing)
 ```
 
 Mandatory-scenario coverage now in `test_live_runtime_scenarios.py` (6/6):
