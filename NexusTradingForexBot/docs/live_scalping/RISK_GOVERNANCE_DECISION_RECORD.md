@@ -42,3 +42,29 @@ bypassing any other risk controls.” — this record is that authorization.
 ## Rollback
 Restore `MAX_TOTAL_EXPOSURE = 1` in `execution/order_manager.py` (single line);
 both gates revert together (shared constant).
+
+
+---
+
+## ADDENDUM (2026-12-21, Mission 4 mandate) — MAX_TOTAL_EXPOSURE interim value
+
+The Mission 4 strategy-research mandate flags a conflict: its Part 12 invariant
+cites `MAX_TOTAL_EXPOSURE = 1` while RGC-001 raised the engine constant to 3.
+Mandate instruction: **"keep stricter until owner resolves"**. The stricter of
+{1, 3} is 1, so `execution/order_manager.py` `MAX_TOTAL_EXPOSURE` is set to 1
+(engine-wide gate: positions + pendings < 1) as the interim value.
+
+- This is fail-safe (tighter exposure), reversible in one line, and does NOT
+  change `max_simultaneous_positions = 3` carried in strategy risk interfaces
+  (Part 12 "3 pos" invariant unchanged; schema consts unchanged).
+- RGC-001 history is preserved above; this addendum records the interim only.
+- **OWNER DECISION REQUIRED:** confirm `MAX_TOTAL_EXPOSURE = 1` or `3`. On
+  resolution, update the constant, this record, and re-run the exposure suites.
+- `signals/policy.py:40` carried a DUPLICATE `MAX_TOTAL_EXPOSURE = 3` (its own
+  copy, "MUST equal order_manager.MAX_TOTAL_EXPOSURE"); it is synced to 1.
+  `tests/unit/test_exposure_constant_sync.py` now guards the sync. Note: the 7
+  tests in `tests/unit/test_policy_exposure_limits.py` encode the =1 semantics
+  (exposure>=1 blocks) and had been failing under the 3 value; all 20 tests in
+  the exposure suites are green at the interim value.
+- Stale docstring at order_manager.py (~:1234, "at most one active position OR
+  one pending order") describes the 1 semantic and is now accurate again.

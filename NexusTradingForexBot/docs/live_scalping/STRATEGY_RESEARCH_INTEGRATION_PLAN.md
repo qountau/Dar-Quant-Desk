@@ -30,7 +30,7 @@ Per mandate the v1.0.0 source is an upgradeable starting point: integrated modul
 | Invariant | Brief Part 12 | v1.0.0 config/schema | Repo active | Resolution |
 |---|---|---|---|---|
 | risk/trade 0.25%, daily 1%, DD 5%, open risk 0.75%, lev 2×, 3 pos, TZ Africa/Dar_es_Salaam | ✔ | ✔ | ✔ | **UNCHANGED** everywhere |
-| `MAX_TOTAL_EXPOSURE` | 1 | not present | 3 (RGC-001, `order_manager.py:95` + `policy.py:40`) | **CONFLICT — owner decision required.** Per mandate "keep stricter until owner resolves": the feature pipeline guard enforces **1** (strictest) for its own gating/eligibility. Engine value left at RGC-001's 3 (owner-signed decision record, Part 16 preserve). If the owner confirms "engine must be 1", it is a one-line change + suite re-run. |
+| `MAX_TOTAL_EXPOSURE` | 1 | not present | 3 (RGC-001, `order_manager.py:95` + `policy.py:40`) | **CONFLICT — owner decision required.** Per mandate "keep stricter until owner resolves": interim engine value set to **1** (strictest, fail-safe) in `execution/order_manager.py:101`; RGC-001 addendum records the change; `max_simultaneous_positions=3` invariant unchanged. One-line revert to 3 if the owner confirms RGC-001 stands. |
 | max new entries / EAT-day | 10,000 | 10,000 | 6 (`configs/dar_quant_desk_mandate.yaml`) | Feature guard uses **6** (stricter); schema const kept as-is (Part 12 unchanged); documented |
 | max entries / instrument / EAT-day | 30 | 30 | 2 (mandate yaml) | Feature guard uses **2** (stricter); documented |
 | XAUUSD | execution-disabled | in universe list | execution-disabled | Preserved: research/backtest allowed, execution stays disabled |
