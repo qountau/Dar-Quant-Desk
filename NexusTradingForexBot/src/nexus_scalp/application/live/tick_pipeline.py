@@ -257,8 +257,17 @@ class TickPipeline:
                 model_input_hash = hashlib.sha1(x_scaled.tobytes()).hexdigest()[:16]
             else:
                 model_input_hash = ""
-        except Exception:
+        except Exception as hash_err:
+            # ACCOUNTABILITY (2026-12-21): this bare swallow hid a
+            # scaler/feature-width mismatch for an entire live session
+            # (model_input_hash="" with ZERO log lines). Record + log so the
+            # failure can never be invisible again.
             model_input_hash = ""
+            self.om._last_model_input_error = f"{type(hash_err).__name__}: {hash_err}"[:300]
+            logger.warning(
+                "[INFERENCE] model_input_hash failed (scaler/feature width mismatch?) error=%s",
+                hash_err,
+            )
         probs_list = probs.cpu().numpy().flatten().tolist() if probs is not None else []
         model_output_hash = hashlib.sha1(
             ("|".join(f"{v:.8g}" for v in probs_list)).encode()
@@ -630,7 +639,13 @@ class TickPipeline:
         if int(getattr(self.om, "effective_feature_dim", 50) or 50) == 70:
             _gov = getattr(self.om, "liquidity_governor", None)
             _liq_ok = _gov is not None and _gov.causal_state() == "VALID"
-        if self.om._inference_enabled and self.om.warmup_state == "READY" and _liq_ok:
+        # SYMBOL CONTRACT (accountability mission 2026-12-21): a model serves
+        # ITS OWN symbol only — cross-symbol probabilities are fabricated
+        # intelligence. Unknown artifact symbols pass (nothing to contradict).
+        from nexus_scalp.application.live.feature_contract import tick_symbol_allowed
+
+        _sym_ok = tick_symbol_allowed(self.om, tick.symbol)
+        if self.om._inference_enabled and self.om.warmup_state == "READY" and _liq_ok and _sym_ok:
             try:
                 probs_for_mgmt = self.om._infer_probabilities(fv=fv)
             except Exception as infer_err:
@@ -740,6 +755,7 @@ class TickPipeline:
             and self.om._inference_enabled
             and self.om.warmup_state == "READY"
             and _liq_ok
+            and _sym_ok
         ):
             try:
                 probs = self.om._infer_probabilities(fv=fv)

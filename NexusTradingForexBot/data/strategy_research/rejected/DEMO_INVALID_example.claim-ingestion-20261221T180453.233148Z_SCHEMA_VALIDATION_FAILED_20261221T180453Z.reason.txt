@@ -1,0 +1,11 @@
+SCHEMA_VALIDATION_FAILED
+(root): 'instrument_specification_requirements' is a required property
+commission_requirements: 'currency' is a required property
+data_provenance: 'source' is a required property
+data_provenance: 'collection_method' is a required property
+entry_rules: [] should be non-empty
+exit_rules: [] should be non-empty
+indicators: [] should be non-empty
+optimization_constraints: 'max_parameters_to_optimize' is a required property
+regime_requirements: 'required_regimes' is a required property
+strategy_risk_interface.risk_per_trade_pct: 0.25 was expected

@@ -1210,11 +1210,36 @@ def create_app(engine_ref: Any = None) -> FastAPI:
                         model_detail = "bundle loaded without an artifact path"
                     elif getattr(engine, "_last_probs", None) is None:
                         if running:
-                            model_status = "WARMING_UP"
-                            model_detail = (
-                                f"model ready; awaiting first live inference "
-                                f"({contract_note}) · {artifact_path}"
+                            # ACCOUNTABILITY (2026-12-21): "WARMING_UP" was a
+                            # lie whenever a hard blocker (liquidity block not
+                            # VALID / model-symbol mismatch / contract
+                            # violation / scaler hash failure) prevented the
+                            # FIRST inference from ever happening. Report the
+                            # real reason; WARMING_UP only when nothing blocks.
+                            from nexus_scalp.application.live.feature_contract import (
+                                inference_blocker_reason,
                             )
+
+                            blocker = inference_blocker_reason(engine)
+                            hash_err = str(getattr(engine, "_last_model_input_error", "") or "")
+                            if blocker:
+                                model_status = "DEGRADED"
+                                model_detail = (
+                                    f"first live inference BLOCKED: {blocker} "
+                                    f"({contract_note}) · {artifact_path}"
+                                )
+                            elif hash_err:
+                                model_status = "DEGRADED"
+                                model_detail = (
+                                    f"model_input failing: {hash_err} "
+                                    f"({contract_note}) · {artifact_path}"
+                                )
+                            else:
+                                model_status = "WARMING_UP"
+                                model_detail = (
+                                    f"model ready; awaiting first live inference "
+                                    f"({contract_note}) · {artifact_path}"
+                                )
                         else:
                             # The engine is not cycling: no inference can ever
                             # be produced. The bundle is provably ready; the

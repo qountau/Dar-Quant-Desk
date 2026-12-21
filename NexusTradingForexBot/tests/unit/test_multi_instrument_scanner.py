@@ -113,7 +113,6 @@ def test_rgc001_exposure_constant_is_shared_by_both_gates():
     update the constant + this pin together."""
     from nexus_scalp.execution import order_manager as om
     from nexus_scalp.execution.lifecycle import dispatch as disp
-
     from nexus_scalp.signals import policy as pol
 
     assert pol.MAX_TOTAL_EXPOSURE == om.MAX_TOTAL_EXPOSURE  # single source of truth

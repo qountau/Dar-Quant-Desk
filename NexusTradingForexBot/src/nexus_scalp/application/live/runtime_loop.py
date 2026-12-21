@@ -402,9 +402,9 @@ class RuntimeLoop:
         # Broker-change repair runs before any symbol read: a stale spelling
         # would make every symbol_info call return None at boot.
         symbol = self._repair_symbol(self.om.config.execution.symbol)
-        for _attr in ('aggregator', 'feature_engine', 'regime_classifier'):
+        for _attr in ("aggregator", "feature_engine", "regime_classifier"):
             _comp = getattr(self.om, _attr, None)
-            if _comp is not None and hasattr(_comp, 'symbol'):
+            if _comp is not None and hasattr(_comp, "symbol"):
                 try:
                     _comp.symbol = symbol
                 except Exception:

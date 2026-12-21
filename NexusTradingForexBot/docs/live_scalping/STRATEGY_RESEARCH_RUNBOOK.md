@@ -91,3 +91,18 @@ owner approval (no auto-live, ever).
   `MAX_TOTAL_EXPOSURE` interim = 1 ("keep stricter until owner resolves").
 - XAUUSD execution-disabled; live universe never auto-expands.
 - The feature never places orders or bypasses RiskEngine/OrderManager.
+
+## 6. Multi-instrument scanning (honesty)
+The LIVE engine **does** run multi-instrument scanning: `live_engine.py`
+`_multi_scanner_cycle` (called from `_service_pipeline_workers`) lazily builds
+`MultiInstrumentScanner` from the broker catalogue and feeds **each eligible
+symbol's tick through the real `_process_tick_pipeline`**
+(`application/live/scanner_integration.py::scan_and_feed`) — the same
+RiskEngine/OrderManager/SignalPolicy path as the primary symbol. What bounds
+it in practice: (1) broker-catalogue discovery + universe governance,
+(2) `execution.enabled_symbols` policy whitelist (candidates outside it are
+refused), (3) per-symbol tick/account availability. The model-symbol contract
+(DL-021) additionally restricts PROBABILITIES to the model's own symbol — a
+single XAUUSD model will not (and must not) answer EURUSD ticks; per-symbol
+models are required for per-symbol inference. The `/api/agents/*` trading
+floor is a separate surface with its own scanner.

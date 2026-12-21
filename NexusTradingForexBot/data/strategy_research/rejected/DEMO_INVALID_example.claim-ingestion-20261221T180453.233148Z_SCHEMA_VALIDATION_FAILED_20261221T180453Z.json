@@ -1,0 +1,102 @@
+{
+  "schema_version": "1.0.0",
+  "strategy_id": "STRAT-2026-12-21-INVALID",
+  "strategy_name": "This package is intentionally invalid",
+  "strategy_version": "1.0.0",
+  "research_run_id": "RUN-INVALID",
+  "created_at": "2026-12-21T00:00:00Z",
+  "strategy_family": "momentum_continuation",
+  "strategy_type": "indicator_based",
+  "scalping_classification": "short",
+  "research_hypothesis": "Too short",
+  "novelty_assessment": {
+    "is_novel": true,
+    "similarity_notes": "n/a",
+    "prior_related_strategies": []
+  },
+  "market_universe": ["EURUSD"],
+  "timeframes": {
+    "entry": ["M5"],
+    "context": ["M15"]
+  },
+  "session_conditions": {
+    "allowed_sessions": ["london"],
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "regime_requirements": {},
+  "indicators": [],
+  "entry_rules": [],
+  "exit_rules": [],
+  "stop_loss": {
+    "type": "fixed_pips",
+    "value": 10
+  },
+  "take_profit": {
+    "type": "fixed_pips",
+    "value": 15
+  },
+  "max_holding_duration": {
+    "value": 30,
+    "unit": "minutes"
+  },
+  "max_bars_held": 10,
+  "spread_requirements": {
+    "max_spread_pips": 2.0
+  },
+  "slippage_assumptions": {
+    "assumed_slippage_pips": 0.5
+  },
+  "commission_requirements": {},
+  "news_filter": {
+    "enabled": false
+  },
+  "execution_constraints": {
+    "max_positions_per_instrument": 1,
+    "allow_hedging": false
+  },
+  "strategy_risk_interface": {
+    "risk_per_trade_pct": 1.0,
+    "daily_loss_limit_pct": 1.0,
+    "max_drawdown_pct": 5.0,
+    "aggregate_open_risk_pct": 0.75,
+    "max_effective_leverage": 2.0,
+    "max_simultaneous_positions": 3,
+    "max_new_entries_per_eat_day": 10000,
+    "max_entries_per_instrument_per_eat_day": 30,
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "implementation_readiness": {
+    "mql5_ready": false,
+    "python_ready": false,
+    "complexity": "low"
+  },
+  "backtest_requirements": {
+    "walk_forward": true,
+    "out_of_sample_locked": true,
+    "realistic_costs": true,
+    "min_trades": 30,
+    "regime_analysis": true,
+    "monte_carlo": true
+  },
+  "authentic_data_requirements": {
+    "require_authentic_mt5": true,
+    "synthetic_forbidden_for_promotion": true
+  },
+  "data_provenance": {},
+  "research_sources": [],
+  "known_limitations": [],
+  "failure_conditions": [],
+  "duplicate_detection_metadata": {
+    "logic_fingerprint_components": []
+  },
+  "parameter_ranges": {},
+  "optimization_constraints": {},
+  "version_history": [],
+  "validation_status": "RESEARCH_CANDIDATE",
+  "backtest_status": "UNTESTED",
+  "out_of_sample_status": "UNTESTED",
+  "robustness_status": "UNTESTED",
+  "governance_status": "NOT_STARTED",
+  "promotion_status": "NOT_ELIGIBLE",
+  "labels": ["UNTESTED", "RESEARCH_CANDIDATE", "NOT_APPROVED_FOR_LIVE", "NO_PERFORMANCE_CLAIMS"]
+}

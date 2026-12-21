@@ -854,6 +854,12 @@ class LiveEngine:
         self._last_raw_market_hash: str = ""
         self._last_feature_hash: str = ""
         self._last_model_input_hash: str = ""
+        #: Honest artifact symbol recorded at bundle load (None = unknown path).
+        self._serving_model_symbol: str | None = None
+        #: Last model-input hash failure (never silently swallowed again).
+        self._last_model_input_error: str = ""
+        #: 70D feature-block contract violations (feature_contract module).
+        self._feature_contract_violations: list[str] = []
         self._last_model_output_hash: str = ""
         # Telemetry counters (mission requirement)
         self._market_updates_total: int = 0
@@ -1730,6 +1736,16 @@ class LiveEngine:
         self._bundle = self._load_or_create_bundle(
             model_path=model_path, force_fresh=self.force_fresh_model
         )
+        # 70D feature-block contract (accountability mission 2026-12-21): a
+        # 70D bundle REQUIRES the news+liquidity blocks — auto-enable when the
+        # operator left the defaults, refuse loudly (recorded violation) on an
+        # explicit disable. Never leave inference silently blocked while
+        # health claims "WARMING_UP".
+        from nexus_scalp.application.live.feature_contract import (
+            apply_feature_contract_requirements,
+        )
+
+        apply_feature_contract_requirements(self)
 
         # BUG-182B: this rebind MUST run AFTER _load_or_create_bundle below,
         # it reads self._bundle; in the old position (before the load) the
@@ -2220,6 +2236,11 @@ class LiveEngine:
             bundle = self._load_or_create_bundle(model_path=model_path, force_fresh=False)
             self._bundle = bundle
         self._rebind_trainer_to_bundle()  # BUG-185: width may have changed
+        from nexus_scalp.application.live.feature_contract import (
+            apply_feature_contract_requirements as _afcr,
+        )
+
+        _afcr(self)  # 70D contract blocks must follow every bundle swap
         self._register_active_model(model_path=model_path, replaced=True)
         logger.info(
             "[MODEL_GOVERNANCE] event=PROMOTION_EXECUTED",
@@ -2243,6 +2264,11 @@ class LiveEngine:
             bundle = self._load_or_create_bundle(model_path=model_path, force_fresh=False)
             self._bundle = bundle
         self._rebind_trainer_to_bundle()  # BUG-185: width may have changed
+        from nexus_scalp.application.live.feature_contract import (
+            apply_feature_contract_requirements as _afcr,
+        )
+
+        _afcr(self)  # 70D contract blocks must follow every bundle swap
         self._register_active_model(model_path=model_path, replaced=True)
         logger.info(
             "[MODEL_GOVERNANCE] event=ROLLBACK_EXECUTED",

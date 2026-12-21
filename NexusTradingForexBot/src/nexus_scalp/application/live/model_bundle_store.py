@@ -110,6 +110,40 @@ class ModelBundleStore:
             return
 
     def _load_or_create_bundle(self, model_path: Path, force_fresh: bool) -> ModelBundle:
+        # SYMBOL CONTRACT (accountability mission 2026-12-21): a model trained
+        # for one symbol must never silently serve probabilities for another
+        # (the XAUUSD/70d artifact was serving EURUSD with no check anywhere).
+        # Fail closed at EVERY load seam (boot, hot-swap, promotion, rollback):
+        # wrong-symbol artifact == wrong intelligence, rejected like a corrupt
+        # artifact. Broker suffixes (EURUSDm) and gold aliases match; artifact
+        # paths without a scalp/<SYM>/ segment are recorded as UNKNOWN and
+        # allowed (nothing to contradict).
+        from nexus_scalp.application.live.feature_contract import (
+            ModelSymbolMismatchError,
+            check_symbol_contract,
+        )
+
+        _exec_cfg = getattr(getattr(self, "config", None), "execution", None)
+        _verdict = check_symbol_contract(
+            model_path,
+            getattr(_exec_cfg, "symbol", None),
+            getattr(_exec_cfg, "enabled_symbols", None),
+        )
+        try:
+            self._serving_model_symbol = _verdict.get("model_symbol")
+        except Exception:
+            pass
+        if not _verdict.get("ok", True):
+            logger.critical(
+                "[MODEL_LOAD_REJECTED] event=MODEL_SYMBOL_MISMATCH artifact=%s "
+                "model_symbol=%s execution_symbol=%s enabled_symbols=%s remedy=%s",
+                str(model_path),
+                _verdict.get("model_symbol"),
+                _verdict.get("execution_symbol"),
+                _verdict.get("enabled_symbols"),
+                _verdict.get("remedy"),
+            )
+            raise ModelSymbolMismatchError(f"MODEL_SYMBOL_MISMATCH: {_verdict.get('remedy')}")
         if force_fresh:
             # Unbound-delegation pattern (module contract): this seam is also
             # invoked with a LiveEngine as the state surface, which does NOT
