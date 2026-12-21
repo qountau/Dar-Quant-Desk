@@ -64,11 +64,25 @@ def account_fingerprint(*, account: Any, terminal: Any) -> str | None:
     ).hexdigest()
 
 
+class AuthorizationUnavailableError(RuntimeError):
+    """Local execution authorization is not enabled for this profile (-> 503)."""
+
+
+class IllegalStateError(RuntimeError):
+    """Operation illegal in current engine state, e.g. mode is not LIVE (-> 409)."""
+
+
+class ConfirmationMismatchError(PermissionError):
+    """Typed confirmation phrase did not match exactly (-> 422)."""
+
+
 class LiveExecutionAuthorization:
     """Process-local two-step account approval + live arming state machine."""
 
     APPROVE_ACCOUNT_PHRASE = "APPROVE DAR QUANT ACCOUNT"
-    ARM_LIVE_PHRASE = "ARM DAR QUANT LIVE"
+    # owner-specified exact phrase (2026-12-21 mode-switch task); the gate is
+    # the exact typed match — the phrase is never accepted from JS silently.
+    ARM_LIVE_PHRASE = "ARM LIVE"
 
     def __init__(self, *, mandate_digest: str) -> None:
         digest = str(mandate_digest or "").strip().lower()
@@ -123,7 +137,7 @@ class LiveExecutionAuthorization:
             if not fingerprint or fingerprint != self._observed_fingerprint:
                 raise PermissionError("account fingerprint is not the currently observed identity")
             if confirmation != self.APPROVE_ACCOUNT_PHRASE:
-                raise PermissionError("local account approval confirmation did not match")
+                raise ConfirmationMismatchError("local account approval confirmation did not match")
             self._approved_fingerprint = fingerprint
             self._disarm_locked("account_approved_live_still_disarmed")
 
@@ -143,7 +157,7 @@ class LiveExecutionAuthorization:
             if str(mandate_digest).strip().lower() != self.mandate_digest:
                 raise PermissionError("mandate digest does not match the configured mandate")
             if confirmation != self.ARM_LIVE_PHRASE:
-                raise PermissionError("live-arm confirmation did not match")
+                raise ConfirmationMismatchError("live-arm confirmation did not match")
             self._armed_fingerprint = fingerprint
             self._armed = True
             self._disarm_reason = ""

@@ -1553,6 +1553,61 @@ def register_diagnostics_state_routes(
         if not local:
             raise HTTPException(status_code=403, detail="execution authorization is local-only")
 
+    def _log_unexpected_auth_error(label: str) -> None:
+        """500-class bugs must never lose their traceback (was printed to the
+        engine terminal only). Mirror the engine log layout:
+        logs/error/YYYY/MM/YYYY-MM-DD.log"""
+        try:
+            import os as _os
+            import traceback as _tb
+            from datetime import datetime, timezone as _tz
+
+            now = datetime.now(_tz.utc)
+            log_dir = _os.path.join("logs", "error", f"{now:%Y}", f"{now:%m}")
+            _os.makedirs(log_dir, exist_ok=True)
+            with open(_os.path.join(log_dir, f"{now:%Y-%m-%d}.log"), "a", encoding="utf-8") as fh:
+                fh.write(f"\n[{now:%Y-%m-%dT%H:%M:%SZ}] {label} unexpected failure\n")
+                fh.write(_tb.format_exc())
+        except Exception:
+            pass  # last-resort logging must not mask the original error
+
+    def _run_auth_action(label: str, action):
+        """Execute an authorization action with the documented error matrix:
+        403 auth refused · 422 malformed/confirmation · 409 illegal state ·
+        503 unavailable · 500 only genuine bugs (traceback -> logs/error)."""
+        from nexus_scalp.execution.local_authorization import (
+            AuthorizationUnavailableError,
+            ConfirmationMismatchError,
+            IllegalStateError,
+        )
+
+        try:
+            return action()
+        except ConfirmationMismatchError as exc:
+            raise HTTPException(status_code=422,
+                                detail={"error": "CONFIRMATION_MISMATCH", "detail": str(exc)})
+        except IllegalStateError as exc:
+            raise HTTPException(status_code=409,
+                                detail={"error": "ILLEGAL_STATE", "detail": str(exc)})
+        except AuthorizationUnavailableError as exc:
+            raise HTTPException(status_code=503,
+                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)})
+        except PermissionError as exc:
+            raise HTTPException(status_code=403,
+                                detail={"error": "LIVE_NOT_AUTHORIZED", "detail": str(exc)})
+        except (ValueError, KeyError) as exc:
+            raise HTTPException(status_code=422,
+                                detail={"error": "VALIDATION_ERROR", "detail": str(exc)})
+        except (TimeoutError, OSError) as exc:
+            raise HTTPException(status_code=503,
+                                detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)})
+        except Exception as exc:
+            _log_unexpected_auth_error(label)
+            raise HTTPException(status_code=500,
+                                detail={"error": "INTERNAL_ERROR",
+                                        "detail": f"unexpected {label} failure — "
+                                                  f"traceback written to logs/error"})
+
     @app.get("/api/engine/authorization")
     def get_execution_authorization(request: Request) -> dict[str, Any]:
         _require_local_execution_operator(request)
@@ -1578,6 +1633,7 @@ def register_diagnostics_state_routes(
         return {
             **authorization.status,
             "state": operating_state,
+            "armed": bool(getattr(authorization, "is_armed", False)),
             "execution_mode": mode_value,
             "live_arming_enabled": bool(
                 getattr(
@@ -1596,10 +1652,8 @@ def register_diagnostics_state_routes(
         engine = app.state.engine
         if not engine or not callable(getattr(engine, "approve_connected_account", None)):
             raise HTTPException(status_code=503, detail="local execution authorization unavailable")
-        try:
-            return engine.approve_connected_account(req.confirmation)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return _run_auth_action(
+            "approve-account", lambda: engine.approve_connected_account(req.confirmation))
 
     @app.post("/api/engine/authorization/arm-live")
     def arm_execution_live(req: ExecutionAuthorizationRequest, request: Request) -> dict[str, Any]:
@@ -1607,10 +1661,8 @@ def register_diagnostics_state_routes(
         engine = app.state.engine
         if not engine or not callable(getattr(engine, "arm_live_execution", None)):
             raise HTTPException(status_code=503, detail="local execution authorization unavailable")
-        try:
-            return engine.arm_live_execution(req.confirmation)
-        except PermissionError as exc:
-            raise HTTPException(status_code=403, detail=str(exc)) from exc
+        return _run_auth_action(
+            "arm-live", lambda: engine.arm_live_execution(req.confirmation))
 
     @app.post("/api/engine/authorization/disarm")
     def disarm_execution_live(request: Request) -> dict[str, Any]:
@@ -1618,7 +1670,8 @@ def register_diagnostics_state_routes(
         engine = app.state.engine
         if not engine or not callable(getattr(engine, "disarm_live_execution", None)):
             raise HTTPException(status_code=503, detail="local execution authorization unavailable")
-        return engine.disarm_live_execution("operator_dashboard_disarm")
+        return _run_auth_action(
+            "disarm", lambda: engine.disarm_live_execution("operator_dashboard_disarm"))
 
     # POST /api/engine/mode
     # UI source-of-control: the dashboard's execution-mode selector.

@@ -4602,9 +4602,12 @@ class LiveEngine:
 
     def approve_connected_account(self, confirmation: str) -> dict[str, Any]:
         """Local-control seam for a future dashboard account-approval action."""
+        from nexus_scalp.execution.local_authorization import AuthorizationUnavailableError
+
         authorization = getattr(self, "execution_authorization", None)
         if authorization is None:
-            raise RuntimeError("local execution authorization is not enabled for this profile")
+            raise AuthorizationUnavailableError(
+                "local execution authorization is not enabled for this profile")
         fingerprint = self._current_execution_account_fingerprint()
         authorization.observe_account(fingerprint)
         if not fingerprint:
@@ -4612,17 +4615,56 @@ class LiveEngine:
         authorization.approve_account(fingerprint=fingerprint, confirmation=confirmation)
         return authorization.status
 
+    def _audit_authorization(self, action: str, outcome: str, detail: str = "") -> None:
+        """Append-only authorization audit row (JSONL) — arm/disarm actions are
+        owner-visible evidence. Override path with NEXUS_AUTH_AUDIT_LOG."""
+        try:
+            import json as _json
+            import os as _os
+            import time as _time
+
+            path = _os.environ.get(
+                "NEXUS_AUTH_AUDIT_LOG",
+                _os.path.join("artifacts", "execution_authorization_audit.jsonl"))
+            _os.makedirs(_os.path.dirname(path) or ".", exist_ok=True)
+            row = {"ts_utc": _time.strftime("%Y-%m-%dT%H:%M:%SZ", _time.gmtime()),
+                   "action": action, "outcome": outcome, "detail": detail,
+                   "mode": self._configured_execution_mode()}
+            with open(path, "a", encoding="utf-8") as fh:
+                fh.write(_json.dumps(row) + "\n")
+        except Exception:
+            logger.exception("[AUTH] audit row write failed action=%s", action)
+
     def arm_live_execution(self, confirmation: str) -> dict[str, Any]:
-        """Local-control seam; live arming is in-memory and not restored on restart."""
+        """Local-control seam; live arming is in-memory and not restored on restart.
+
+        Gates (ALL required — none removable or weakenable from the dashboard):
+          1. execution mode is LIVE                 -> else IllegalStateError (409)
+          2. live_arming_enabled: true in configs   -> else PermissionError (403)
+          3. env NEXUS_ALLOW_LIVE=1/true/yes        -> else PermissionError (403)
+          4. typed phrase exactly "ARM LIVE"        -> else ConfirmationMismatch (422)
+          5. approved account fingerprint current   -> else PermissionError (403)
+        """
+        import os as _os
+
+        from nexus_scalp.execution.local_authorization import (
+            AuthorizationUnavailableError,
+            IllegalStateError,
+        )
+
         authorization = getattr(self, "execution_authorization", None)
         if authorization is None:
-            raise RuntimeError("local execution authorization is not enabled for this profile")
+            raise AuthorizationUnavailableError(
+                "local execution authorization is not enabled for this profile")
         if self._configured_execution_mode() != "LIVE":
-            raise PermissionError("switch to LIVE locally before arming; READ_ONLY never arms")
+            raise IllegalStateError("switch to LIVE locally before arming; READ_ONLY never arms")
         if not bool(getattr(self.config.execution, "live_arming_enabled", False)):
             raise PermissionError(
                 "LIVE arming is locked until mandate risk controls and broker integration pass verification"
             )
+        if str(_os.environ.get("NEXUS_ALLOW_LIVE", "")).strip().lower() not in ("1", "true", "yes"):
+            raise PermissionError(
+                "LIVE arming requires NEXUS_ALLOW_LIVE=1 in the engine process environment")
         fingerprint = self._current_execution_account_fingerprint()
         authorization.observe_account(fingerprint)
         authorization.arm_live(
@@ -4630,6 +4672,7 @@ class LiveEngine:
             mandate_digest=str(self.config.execution.authorization_mandate_digest),
             confirmation=confirmation,
         )
+        self._audit_authorization("arm_live", "ARMED", "all gates passed")
         return authorization.status
 
     def disarm_live_execution(self, reason: str = "operator_disarmed") -> dict[str, Any]:
@@ -4637,6 +4680,7 @@ class LiveEngine:
         if authorization is None:
             return {"state": "NOT_CONFIGURED", "armed_on_start": False}
         authorization.disarm(reason)
+        self._audit_authorization("disarm", "DISARMED", reason)
         return authorization.status
 
     def _current_execution_account_fingerprint(self) -> str | None:
