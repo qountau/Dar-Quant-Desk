@@ -5,6 +5,10 @@ untouched). Run everything below on the owner's Windows machine with the MT5
 terminal (Exness-MT5Trial9, account 477970701).
 
 ## A. Commissioning sequence (real MT5 — none of this ran in the sandbox)
+0. Test recipe hygiene (DL-011): when running pytest in parallel streams, give
+   EVERY stream its own `--basetemp=<dir>` — concurrent sessions sharing one
+   TMPDIR delete each other's numbered basetems and cascade into mass
+   `FileNotFoundError` setup errors.
 1. `git checkout feature/live-scalping-runtime` (after push) OR unzip the FULL
    package into `D:\Dar-Quant-Desk\`.
 2. `.venv\Scripts\python -m pip install -r requirements.txt` (Python 3.11).
