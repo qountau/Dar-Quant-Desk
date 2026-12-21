@@ -83,8 +83,13 @@ class TradingFloorGateway:
 
     def _boot_paper(self) -> None:
         try:
-            from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
-            adapter = PaperMT5Adapter()
+            from nexus_scalp.adapters.paper.paper_data import build_paper_adapter
+            from nexus_scalp.configuration.config import AppConfig
+            try:
+                _symbol = str(AppConfig().execution.enabled_symbols[0])
+            except Exception:
+                _symbol = "XAUUSD"
+            adapter = build_paper_adapter(symbol=_symbol)
             if hasattr(adapter, "connect"):
                 adapter.connect()
             self._adapter = adapter
