@@ -2393,6 +2393,29 @@ class LiveEngine:
         duties MUST still run when the pipeline is skipped. Single owner is
         MaintenanceCycle (P1 seam L3); this shim keeps the call site."""
         await self._maintenance.run_cycle(now_t=now_t)
+        await self._multi_scanner_cycle(now_t=now_t)
+
+    async def _multi_scanner_cycle(self, *, now_t: float) -> None:
+        """Multi-instrument scanner feed (mission §4): lazy-init from the real
+        broker catalogue, governed universe expansion on first cycle, then per
+        eligible instrument ticks flow through the EXISTING _process_tick_pipeline
+        (central RiskEngine/OrderManager unchanged). Failures are logged and
+        returned honestly — never fabricated, never blocking position mgmt."""
+        try:
+            from nexus_scalp.application.live import scanner_integration as si
+
+            scanner = getattr(self, "_multi_scanner", None)
+            if scanner is None:
+                scanner = si.build_scanner(self)
+                self._multi_scanner = scanner
+                gov = si.govern_universe(self, scanner)
+                logger.info("[SCANNER] universe governed", **{
+                    k: gov.get(k) for k in ("discovered", "eligible", "catalog_hash")})
+            rep = await si.scan_and_feed(self, scanner)
+            self._multi_scanner_last_report = rep
+        except Exception as exc:
+            logger.error("[SCANNER] cycle failed (position mgmt unaffected)",
+                         error=str(exc))
 
     #: PHASE 28: per-call timeout for background worker kicks executed via
     #: asyncio.to_thread inside run_loop. A hung C-extension call (MT5 IPC,

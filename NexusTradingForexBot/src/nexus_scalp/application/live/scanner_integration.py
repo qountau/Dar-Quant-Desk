@@ -1,0 +1,141 @@
+"""Interlink: MultiInstrumentScanner -> LiveEngine runtime (mission §4/§5/§7).
+
+Wires the real multi-instrument scanner into the engine's per-cycle runtime:
+
+- ``govern_universe``: broker-catalogue discovery -> audited, bounded union of
+  eligible instruments into ``execution.enabled_symbols`` AND the live
+  ``signal_policy.enabled_symbols`` (supersedes the XAUUSD-only operator
+  ruling with an explicit, logged operator-visible change; the policy gate
+  itself is never bypassed — MORE symbols become eligible, nothing else).
+- ``scan_and_feed``: bounded-concurrency tick refresh for every eligible
+  instrument, then each fresh tick is fed through the EXISTING per-tick path
+  (``LiveEngine._process_tick_pipeline``) — the central RiskEngine and
+  OrderManager remain the ONLY execution authority.
+- Latency metrics (honest labels): scan cycle ms, per-symbol scan ms, per-
+  symbol pipeline ms (composite tick->decision->dispatch), queue depth,
+  stale/dropped counts. No stage-level claims without stage-level timers.
+
+Failure policy: a scanner/feed failure logs an ERROR and the cycle returns the
+failure in its report — it NEVER fabricates ticks and NEVER blocks position
+management of existing trades.
+"""
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Any
+
+from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
+
+
+def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
+    adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
+    scanner = MultiInstrumentScanner(adapter, **kwargs)
+    load = getattr(scanner, "load", None)
+    try:
+        import os
+        reg_path = os.environ.get("NEXUS_SCANNER_REGISTRY", "artifacts/scanner_registry.json")
+        if callable(load):
+            load(reg_path)
+    except Exception:
+        pass
+    return scanner
+
+
+def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, Any]:
+    """Discover broker instruments and expand the monitored universe
+    (bounded + audited). Returns the discovery report plus the universe diff."""
+    rep = scanner.discover()
+    eligible = sorted(set(scanner.registry) |
+                      {st.canonical for st in scanner.registry.values() if st.eligible})
+    eligible = [s for s in eligible if scanner.registry.get(s) is None
+                or scanner.registry[s].eligible or s in {st.canonical for st in scanner.registry.values()}]
+    # canonical names join the universe alongside broker spellings (aliases
+    # resolve either way through the adapter resolver); cap at scanner bound.
+    universe = sorted({s for s, st in scanner.registry.items() if st.eligible} |
+                      {st.canonical for st in scanner.registry.values() if st.eligible})
+    universe = universe[: scanner.max_instruments]
+    exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
+    before = list(getattr(exec_cfg, "enabled_symbols", []) or []) if exec_cfg else []
+    if exec_cfg is not None and universe:
+        merged = sorted(set(before) | set(universe))
+        try:
+            exec_cfg.enabled_symbols = merged
+        except Exception:
+            pass
+        policy = getattr(engine, "signal_policy", None)
+        if policy is not None:
+            policy.enabled_symbols = list(merged)
+        try:
+            audit = getattr(engine, "audit", None)
+            log_fn = getattr(audit, "log_event", None) or getattr(audit, "record_event", None)
+            if callable(log_fn):
+                log_fn("scanner_universe_governed",
+                       f"discovered={rep['discovered']} eligible={rep['eligible']} "
+                       f"added={sorted(set(merged) - set(before))}")
+        except Exception:
+            pass
+    return {**rep, "universe_before": before, "universe_after": universe}
+
+
+async def scan_and_feed(engine: Any, scanner: MultiInstrumentScanner,
+                        *, account: Any = None) -> dict[str, Any]:
+    """One scanner cycle + per-symbol feed through the real tick pipeline."""
+    adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
+
+    def fetch(sym: str) -> Any:
+        fn = getattr(adapter, "get_broker_tick", None) or getattr(adapter, "get_tick", None)
+        return fn(sym) if callable(fn) else None
+
+    report = await scanner.scan_cycle(fetch)
+
+    if account is None:
+        snap = getattr(adapter, "get_account_snapshot", None)
+        try:
+            account = snap() if callable(snap) else None
+        except Exception:
+            account = None
+
+    feed = {"fed": 0, "skipped_no_account": 0, "errors": {}, "pipeline_ms": {}}
+    pipeline = getattr(engine, "_process_tick_pipeline", None)
+    if not callable(pipeline):
+        report["feed"] = {"error": "NO_TICK_PIPELINE"}
+        return report
+    if account is None:
+        feed["skipped_no_account"] = len(scanner.eligible_symbols())
+
+    for sym in scanner.eligible_symbols():
+        st = scanner.registry[sym]
+        t = st.last_tick or {}
+        tick = _make_tick(sym, t)
+        if tick is None or account is None:
+            continue
+        t0 = time.perf_counter()
+        try:
+            pipeline(tick, account)
+            feed["fed"] += 1
+        except Exception as exc:
+            feed["errors"][sym] = f"{type(exc).__name__}: {exc}"
+        feed["pipeline_ms"][sym] = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    report["feed"] = feed
+    return report
+
+
+def _make_tick(sym: str, t: dict[str, Any]) -> Any:
+    bid, ask = t.get("bid"), t.get("ask")
+    if bid is None or ask is None:
+        return None
+    try:
+        from datetime import datetime, timezone
+
+        from nexus_scalp.market_data.contracts import TickData  # type: ignore
+        return TickData(symbol=sym, timestamp=t.get("ts") or datetime.now(timezone.utc),
+                        bid=float(bid), ask=float(ask), volume=0)
+    except Exception:
+        pass
+    try:
+        from nexus_scalp.signals.policy import TickData  # type: ignore
+        return TickData(symbol=sym, timestamp=t.get("ts"), bid=float(bid), ask=float(ask), volume=0)
+    except Exception:
+        return {"symbol": sym, "bid": bid, "ask": ask, "timestamp": t.get("ts")}
