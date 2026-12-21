@@ -900,6 +900,10 @@ class LiveEngine:
             feature_engine=self.feature_engine,
             regime_classifier=self.regime_classifier,
         )
+        # EAGER boot of EVERY approved instrument (MQL5 SymPass parity): the
+        # boot log shows one "[MULTI_SYMBOL] context created" line per enabled
+        # symbol — never just the primary.
+        self._boot_symbol_contexts()
 
         # =================================================================
         # BUG-072: isolated user-settings architecture.
@@ -2698,6 +2702,25 @@ class LiveEngine:
     # Init helpers
     # -------------------------
 
+    def _boot_symbol_contexts(self) -> list[str]:
+        """Create the isolated processing context for EVERY approved instrument
+        at boot (reference SymPass parity, owner order 2026-12-21: prove all
+        pairs initialize). Broker spellings resolve suffix-tolerantly
+        (XAUUSD -> XAUUSDm); one context per INSTRUMENT. Returns the keys."""
+        created: list[str] = []
+        try:
+            from nexus_scalp.application.live.multi_symbol import resolve_broker_symbol
+
+            for _sym in self.config.execution.enabled_symbols or []:
+                _resolved = resolve_broker_symbol(getattr(self, "adapter", None), str(_sym)) or str(
+                    _sym
+                )
+                self._ctx_for(_resolved)
+                created.append(_resolved)
+        except Exception as _boot_err:
+            logger.error("[MULTI_SYMBOL] eager context boot failed", error=str(_boot_err))
+        return created
+
     def _ctx_for(self, symbol: str) -> Any:
         """Return the isolated market-processing context for ``symbol``.
 
@@ -2709,6 +2732,17 @@ class LiveEngine:
         """
         key = str(symbol or self._primary_symbol)
         ctx = self._symbol_contexts.get(key)
+        if ctx is None:
+            # Alias fold: "XAUUSD" and the broker spelling "XAUUSDm" are ONE
+            # instrument — never two contexts for the same market.
+            try:
+                from nexus_scalp.application.live.feature_contract import symbols_match
+
+                for _existing in self._symbol_contexts.values():
+                    if symbols_match(key, str(getattr(_existing, "symbol", ""))):
+                        return _existing
+            except Exception:
+                pass
         if ctx is None:
             from nexus_scalp.application.live.symbol_context import SymbolContext
 

@@ -863,6 +863,12 @@ class RuntimeLoop:
                 self.om._pipeline_last_ask = float(tick.ask)
 
                 self.om._process_tick_pipeline(tick=tick, account=live_account)
+                # MULTI-SYMBOL SymPass (reference OnTimer parity): after the
+                # primary tick, run the per-instrument scan+feed (self-
+                # throttled 250/1000ms adaptive cadence + maintenance
+                # throttle) so EVERY enabled symbol reaches the pipeline each
+                # scan window, not just the primary.
+                await self.om._service_pipeline_workers(now_t=time.time())
                 # BUG-279: this is the ONLY stamp of the stall clock: a NEW
                 # (non-duplicate) tick completed the pipeline, so the feed is
                 # proven alive at this instant. The duplicate early-return

@@ -360,3 +360,204 @@ def test_config_defaults_live_universe_and_risk_mandate():
     assert cfg.risk.risk_per_trade_pct == 0.25  # mandate 0.25 < old 0.5
     assert cfg.risk.max_account_drawdown_pct == 2.0  # repo stricter than mandate 5
     assert cfg.risk.max_concurrent_positions == 1  # repo stricter than mandate 3
+
+
+# ---------------------------------------------------------------------------
+# 5. LIVE-boot SymPass proofs (owner order 2026-12-21: all pairs on boot)
+#    classification: FIXTURE — real LiveEngine methods over stub adapter
+# ---------------------------------------------------------------------------
+
+
+class _StubAdapter:
+    """Test adapter (mandate §13: clearly labeled). Exposes ONLY the real
+    method names the production adapters expose: get_last_tick /
+    get_account_info / resolve_symbol."""
+
+    def __init__(self, canonical):
+        self._canon = list(canonical)
+        self._syms = [c + "m" for c in canonical]
+
+    def resolve_symbol(self, s):
+        if s in self._syms:
+            return s
+        return s + "m" if s in self._canon else None
+
+    def get_last_tick(self, sym):
+        if sym not in self._syms:
+            return None
+        from datetime import UTC, datetime
+
+        return _Tick(
+            symbol=sym,
+            bid=1.1,
+            ask=1.1002,
+            last=1.1,
+            spread=0.0002,
+            timestamp=datetime.now(tz=UTC),
+        )
+
+    def get_account_info(self):
+        return SimpleNamespace(balance=10000.0, equity=10000.0)
+
+
+def _boot_stub_engine(enabled):
+    """Stub engine carrying the REAL _ctx_for/_set_warmup/_boot_symbol_contexts."""
+    import types as _t
+
+    from nexus_scalp.application.live_engine import LiveEngine
+
+    stub = SimpleNamespace(
+        _primary_symbol="XAUUSDm",
+        _symbol_contexts={},
+        adapter=_StubAdapter(list(enabled)),
+        config=SimpleNamespace(
+            algo=SimpleNamespace(fvg_mitigation_sensitivity=1.0, order_block_lookback_bars=20),
+            execution=SimpleNamespace(enabled_symbols=list(enabled)),
+        ),
+    )
+    stub._init_regime_classifier = lambda symbol: object()
+    stub._ctx_for = _t.MethodType(LiveEngine._ctx_for, stub)
+    stub._set_warmup = _t.MethodType(LiveEngine._set_warmup, stub)
+    stub._boot_symbol_contexts = _t.MethodType(LiveEngine._boot_symbol_contexts, stub)
+    return stub
+
+
+def test_boot_creates_context_for_every_enabled_symbol():
+    from unittest import mock
+
+    from nexus_scalp.application import live_engine as le_mod
+    from nexus_scalp.application.live.multi_symbol import owner_universe
+
+    enabled = owner_universe(None)  # 9 pairs + XAUUSD
+    stub = _boot_stub_engine(enabled)
+    # The module logger is structlog — patch it directly (proof independent
+    # of logging plumbing; the same calls print in the real boot log).
+    with mock.patch.object(le_mod.logger, "info") as m_info:
+        created = stub._boot_symbol_contexts()
+    # One context per INSTRUMENT (broker spelling, suffix-folded).
+    assert len(stub._symbol_contexts) == len(enabled) == 10
+    assert len(created) == 10
+    lines = [str(c) for c in m_info.call_args_list if "[MULTI_SYMBOL] context created" in str(c)]
+    assert len(lines) == 10, f"expected 10 boot context lines, got {len(lines)}: {lines}"
+    assert any("EURUSDm" in ln for ln in lines)  # suffix-tolerant resolution
+    assert any("XAUUSDm" in ln for ln in lines)
+
+
+def test_alias_fold_one_context_per_instrument():
+    stub = _boot_stub_engine(["XAUUSD"])
+    a = stub._ctx_for("XAUUSDm")  # broker spelling first
+    b = stub._ctx_for("XAUUSD")  # canonical spelling folds into it
+    assert a is b
+    assert len(stub._symbol_contexts) == 1
+
+
+def test_scan_and_feed_uses_real_adapter_method_and_feeds_all():
+    import asyncio
+
+    from nexus_scalp.application.live.scanner_integration import scan_and_feed
+
+    enabled = ["EURUSDm", "GBPUSDm", "USDJPYm"]
+    stub = _boot_stub_engine(["EURUSD", "GBPUSD", "USDJPY"])
+    fed = []
+
+    def pipeline(tick, account):
+        ctx = stub._ctx_for(tick.symbol)
+        assert ctx.mark_tick(tick) is True  # real per-symbol dedup path
+        fed.append(tick.symbol)
+
+    stub._process_tick_pipeline = pipeline
+
+    class _St:
+        def __init__(self, canonical):
+            self.canonical = canonical
+            self.eligible = True
+            self.last_tick = None
+            self.freshness_ts = 0.0
+            self.scan_latency_ms = 0.0
+
+    class _Scanner:
+        max_instruments = 32
+
+        def __init__(self):
+            self.registry = {s: _St(s) for s in enabled}
+
+        async def scan_cycle(self, tick_fetcher):
+            # fixture scan: fetch every eligible symbol (real fetch closure)
+            for s in list(self.registry):
+                t = tick_fetcher(s)
+                if t is not None:
+                    self.registry[s].last_tick = {
+                        "bid": t.bid,
+                        "ask": t.ask,
+                        "ts": t.timestamp.timestamp(),
+                    }
+                    self.registry[s].freshness_ts = 1e12  # far future -> fresh
+            return {"queue_depth": len(self.registry), "stale": [], "dropped": 0}
+
+        def eligible_symbols(self):
+            return [s for s, st in self.registry.items() if st.last_tick is not None]
+
+    report = asyncio.run(scan_and_feed(stub, _Scanner(), account=stub.adapter.get_account_info()))
+    assert report["feed"]["fed"] == 3, report
+    assert sorted(fed) == sorted(enabled)  # EVERY symbol reached the pipeline
+    assert len(stub._symbol_contexts) == 3  # isolated context per instrument
+
+
+def test_three_instrument_same_runtime_e2e():
+    """Mandate §13 E2E: 3 instruments through the SAME runtime object, real
+    scan_and_feed + real SymbolContext isolation + real deterministic engine,
+    decisions recorded per symbol. classification: FIXTURE (stub adapter)."""
+    import asyncio
+
+    from nexus_scalp.application.live.scanner_integration import scan_and_feed
+
+    enabled = ["EURUSDm", "GBPUSDm", "XAUUSDm"]
+    stub = _boot_stub_engine(["EURUSD", "GBPUSD", "XAUUSD"])
+    decisions = {}
+
+    def pipeline(tick, account):
+        ctx = stub._ctx_for(tick.symbol)
+        if not ctx.mark_tick(tick):
+            return
+        from nexus_scalp.signals.deterministic_smc import DeterministicSMCEngine, math_check
+
+        assert math_check()
+        if ctx.det_engine is None:
+            ctx.det_engine = DeterministicSMCEngine(tick.symbol)
+        _cand, rec = ctx.det_engine.evaluate([], tick)  # insufficient bars -> honest record
+        decisions[tick.symbol] = rec
+
+    stub._process_tick_pipeline = pipeline
+
+    class _St:
+        def __init__(self, canonical):
+            self.canonical = canonical
+            self.eligible = True
+            self.last_tick = None
+
+    class _Scanner:
+        max_instruments = 32
+
+        def __init__(self):
+            self.registry = {s: _St(s) for s in enabled}
+
+        async def scan_cycle(self, tick_fetcher):
+            for s in list(self.registry):
+                t = tick_fetcher(s)
+                if t is not None:
+                    self.registry[s].last_tick = {"bid": t.bid, "ask": t.ask, "ts": 0.0}
+            return {"queue_depth": len(self.registry)}
+
+        def eligible_symbols(self):
+            return list(self.registry)
+
+    report = asyncio.run(scan_and_feed(stub, _Scanner(), account=stub.adapter.get_account_info()))
+    assert report["feed"]["fed"] == 3
+    assert sorted(decisions) == sorted(enabled)  # all 3 evaluated
+    for sym, rec in decisions.items():
+        assert rec["symbol"] == sym  # per-symbol honest decision record
+        assert rec["reasons"]  # never empty, never fabricated
+        assert rec["reasons"][0].startswith("BLOCKED_BY_DATA:")  # honest: no fixture bars
+    assert len(stub._symbol_contexts) == 3
+    ctxs = list(stub._symbol_contexts.values())
+    assert ctxs[0].aggregator is not ctxs[1].aggregator  # isolation holds

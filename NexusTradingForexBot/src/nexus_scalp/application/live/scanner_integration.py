@@ -122,19 +122,34 @@ async def scan_and_feed(
 ) -> dict[str, Any]:
     """One scanner cycle + per-symbol feed through the real tick pipeline."""
     adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
+    raw_ticks: dict[str, Any] = {}
 
     def fetch(sym: str) -> Any:
-        fn = getattr(adapter, "get_broker_tick", None) or getattr(adapter, "get_tick", None)
-        return fn(sym) if callable(fn) else None
+        # The real adapters expose get_last_tick (the runtime loop polls with
+        # it); the other names are compatibility fallbacks.
+        fn = (
+            getattr(adapter, "get_last_tick", None)
+            or getattr(adapter, "get_broker_tick", None)
+            or getattr(adapter, "get_tick", None)
+        )
+        t = fn(sym) if callable(fn) else None
+        if t is not None:
+            raw_ticks[sym] = t
+        return t
 
     report = await scanner.scan_cycle(fetch)
 
     if account is None:
-        snap = getattr(adapter, "get_account_snapshot", None)
-        try:
-            account = snap() if callable(snap) else None
-        except Exception:
-            account = None
+        for getter in ("get_account_snapshot", "get_account_info"):
+            snap = getattr(adapter, getter, None)
+            try:
+                account = snap() if callable(snap) else None
+            except Exception:
+                account = None
+            if account is not None:
+                break
+    if account is None:
+        account = getattr(engine, "_account_snapshot", None) or getattr(engine, "account", None)
 
     feed = {"fed": 0, "skipped_no_account": 0, "errors": {}, "pipeline_ms": {}}
     pipeline = getattr(engine, "_process_tick_pipeline", None)
@@ -146,8 +161,9 @@ async def scan_and_feed(
 
     for sym in scanner.eligible_symbols():
         st = scanner.registry[sym]
+        raw = raw_ticks.get(sym)
         t = st.last_tick or {}
-        tick = _make_tick(sym, t)
+        tick = raw if (raw is not None and hasattr(raw, "symbol")) else _make_tick(sym, t)
         if tick is None or account is None:
             continue
         t0 = time.perf_counter()
