@@ -106,14 +106,17 @@ def test_registry_persistence_roundtrip(tmp_path):
 
 
 def test_rgc001_exposure_constant_is_shared_by_both_gates():
-    """RGC-001: MAX_TOTAL_EXPOSURE == 3 and every enforcement point reads the
-    single order_manager constant (policy + dispatch)."""
+    """Every enforcement point reads ONE shared engine-wide exposure constant
+    (policy + dispatch). Value: Mission-4 mandate interim = 1 ("keep stricter
+    until owner resolves" the 1-vs-3 conflict); see RGC-001 addendum in
+    docs/live_scalping/RISK_GOVERNANCE_DECISION_RECORD.md. On owner resolution
+    update the constant + this pin together."""
     from nexus_scalp.execution import order_manager as om
     from nexus_scalp.execution.lifecycle import dispatch as disp
 
-    assert om.MAX_TOTAL_EXPOSURE == 3
-    hard_max, total = disp._om_dispatch_symbols()
-    assert total == 3 and hard_max == om.HARD_MAX_LOTS
     from nexus_scalp.signals import policy as pol
 
-    assert pol.MAX_TOTAL_EXPOSURE == 3
+    assert pol.MAX_TOTAL_EXPOSURE == om.MAX_TOTAL_EXPOSURE  # single source of truth
+    assert om.MAX_TOTAL_EXPOSURE == 1  # interim stricter value (RGC-001 addendum)
+    hard_max, total = disp._om_dispatch_symbols()
+    assert total == om.MAX_TOTAL_EXPOSURE and hard_max == om.HARD_MAX_LOTS
