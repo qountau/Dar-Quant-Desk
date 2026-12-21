@@ -62,12 +62,20 @@ NEW   src/nexus_scalp/application/live/multi_scanner.py
 NEW   src/nexus_scalp/application/live/scanner_integration.py
 NEW   tests/unit/test_multi_instrument_scanner.py
 NEW   tests/unit/test_scanner_engine_interlink.py
+NEW   tests/unit/test_paper_close_race.py
+NEW   tests/unit/test_live_runtime_scenarios.py
 MOD   src/nexus_scalp/execution/order_manager.py      (RGC-001 cap 3 + BUG-240 sweep)
 MOD   src/nexus_scalp/signals/policy.py               (RGC-001 cap 3)
 MOD   src/nexus_scalp/application/live_engine.py       (_multi_scanner_cycle hook)
 MOD   tests/unit/test_agent11_execution_risk_forensic.py (RGC-001 rebase + isolation)
 MOD   tests/unit/test_agent12_execution_forensic.py       (RGC-001 rebase + isolation)
+MOD   src/nexus_scalp/adapters/paper/paper_adapter.py     (DL-009 atomic close claim)
 ```
+
+Mandatory-scenario coverage now in `test_live_runtime_scenarios.py` (6/6):
+partial fills, rejected orders + execution-ledger evidence, SL/TP single-
+credit, restart recovery (no double credit across restarts), scanner
+transient-failure recovery, decision dedup + expiry/re-arm.
 
 ## F. Defect ledger summary (full: DEFECT_LEDGER.md)
 Resolved: DL-001 (test rebase), DL-005 (BUG-240 sweep), DL-006 (split-brain cap).
