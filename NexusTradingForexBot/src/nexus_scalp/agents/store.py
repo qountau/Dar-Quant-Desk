@@ -72,15 +72,17 @@ CREATE TABLE IF NOT EXISTS tf_orders(
 );
 CREATE TABLE IF NOT EXISTS tf_fills(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  ts_utc TEXT NOT NULL, order_id INTEGER, ticket TEXT, symbol TEXT,
-  side TEXT, volume REAL, price REAL, sl REAL, tp REAL,
-  status TEXT NOT NULL, source TEXT NOT NULL
+  ts_utc TEXT NOT NULL, order_id INTEGER, decision_id INTEGER, ticket TEXT,
+  symbol TEXT, side TEXT, volume REAL, price REAL, sl REAL, tp REAL,
+  status TEXT NOT NULL, close_price REAL, realized_pnl REAL, closed_utc TEXT,
+  source TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tf_positions(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ts_utc TEXT NOT NULL, ticket TEXT, symbol TEXT, side TEXT,
   volume REAL, entry REAL, current REAL, sl REAL, tp REAL,
-  floating_pnl REAL, source TEXT NOT NULL
+  floating_pnl REAL, status TEXT DEFAULT 'OPEN', close_price REAL,
+  realized_pnl REAL, closed_utc TEXT, source TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS tf_equity(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +128,21 @@ class TradingFloorStore:
         self._conn.row_factory = sqlite3.Row
         with self._lock:
             self._conn.executescript(_SCHEMA)
+            # additive migrations for DBs created before these columns existed
+            for stmt in (
+                "ALTER TABLE tf_fills ADD COLUMN decision_id INTEGER",
+                "ALTER TABLE tf_fills ADD COLUMN close_price REAL",
+                "ALTER TABLE tf_fills ADD COLUMN realized_pnl REAL",
+                "ALTER TABLE tf_fills ADD COLUMN closed_utc TEXT",
+                "ALTER TABLE tf_positions ADD COLUMN status TEXT DEFAULT 'OPEN'",
+                "ALTER TABLE tf_positions ADD COLUMN close_price REAL",
+                "ALTER TABLE tf_positions ADD COLUMN realized_pnl REAL",
+                "ALTER TABLE tf_positions ADD COLUMN closed_utc TEXT",
+            ):
+                try:
+                    self._conn.execute(stmt)
+                except sqlite3.OperationalError:
+                    pass  # column already present
             self._conn.commit()
 
     # ---- generic helpers -------------------------------------------------
