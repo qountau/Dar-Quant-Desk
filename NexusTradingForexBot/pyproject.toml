@@ -98,7 +98,7 @@ target-version = "py311"
 # package or CI surface). Excluded from lint/format so transient probe
 # edits cannot break CI; src/, tests/, scripts/ and repo-root modules
 # remain fully covered.
-exclude = ["scratch", ".venv", "release", "artifacts", "_cleanup_hold_20260819"]
+exclude = ["scratch", ".venv", "release", "artifacts", "_cleanup_hold_20260819", "third_party"]
 
 [tool.ruff.format]
 # Byte-exact external spec fixtures: their content is pinned by an md5 issued
