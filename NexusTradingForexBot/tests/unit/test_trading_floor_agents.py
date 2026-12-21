@@ -230,3 +230,46 @@ def test_paper_adapter_multi_pair_isolation():
         t_xau = a.get_last_tick("XAUUSD")
         assert 50 < t_jpy.bid < 300
         assert 500 < t_xau.bid < 9000
+
+
+def test_execution_mode_gates(store):
+    """LIVE arming is mandate-gated: confirm phrase + fingerprint + runtime flag."""
+    from nexus_scalp.agents import execution_mode as em
+    from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
+    gw = FakeGateway()   # paper-mode gateway (mode PAPER)
+    mon = MonitorPortfolioAgent(gw, store)
+    # PAPER switch always works
+    r = em.set_mode(store, gw, mon, "PAPER")
+    assert r["ok"] is True and r["data"]["mode"] == "PAPER"
+    # MT5_DEMO on a non-MT5 gateway must be refused honestly
+    r = em.set_mode(store, gw, mon, "MT5_DEMO")
+    assert r["ok"] is False and r["error"] == ErrorCodes.MT5_NOT_CONNECTED
+    # LIVE without confirm phrase refused
+    r = em.set_mode(store, gw, mon, "LIVE", confirm_phrase="yes")
+    assert r["ok"] is False
+
+
+def test_backtest_lab_on_real_bars(store):
+    from nexus_scalp.agents.backtest import run_backtest
+    gw = FakeGateway()
+    r = run_backtest(gw, "EURUSD", "F7_BREAKOUT_RETEST", "M5", 220, store=store)
+    assert r["ok"] is True
+    assert r["verdict"] in ("REVIEWABLE_EDGE", "NOT_PROMOTABLE")
+    assert r["train"]["trades"] + r["oos"]["trades"] == r["full"]["trades"]
+    assert r["cost"]["class"] == "ASSUMPTION"   # honest cost label
+    # verdict gate honesty: OOS < 30 trades can never be REVIEWABLE_EDGE
+    if r["oos"]["trades"] < 30:
+        assert r["verdict"] == "NOT_PROMOTABLE"
+    rows = store.query("SELECT * FROM tf_backtests")
+    assert rows and rows[0]["symbol"] == "EURUSD"
+
+
+def test_backtest_refuses_without_bars():
+    from nexus_scalp.agents.backtest import run_backtest
+    class Down(FakeGateway):
+        class _St2:
+            connected = False; mode = "OFFLINE"; source = None; detail = "down"
+            def as_dict(self): return {"connected": False, "mode": "OFFLINE", "source": None, "detail": "down"}
+        status = _St2()
+    r = run_backtest(Down(), "EURUSD")
+    assert r["ok"] is False and r["error"] == ErrorCodes.MT5_NOT_CONNECTED

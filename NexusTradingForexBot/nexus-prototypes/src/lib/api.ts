@@ -60,6 +60,28 @@ export async function apiGet<T>(path: string): Promise<ApiEnvelope<T>> {
   }
 }
 
+export async function apiPost<T>(path: string, body: unknown): Promise<ApiEnvelope<T>> {
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const tok = nseToken();
+  if (tok) {
+    headers["X-NSE-Token"] = tok;
+    headers["Authorization"] = `Bearer ${tok}`;
+  }
+  try {
+    const res = await fetch(path, {
+      method: "POST", headers, cache: "no-store",
+      body: JSON.stringify(body),
+    });
+    try {
+      return (await res.json()) as ApiEnvelope<T>;
+    } catch {
+      return { ok: false, error: `HTTP_${res.status}` };
+    }
+  } catch (e) {
+    return { ok: false, error: "NETWORK_ERROR", detail: String(e) };
+  }
+}
+
 export async function apiGetText(path: string): Promise<ApiEnvelope<{ text: string }>> {
   const headers: Record<string, string> = {};
   const tok = nseToken();

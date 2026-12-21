@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Request
 from pydantic import BaseModel, Field
 
-from nexus_scalp.agents.contracts import ErrorCodes, error_envelope
+from nexus_scalp.agents.contracts import ErrorCodes, envelope, error_envelope
 from nexus_scalp.web.auth import require_web_auth
 
 _floor_cache: dict[str, Any] = {}
@@ -37,6 +37,20 @@ class SetupIn(BaseModel):
     tp: float
     setup_id: str | None = None
     lots: float | None = None
+
+
+class ModeIn(BaseModel):
+    mode: str
+    confirm_phrase: str | None = None
+    approve_fingerprint: bool = False
+
+
+class BacktestIn(BaseModel):
+    symbol: str
+    strategy: str = "F7_BREAKOUT_RETEST"
+    timeframe: str = "M5"
+    bars: int = 1000
+    cost_pips: float | None = None
 
 
 def install_agents_router(app) -> None:
@@ -265,6 +279,45 @@ def install_agents_router(app) -> None:
             lines.append(f"- `{e['ts_utc']}` **{e['agent']}/{e['action']}** — "
                          f"{e['status']} {e.get('detail') or ''}")
         return envelope({"markdown": "\n".join(lines)}, source=SOURCE_DB_RECORDED)
+
+    # ---- execution mode switch (owner-controlled, mandate-gated) --------------
+    @router.get("/execution/mode")
+    def execution_mode_get():
+        from nexus_scalp.agents import execution_mode as em
+        floor = get_floor()
+        return em.describe(floor.store, floor.gateway)
+
+    @router.post("/execution/mode")
+    def execution_mode_set(body: ModeIn):
+        from nexus_scalp.agents import execution_mode as em
+        floor = get_floor()
+        return em.set_mode(floor.store, floor.gateway, floor.monitor,
+                           body.mode.upper(), body.confirm_phrase,
+                           body.approve_fingerprint)
+
+    # ---- BACKTEST LAB (real bars from MT5 when connected) --------------------
+    @router.post("/backtest/run")
+    def backtest_run(body: BacktestIn):
+        from nexus_scalp.agents.backtest import run_backtest
+        floor = get_floor()
+        res = run_backtest(floor.gateway, body.symbol, body.strategy,
+                           body.timeframe, body.bars, body.cost_pips,
+                           store=floor.store)
+        if not res.get("ok"):
+            return error_envelope(res.get("error", "INTERNAL_ERROR"),
+                                  res.get("detail", "backtest failed"))
+        return envelope(res, source=res.get("source"))
+
+    @router.get("/backtest/results")
+    def backtest_results(limit: int = 20):
+        import json as _json
+        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope
+        rows = get_floor().store.query(
+            "SELECT * FROM tf_backtests ORDER BY id DESC LIMIT ?", (limit,))
+        out = []
+        for r in rows:
+            out.append({**_json.loads(r["result_json"] or "{}"), "id": r["id"]})
+        return envelope({"backtests": out}, source=SOURCE_DB_RECORDED)
 
     @router.post("/floor/run")
     def floor_run(execute: bool = True):

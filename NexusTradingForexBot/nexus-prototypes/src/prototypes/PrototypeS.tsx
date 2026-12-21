@@ -8,6 +8,7 @@ import {
 import { ROLE_COLORS, ReactorCanvas, Spectrogram } from "../hybrid";
 import { AgentOps } from "./AgentOps";
 import { MarketPanels, FeedBadge, useLiveFeed } from "./MarketPanels";
+import { FloorControls } from "./FloorControls";
 
 /** Trade Desk — the production dashboard surface: real engine floor + design system.
  *
@@ -608,6 +609,7 @@ export default function PrototypeS() {
       <AgentOps t={t} push={(agent, text, verdict) => push(agent, text, verdict as any)} openRisk={0} equity={10000} />
 
       {/* market panels: live-adaptive — queue · spreads · equity · regimes · daily report */}
+      <FloorControls t={t} />
       <MarketPanels t={t} push={(agent, text, verdict) => push(agent, text, verdict as any)} />
 
       {/* footer provenance */}

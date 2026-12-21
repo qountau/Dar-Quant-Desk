@@ -101,6 +101,11 @@ CREATE TABLE IF NOT EXISTS tf_daily_reviews(
   run_utc TEXT NOT NULL, metrics TEXT, failures TEXT,
   lessons_created INTEGER, notes TEXT
 );
+CREATE TABLE IF NOT EXISTS tf_backtests(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts_utc TEXT NOT NULL, symbol TEXT NOT NULL, strategy TEXT NOT NULL,
+  timeframe TEXT NOT NULL, bars INTEGER, source TEXT, result_json TEXT
+);
 CREATE TABLE IF NOT EXISTS tf_agent_state(
   agent TEXT NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL,
   updated_utc TEXT NOT NULL,
