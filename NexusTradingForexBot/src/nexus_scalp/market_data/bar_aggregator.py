@@ -159,6 +159,13 @@ class BarAggregator:
         # the first valid tick arrives; rebased by reseed() from broker bars.
         self._last_accepted_ts: datetime | None = None
 
+    def reset_tick_baseline(self) -> None:
+        """Re-base the monotonic accepted-tick clock (used when the broker
+        server-UTC offset is auto-corrected: stamps accepted under the old
+        offset would otherwise make corrected ticks look out-of-order and
+        drop them for hours — owner boot boot_83dccbdd3cff evidence)."""
+        self._last_accepted_ts = None
+
     def process_tick(self, tick: TickData) -> BarData | None:
         """
         Processes incoming tick and returns a completed BarData object if a boundary crossed.

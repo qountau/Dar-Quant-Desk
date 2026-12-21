@@ -118,7 +118,9 @@ def probe_broker_spelling(adapter: Any, canonical: str) -> str:
                     return cand
             except Exception:
                 continue
-    return cands[0] if cands else str(canonical)
+    # Nothing probed clean: trust the resolver result, else the canonical
+    # name — never an invented suffix.
+    return str(resolved) if resolved else str(canonical)
 
 
 def discover_universe(adapter: Any, config: Any | None = None) -> dict[str, Any]:

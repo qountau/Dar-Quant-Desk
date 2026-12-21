@@ -612,3 +612,60 @@ def test_three_instrument_same_runtime_e2e():
     assert len(stub._symbol_contexts) == 3
     ctxs = list(stub._symbol_contexts.values())
     assert ctxs[0].aggregator is not ctxs[1].aggregator  # isolation holds
+
+
+def test_component_symbols_use_broker_spelling_and_accept_broker_ticks():
+    """Regression (owner boot boot_83dccbdd3cff): canonical-created contexts
+    had canonical BarAggregator symbols and the fail-closed symbol guard
+    rejected broker-spelled ticks -> hot-path circuit trip. Components must
+    carry the BROKER spelling; context.symbol stays canonical for API."""
+    from datetime import UTC, datetime
+
+    stub = _boot_stub_engine(["EURUSD", "GBPUSD", "XAUUSD"])
+    stub._boot_symbol_contexts()
+    ctx = stub._ctx_for("EURUSD")
+    assert ctx.symbol == "EURUSD"  # canonical for API display
+    assert ctx.aggregator.symbol == "EURUSDm"  # broker spelling inside
+    assert ctx.feature_engine.symbol == "EURUSDm"
+    # A broker-spelled tick must pass the fail-closed symbol guard.
+    t = _Tick(
+        symbol="EURUSDm",
+        bid=1.1,
+        ask=1.1002,
+        last=1.1,
+        spread=0.0002,
+        timestamp=datetime.now(tz=UTC),
+        volume=1,
+        tick_volume=1,
+    )
+    ctx.aggregator.process_tick(t)  # must NOT raise ValueError
+    assert ctx.aggregator._last_accepted_ts is not None
+
+
+def test_reset_tick_baseline_reaccepts_corrected_ticks():
+    """Broker-offset auto-correction (owner boot boot_83dccbdd3cff): after a
+    re-baseline, ticks stamped under the new offset are accepted again."""
+    from datetime import UTC, datetime, timedelta
+
+    from nexus_scalp.market_data.bar_aggregator import BarAggregator
+
+    agg = BarAggregator(symbol="EURUSDm", timeframe_minutes=1)
+
+    def _t(ts):
+        return _Tick(
+            symbol="EURUSDm",
+            bid=1.1,
+            ask=1.1002,
+            last=1.1,
+            spread=0.0002,
+            timestamp=ts,
+            volume=1,
+            tick_volume=1,
+        )
+
+    now = datetime.now(tz=UTC)
+    agg.process_tick(_t(now))
+    assert agg.process_tick(_t(now - timedelta(minutes=30))) is None  # dropped as replay
+    agg.reset_tick_baseline()  # offset auto-corrected
+    agg.process_tick(_t(now - timedelta(minutes=30)))  # accepted after re-baseline
+    assert agg._last_accepted_ts is not None

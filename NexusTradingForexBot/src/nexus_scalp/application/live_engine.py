@@ -2468,6 +2468,27 @@ class LiveEngine:
                     "[SCANNER] universe governed",
                     **{k: gov.get(k) for k in ("discovered", "eligible", "catalog_hash")},
                 )
+            # History seeding SymPass: ONE unseeded approved instrument per
+            # cycle gets its broker reseed (H1/H4 warmup runs inside
+            # _resync_from_broker) — bounded so a 9-symbol 20k-bar seed burst
+            # never stalls the tick loop. The primary is seeded at boot.
+            try:
+                seeded = getattr(self, "_history_seeded_symbols", None)
+                if seeded is None:
+                    seeded = set()
+                    self._history_seeded_symbols = seeded
+                if self._primary_symbol:
+                    seeded.add(str(self._primary_symbol))
+                for _s in list(getattr(scanner, "allowlist", None) or []):
+                    _ctx = self._ctx_for(_s)
+                    _key = str(getattr(_ctx, "symbol", _s))
+                    if _key in seeded:
+                        continue
+                    await self._resync_from_broker(_s)
+                    seeded.add(_key)
+                    break  # exactly one per cycle
+            except Exception as _seed_err:
+                logger.error("[SCANNER] history seed failed", error=str(_seed_err))
             rep = await si.scan_and_feed(self, scanner)
             self._multi_scanner_last_report = rep
             period_ms = si.scan_period_ms(self, now=now_t)
@@ -2780,6 +2801,7 @@ class LiveEngine:
             except Exception:
                 pass
         if ctx is None:
+            from nexus_scalp.application.live.multi_symbol import probe_broker_spelling
             from nexus_scalp.application.live.symbol_context import SymbolContext
 
             # DEBUG: the boot proof line (canonical, one per instrument) is
@@ -2789,16 +2811,26 @@ class LiveEngine:
                 "[MULTI_SYMBOL] context created symbol=%s (isolated bars/features/regime/warmup)",
                 key,
             )
+            # Component symbols MUST be the BROKER spelling the terminal
+            # serves (EURUSDm): BarAggregator.process_tick has a fail-closed
+            # symbol-identity guard, and the scanner feeds broker-spelled
+            # ticks (owner boot boot_83dccbdd3cff regression). The
+            # context.symbol stays the lookup key (canonical) for API display.
+            broker_sym = probe_broker_spelling(getattr(self, "adapter", None), key)
             ctx = SymbolContext(
                 symbol=key,
-                aggregator=BarAggregator(symbol=key, timeframe_minutes=1),
+                aggregator=BarAggregator(symbol=broker_sym, timeframe_minutes=1),
                 feature_engine=ScalpFeatureEngine(
-                    symbol=key,
+                    symbol=broker_sym,
                     fvg_mitigation_sensitivity=self.config.algo.fvg_mitigation_sensitivity,
                     order_block_lookback_bars=self.config.algo.order_block_lookback_bars,
                 ),
-                regime_classifier=self._init_regime_classifier(symbol=key),
+                regime_classifier=self._init_regime_classifier(symbol=broker_sym),
             )
+            try:
+                ctx.scan.broker_symbol = broker_sym
+            except Exception:
+                pass
             self._symbol_contexts[key] = ctx
         return ctx
 
@@ -3339,15 +3371,21 @@ class LiveEngine:
             await asyncio.to_thread(self.adapter.get_historical_bars, symbol, "M1", chart_count)
             or []
         )
-        last_seeded = self.aggregator.reseed(hist_m1)
-        completed_resync = self.aggregator.get_completed_bars()
+        # Per-symbol routing (multi-symbol): reseed THIS instrument's
+        # aggregator (the primary's is the engine's own instance — identical
+        # behavior for single-symbol).
+        _ctx = self._ctx_for(symbol)
+        _agg = _ctx.aggregator
+        _feng = _ctx.feature_engine
+        last_seeded = _agg.reseed(hist_m1)
+        completed_resync = _agg.get_completed_bars()
         if completed_resync:
             self._warm_liquidity_from_bars(completed_resync, atr=1.5)
         if last_seeded is None:
             logger.warning("[RESYNC] SKIPPED reason=NO_BROKER_BARS")
             return
 
-        completed = self.aggregator.get_completed_bars()
+        completed = _agg.get_completed_bars()
         if completed:
             # Rebuild a bounded rolling feature window (causal, no lookahead).
             window = completed[-900:]
@@ -3359,7 +3397,7 @@ class LiveEngine:
                 ask=last.close + 0.20,
                 volume=last.tick_volume,
             )
-            fv = self.feature_engine.compute_from_bars(window, synthetic_tick)
+            fv = _feng.compute_from_bars(window, synthetic_tick)
             # BUG-185 PART-3: shared canonical record builder (see
             # _cold_start_warmup); refuses instead of fabricating.
             record = self._build_retrain_record(
@@ -3667,6 +3705,31 @@ class LiveEngine:
             # single-symbol behavior is byte-identical; every other instrument
             # runs on independent state and can never contaminate it.
             self._active_ctx = self._ctx_for(tick.symbol)
+            # Broker-offset auto-correction watch (owner boot
+            # boot_83dccbdd3cff): when the server-UTC offset is re-adopted,
+            # every aggregator's accepted-tick baseline is polluted by old-
+            # offset stamps — reset them all so corrected ticks are not
+            # dropped as out-of-order.
+            try:
+                from nexus_scalp.adapters.mt5.providers import _BROKER_OFFSET_AUTODETECT
+
+                _off = _BROKER_OFFSET_AUTODETECT.current_offset_minutes()
+                _seen_off = getattr(self, "_last_seen_broker_offset", None)
+                if _off is not None and _seen_off is not None and int(_off) != int(_seen_off):
+                    for _c in (self._symbol_contexts or {}).values():
+                        try:
+                            _c.aggregator.reset_tick_baseline()
+                        except Exception:
+                            pass
+                    logger.warning(
+                        "[TICK_BASELINE] reset all aggregators: broker offset changed %s -> %s",
+                        _seen_off,
+                        _off,
+                    )
+                if _off is not None:
+                    self._last_seen_broker_offset = int(_off)
+            except Exception:
+                pass
             # P1 seam L14: pre-policy stage (runtime-config sync, liquidity
             # warmup, regime classification + freshness stamps, position
             # management, lifecycle timeline, warmup gate) moved to
