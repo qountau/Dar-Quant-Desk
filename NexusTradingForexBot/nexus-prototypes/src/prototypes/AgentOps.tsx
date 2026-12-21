@@ -333,7 +333,7 @@ export function AgentOps({ t, push, openRisk, equity }: {
           {((learning as any)?.mistakes_and_corrections ?? (learning as any)?.lessons ?? []).slice(0, 3).map((m: any) => (
             <div key={`d-${m.id}`} style={{ display: "flex", gap: 6, fontSize: 7.4, padding: "3px 0", borderTop: `1px solid ${t.warn}44` }}>
               <span style={{ color: t.warn, fontWeight: 800 }}>DEFECT {m.id}</span>
-              <span style={{ color: t.dim, flex: 1 }}>{m.mistake.slice(0, 64)}…</span>
+              <span style={{ color: t.dim, flex: 1 }}>{(m.mistake ?? m.lesson ?? "").slice(0, 64)}…</span>
               <button onClick={() => copyDefect(`${m.mistake}\nroot cause: ${m.root_cause}\ncorrection: ${m.correction ?? ""}\nverified: ${m.verified_by ?? (m as any).verified ?? ""}`, m.id)}
                 style={{ fontSize: 6.8, cursor: "pointer", borderRadius: 6, padding: "2px 7px", fontWeight: 800,
                   background: `${t.warn}22`, border: `1px solid ${t.warn}66`, color: t.warn, whiteSpace: "nowrap" }}>

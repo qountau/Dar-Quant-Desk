@@ -447,8 +447,8 @@ export default function PrototypeD() {
               <div className="feed" style={{ maxHeight: 200 }}>
                 {feed.map((ev, i) => (
                   <div key={i} className={`feed-item ${i === 0 ? "fresh" : ""}`} style={{ padding: "6px 8px" }}>
-                    <div className="meta"><span>{ev.ts.slice(5, 16).replace("T", " ")}</span><span style={{ color: "var(--accent2)" }}>{ev.agent}</span></div>
-                    <div className="msg" style={{ fontSize: 9.5 }}>{ev.message.slice(0, 88)}</div>
+                    <div className="meta"><span>{String(ev.ts ?? "").slice(5, 16).replace("T", " ")}</span><span style={{ color: "var(--accent2)" }}>{ev.agent}</span></div>
+                    <div className="msg" style={{ fontSize: 9.5 }}>{String(ev.message ?? "").slice(0, 88)}</div>
                   </div>
                 ))}
               </div>

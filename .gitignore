@@ -1,6 +1,4 @@
-# ─────────────────────────────────────────────
 # Python
-# ─────────────────────────────────────────────
 .venv/
 venv/
 env/
@@ -16,18 +14,14 @@ build/
 dist/
 *.egg-info/
 
-# ─────────────────────────────────────────────
 # Node / Vite dashboard
-# ─────────────────────────────────────────────
 node_modules/
 nexus-prototypes/node_modules/
 nexus-prototypes/dist/
 .vite/
 *.tsbuildinfo
 
-# ─────────────────────────────────────────────
-# Secrets and local config — NEVER commit
-# ─────────────────────────────────────────────
+# Secrets and local config - NEVER commit
 .env
 .env.*
 !.env.example
@@ -38,9 +32,7 @@ pgpass.conf
 secrets/
 credentials/
 
-# ─────────────────────────────────────────────
 # Runtime artefacts, logs, databases
-# ─────────────────────────────────────────────
 logs/
 *.log
 *.db
@@ -54,10 +46,7 @@ gold_merge_backups/
 wu14_validation_output/
 scratch/
 
-# ─────────────────────────────────────────────
 # Large data / model binaries
-# (GitHub blocks files > 100 MB; these are almost always bigger)
-# ─────────────────────────────────────────────
 data/raw/*.parquet
 data/raw/*.csv
 *.parquet
@@ -68,9 +57,12 @@ artifacts/models/**/*.onnx
 *.pth
 *.onnx
 
-# ─────────────────────────────────────────────
+# Debug / local temp files (ours)
+NexusTradingForexBot/nexus-prototypes/openapi_authed.json
+NexusTradingForexBot/nexus-prototypes/snap.json
+NexusTradingForexBot/.handshake-full-v1
+
 # OS / editor noise
-# ─────────────────────────────────────────────
 .DS_Store
 Thumbs.db
 desktop.ini

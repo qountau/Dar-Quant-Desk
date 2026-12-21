@@ -123,7 +123,7 @@ function deriveAgents(events: RecEvent[], cursor: number): AgentVM[] {
     }
     if (a.id === currentAgent && cursor >= 0) {
       state = "RUNNING";
-      reason = `Processing recorded event: ${current?.kind} — ${current?.message.slice(0, 80)}`;
+      reason = `Processing recorded event: ${current?.kind} — ${(current?.message ?? "").slice(0, 80)}`;
     }
     if (a.id === "live-monitor") {
       state = "WAITING";

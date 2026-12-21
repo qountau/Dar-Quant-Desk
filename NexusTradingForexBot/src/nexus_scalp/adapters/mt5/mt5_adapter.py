@@ -699,6 +699,31 @@ class DirectMT5Adapter(IMT5Port):
             return self._symbol_name_of(by_name[substr[0]])
         return None
 
+    def _resolved_symbol(self, symbol: str) -> str:
+        raw = (symbol or '').strip()
+        if not raw:
+            return symbol
+        key = raw.upper()
+        cache = getattr(self, '_symbol_resolution_cache', None)
+        if cache is None:
+            cache = {}
+            self._symbol_resolution_cache = cache
+        if key in cache:
+            return cache[key]
+        resolved = None
+        try:
+            resolved = self.resolve_symbol(raw)
+        except Exception:
+            resolved = None
+        final = resolved or raw
+        cache[key] = final
+        if resolved and HAS_NATIVE_MT5 and mt5 is not None:
+            try:
+                mt5.symbol_select(resolved, True)
+            except Exception:
+                pass
+        return final
+
     def connection_state(self) -> MT5ConnectionState:
         """Real MT5 connection state (never derived from config)."""
         return self._conn_state
@@ -773,16 +798,17 @@ class DirectMT5Adapter(IMT5Port):
         if not self._connected:
             return SymbolSnapshot().as_error("symbol_info", None, "adapter not connected")
 
+        resolved_sym = self._resolved_symbol(symbol)
         raw_info, diag_info = run_mt5_call(
             "symbol_info",
-            lambda: mt5.symbol_info(symbol),
+            lambda: mt5.symbol_info(resolved_sym),
             mt5_module=mt5,
             context={"symbol": symbol},
         )
         self._record_call(diag_info)
         raw_tick, diag_tick = run_mt5_call(
             "symbol_info_tick",
-            lambda: mt5.symbol_info_tick(symbol),
+            lambda: mt5.symbol_info_tick(resolved_sym),
             mt5_module=mt5,
             context={"symbol": symbol},
         )
@@ -809,9 +835,10 @@ class DirectMT5Adapter(IMT5Port):
         if not self._connected:
             return BrokerTickSnapshot().as_error("symbol_info_tick", None, "adapter not connected")
 
+        resolved_sym = self._resolved_symbol(symbol)
         raw_tick, diag = run_mt5_call(
             "symbol_info_tick",
-            lambda: mt5.symbol_info_tick(symbol),
+            lambda: mt5.symbol_info_tick(resolved_sym),
             mt5_module=mt5,
             context={"symbol": symbol},
         )

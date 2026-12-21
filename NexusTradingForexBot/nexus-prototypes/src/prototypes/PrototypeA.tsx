@@ -57,7 +57,7 @@ export default function PrototypeA() {
                 <div className="why">{a.reason}</div>
                 <div className="foot">
                   <span>events: {a.eventsHandled}</span>
-                  <span>{a.lastKind.slice(0, 18)}</span>
+                  <span>{String(a.lastKind ?? "").slice(0, 18)}</span>
                 </div>
               </div>
             ))}
@@ -73,7 +73,7 @@ export default function PrototypeA() {
             {feed.map((ev, i) => (
               <div key={`${ev.ts}-${i}`} className={`feed-item ${i === 0 ? "fresh" : ""}`}>
                 <div className="meta">
-                  <span>{ev.ts.slice(0, 16).replace("T", " ")}</span>
+                  <span>{String(ev.ts ?? "").slice(0, 16).replace("T", " ")}</span>
                   <span style={{ color: "var(--accent2)" }}>{ev.agent}</span>
                   <span>{ev.kind}</span>
                   <span style={{ color: ev.status === "BLOCKED" ? "var(--bad)" : "var(--good)" }}>{ev.status}</span>

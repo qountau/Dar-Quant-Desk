@@ -146,7 +146,7 @@ export default function App() {
       </div>
 
       <div style={{ padding: "7px 18px 0", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <DataBadge cls="EXTERNAL_MARKET_DATA" label={`SOURCE: ${provenance.slice(0, 60)}`} />
+        <DataBadge cls="EXTERNAL_MARKET_DATA" label={`SOURCE: ${(provenance ?? "").slice(0, 60)}`} />
         <DataBadge cls="RECORDED_EVENT" label={`EVENTS: agents/bug_index.json · error_ledger · agent_handoffs · ledger (${events.length} records)`} />
         <DataBadge cls="MISSING" label="MT5 LIVE FEED: NOT CONNECTED (owner constraint)" />
         <input
