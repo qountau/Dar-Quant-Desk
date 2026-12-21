@@ -1,3 +1,4 @@
+import { loadIntel, loadReport, loadCandlesMap } from "../lib/api";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMarket, SessionState, InstrumentState } from "../market";
 import {
@@ -312,8 +313,8 @@ export default function PrototypeS() {
   const liveFeed = useLiveFeed();
 
   useEffect(() => {
-    void fetch("data/instrument_intel.json").then((r) => r.json()).then(setIntel).catch(() => setIntel(null));
-    void fetch("data/real_candles.json").then((r) => r.json()).then((d) => {
+    void loadIntel().then(({ intel }: { intel: Record<string, unknown> }) => setIntel(intel as never)).catch(() => setIntel(null));
+    void loadCandlesMap(["XAUUSD_M5","EURUSD_M5","USDJPY_M5","USDCAD_M5","USDCHF_M5","GBPUSD_M5","AUDUSD_M5"]).then(({ map: d }: { map: Record<string, number[][]> }) => {
       const out: Record<string, number[]> = {};
       for (const k of Object.keys(d)) if (k.endsWith("_M5")) out[k.replace("_M5", "")] = d[k].map((c: number[]) => c[4]);
       setCandles(out);

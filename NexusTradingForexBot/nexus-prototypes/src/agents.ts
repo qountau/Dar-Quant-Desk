@@ -9,6 +9,7 @@
  */
 import { create } from "zustand";
 
+import { loadEvents } from "./lib/api";
 export type AgentState =
   | "IDLE" | "QUEUED" | "RUNNING" | "WAITING" | "BLOCKED"
   | "DEGRADED" | "FAILED" | "RETRYING" | "COMPLETED" | "DISABLED";
@@ -149,9 +150,8 @@ export const useAgents = create<AgentsStore>((set, get) => ({
   maxStageSeen: 0,
 
   load: async () => {
-    const res = await fetch("/data/recorded_events.json");
-    const data = await res.json();
-    set({ events: data.events ?? [] });
+    const { events, __error } = await loadEvents();
+    set({ events: events ?? [] });
   },
 
   step: () => {

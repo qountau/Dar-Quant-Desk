@@ -1,3 +1,4 @@
+import { loadIntel, loadReport, loadCandlesMap } from "../lib/api";
 import React, { useEffect, useRef, useState } from "react";
 import { useMarket } from "../market";
 import { useAgents, eventStage } from "../agents";
@@ -23,8 +24,8 @@ function IntelPanel() {
   const [intel, setIntel] = useState<any>(null);
   const [serverReport, setServerReport] = useState<string>("");
   useEffect(() => {
-    void fetch("data/instrument_intel.json").then((r) => r.json()).then(setIntel).catch(() => setIntel(null));
-    void fetch("data/daily-report.md").then((r) => r.text()).then(setServerReport).catch(() => setServerReport(""));
+    void loadIntel().then(({ intel }: { intel: Record<string, unknown> }) => setIntel(intel as never)).catch(() => setIntel(null));
+    void loadReport().then((d: { text: string; __error?: string }) => setServerReport(d.__error ? `NOT_AVAILABLE (${d.__error})` : d.text)).catch(() => setServerReport(""));
   }, []);
   const profiles = intel?.profiles ?? {};
   const agentNote = "AGENT DESK NOTE — WU14 instrument research: 7 instruments fingerprinted from " +

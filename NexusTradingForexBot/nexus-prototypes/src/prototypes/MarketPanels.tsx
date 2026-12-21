@@ -1,3 +1,4 @@
+import { loadFeed, loadQueue, loadCurves, loadCandlesMap, loadReport, loadLearning } from "../lib/api";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import type { T } from "./AgentOps";
 
@@ -23,14 +24,17 @@ interface Feed { data_class: string; generated_utc: string; source: string; symb
 export function useLiveFeed() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [mode, setMode] = useState<"LIVE" | "SELF_TEST" | "SNAPSHOT">("SNAPSHOT");
+  const [errCode, setErrCode] = useState<string>("MT5_NOT_CONNECTED");
   const [checkedAt, setCheckedAt] = useState("");
   useEffect(() => {
     let alive = true;
     const poll = async () => {
+      let lastErr = "MT5_NOT_CONNECTED";
       try {
-        const r = await fetch(`data/live_market.json?t=${Date.now()}`, { cache: "no-store" });
-        if (r.ok) {
-          const j: Feed = await r.json();
+        const res = await loadFeed();
+        const j = res as unknown as Feed & { __error?: string };
+        if (j.__error) { lastErr = j.__error; }
+        if (!j.__error) {
           const age = (Date.now() - Date.parse(j.generated_utc)) / 1000;
           if (alive && j.symbols && age < 120) {
             setFeed(j);
@@ -42,6 +46,7 @@ export function useLiveFeed() {
       } catch { /* offline or absent — honest downgrade below */ }
       if (alive) {
         setFeed(null);
+        setErrCode(lastErr);
         setMode("SNAPSHOT");
         setCheckedAt(new Date().toLocaleTimeString("en-GB", { hour12: false }));
       }
@@ -50,12 +55,12 @@ export function useLiveFeed() {
     const iv = setInterval(poll, 5000);
     return () => { alive = false; clearInterval(iv); };
   }, []);
-  return { feed, mode, checkedAt };
+  return { feed, mode, checkedAt, errCode };
 }
 
-export function FeedBadge({ mode, checkedAt, t }: { mode: string; checkedAt: string; t: T }) {
+export function FeedBadge({ mode, checkedAt, t, errCode }: { mode: string; checkedAt: string; t: T; errCode?: string }) {
   const c = mode === "LIVE" ? t.ok : mode === "SELF_TEST" ? t.warn : t.chipSlate;
-  const label = mode === "LIVE" ? "LIVE · MT5 FEED" : mode === "SELF_TEST" ? "SELF-TEST · NOT MARKET DATA" : "SNAPSHOT · MT5 NOT CONNECTED";
+  const label = mode === "LIVE" ? "LIVE · MT5 FEED" : mode === "SELF_TEST" ? "SELF-TEST · NOT MARKET DATA" : `SNAPSHOT · ${errCode ?? "MT5_NOT_CONNECTED"}`;
   return (
     <span style={{ display: "inline-flex", alignItems: "center", gap: 5, fontSize: 7, fontWeight: 800,
       color: c, background: `${c}1c`, border: `1px solid ${c}55`, borderRadius: 20, padding: "2.5px 9px", whiteSpace: "nowrap" }}>
@@ -71,8 +76,7 @@ function DecisionQueue({ t, feedMode, push }: { t: T; feedMode: string; push: (a
   const [items, setItems] = useState<any[]>([]);
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   useEffect(() => {
-    void fetch("data/decision_queue.json").then((r) => r.json())
-      .then((d) => setItems(d.items ?? [])).catch(() => setItems([]));
+    void loadQueue().then((d: { items?: unknown[] }) => setItems((d.items ?? []) as never)).catch(() => setItems([]));
   }, []);
   const decide = (id: string, verdict: string) => {
     setDecisions((d) => ({ ...d, [id]: verdict }));
@@ -194,10 +198,10 @@ function SpreadCapture({ t, feed, feedMode }: { t: T; feed: Feed | null; feedMod
 function EquityRibbons({ t }: { t: T }) {
   const [curves, setCurves] = useState<any>(null);
   useEffect(() => {
-    void fetch("data/equity_curves.json").then((r) => r.json()).then(setCurves).catch(() => setCurves(null));
+    void loadCurves().then(setCurves).catch(() => setCurves(null));
   }, []);
   return (
-    <PanelBox t={t} title="◆ WALK-FORWARD EQUITY RIBBONS" sub="cumulative R from real bar replay · shaded = untouched OOS tail">
+    <PanelBox t={t} title="◆ EQUITY & WALK-FORWARD RIBBONS" sub="live account equity from DB · research curves appear after walk-forward runs">
       {curves ? curves.curves.map((c: any, i: number) => {
         const pts: number[] = c.points;
         const mx = Math.max(...pts, 0.1), mn = Math.min(...pts, 0);
@@ -211,7 +215,7 @@ function EquityRibbons({ t }: { t: T }) {
             <div style={{ display: "flex", gap: 7, fontSize: 7.5, alignItems: "baseline" }}>
               <b style={{ flex: 1 }}>{c.label}</b>
               <span style={{ color: t.dim, fontVariantNumeric: "tabular-nums" }}>{c.n_trades} trades</span>
-              <b style={{ color: c.final_R > 0 ? t.ok : t.bad, fontVariantNumeric: "tabular-nums" }}>{c.final_R > 0 ? "+" : ""}{c.final_R}R</b>
+              <b style={{ color: t.ok, fontVariantNumeric: "tabular-nums" }}>{c.unit === "USD" ? `$${Number(c.final_R).toFixed(2)}` : `${c.final_R > 0 ? "+" : ""}${c.final_R}R`}</b>
             </div>
             <svg width={W} height={H} style={{ display: "block", marginTop: 2 }}>
               <rect x={oosX} y={0} width={Math.max(0, W - oosX)} height={H} fill={`${t.accent2}18`} />
@@ -221,7 +225,7 @@ function EquityRibbons({ t }: { t: T }) {
                 style={{ strokeDasharray: 900, strokeDashoffset: 0, transition: "stroke-dashoffset .8s ease" }} />
             </svg>
             <div style={{ fontSize: 6.6, color: t.faint }}>
-              — train/validation · <span style={{ color: t.accent2 }}>┆ shaded = OOS (untouched)</span> · costs {c.cost.spread_pips}p ASSUMPTION
+              — {c.cost_class ?? "ASSUMPTION"} · <span style={{ color: t.accent2 }}>┆ shaded = OOS (untouched)</span> · {c.cost?.spread_pips != null ? `costs ${c.cost.spread_pips}p ASSUMPTION` : "costs: live spread capture panel"}
             </div>
           </div>
         );
@@ -235,11 +239,12 @@ function EquityRibbons({ t }: { t: T }) {
 function RegimeMap({ t, feed, feedMode }: { t: T; feed: Feed | null; feedMode: string }) {
   const [snap, setSnap] = useState<Record<string, number[]>>({});
   useEffect(() => {
-    void fetch("data/real_candles.json").then((r) => r.json()).then((d) => {
-      const out: Record<string, number[]> = {};
-      for (const k of Object.keys(d)) if (k.endsWith("_M5")) out[k.replace("_M5", "")] = d[k].map((c: number[]) => c[4]);
-      setSnap(out);
-    }).catch(() => setSnap({}));
+    void loadCandlesMap(["XAUUSD_M5", "EURUSD_M5", "USDJPY_M5", "USDCAD_M5", "USDCHF_M5", "GBPUSD_M5", "AUDUSD_M5"])
+      .then(({ map }: { map: Record<string, number[][]> }) => {
+        const out: Record<string, number[]> = {};
+        for (const k of Object.keys(map)) out[k.replace("_M5", "")] = map[k].map((c: number[]) => c[4]);
+        setSnap(out);
+      }).catch(() => setSnap({}));
   }, []);
   const rows = useMemo(() => {
     const regimeOf = (closes: number[]) => {
@@ -288,9 +293,9 @@ function DailyReport({ t, feedMode }: { t: T; feedMode: string }) {
   const [tab, setTab] = useState<"report" | "learn">("report");
   useEffect(() => {
     const load = () =>
-      void fetch(tab === "report" ? "data/daily-report.md" : "data/agent_learning.json")
-        .then((r) => (tab === "report" ? r.text() : r.json()))
-        .then((d) => setText(typeof d === "string" ? d : JSON.stringify(d.daily_review ?? d, null, 1)))
+      void (tab === "report"
+        ? loadReport().then((d: { text: string; __error?: string }) => setText(d.__error ? `report not available (${d.__error})` : d.text))
+        : loadLearning().then((d: Record<string, unknown>) => setText(JSON.stringify((d as any).daily_review ?? d, null, 1))))
         .catch(() => setText("report not available"));
     load();
     const iv = setInterval(load, 30000); // refresh-aware

@@ -1,3 +1,4 @@
+import { loadLearning, loadIntel } from "../lib/api";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMarket, SessionState, InstrumentState } from "../market";
 import {
@@ -147,8 +148,8 @@ export function AgentOps({ t, push, openRisk, equity }: {
   const intel = useRef<any>(null);
 
   useEffect(() => {
-    void fetch("data/agent_learning.json").then((r) => r.json()).then(setLearning).catch(() => setLearning(null));
-    void fetch("data/instrument_intel.json").then((r) => r.json()).then((d) => { intel.current = d; });
+    void loadLearning().then(setLearning).catch(() => setLearning(null));
+    void loadIntel().then(({ intel: d }: { intel: Record<string, unknown> }) => { intel.current = d; });
     // activity log: record REAL framework activity (fetches, engine cycles, renders)
     const log = (agent: string, action: string, method: string, status: string) =>
       setActivities((a) => [{ ts: new Date().toLocaleTimeString("en-GB", { hour12: false }), agent, action, method, status }, ...a].slice(0, 50));

@@ -165,6 +165,107 @@ def install_agents_router(app) -> None:
             "SELECT * FROM tf_events ORDER BY id DESC LIMIT ?", (limit,))
         return envelope({"events": rows}, source=SOURCE_DB_RECORDED)
 
+    # ---- market data (live bars/snapshot — replaces static candle/feed files) --
+    @router.get("/market/bars")
+    def market_bars(symbol: str = "EURUSD", timeframe: str = "M5", count: int = 250):
+        floor = get_floor()
+        bars = floor.gateway.bars(symbol, timeframe=timeframe, count=min(count, 5000))
+        if not bars:
+            st = floor.gateway.status
+            return error_envelope(
+                ErrorCodes.MT5_NOT_CONNECTED if not st.connected else ErrorCodes.NO_DATA,
+                f"no bars for {symbol} {timeframe}: {st.detail}",
+                extra={"symbol": symbol, "timeframe": timeframe})
+        from nexus_scalp.agents.contracts import envelope, now_iso
+        return envelope({"symbol": symbol, "timeframe": timeframe,
+                         "bars": bars, "count": len(bars)},
+                        source=floor.gateway.status.source)
+
+    @router.get("/market/snapshot")
+    def market_snapshot():
+        floor = get_floor()
+        st = floor.gateway.status
+        if not st.connected:
+            return error_envelope(ErrorCodes.MT5_NOT_CONNECTED,
+                                  f"snapshot needs live ticks: {st.detail}",
+                                  extra={"status": st.as_dict()})
+        from nexus_scalp.agents import ta as _ta
+        from nexus_scalp.agents.contracts import envelope, now_iso
+        syms = floor.scanner.watchlist
+        out = {}
+        for sym in syms:
+            t = floor.gateway.tick(sym)
+            if not t or t.get("bid") is None:
+                continue
+            bid, ask = float(t["bid"]), float(t.get("ask") or t["bid"])
+            out[sym] = {
+                "bid": bid, "ask": ask,
+                "spread_pips": round((ask - bid) / _ta.display_pip(sym), 2),
+                "point": _ta.display_pip(sym),
+                "ts_utc": now_iso(),
+            }
+        if not out:
+            return error_envelope(ErrorCodes.NO_DATA, "gateway returned no ticks")
+        return envelope({"symbols": out, "generated_utc": now_iso(),
+                         "data_class": "LIVE_TICK_FEED",
+                         "source_label": st.source}, source=st.source)
+
+    @router.get("/decisions/latest")
+    def decisions_latest(limit: int = 25):
+        floor = get_floor()
+        rows = floor.store.query(
+            "SELECT * FROM tf_risk_decisions ORDER BY id DESC LIMIT ?", (limit,))
+        if not rows:
+            return error_envelope(ErrorCodes.NO_DATA,
+                                  "no risk decisions recorded yet — run the floor")
+        import json as _json
+        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope
+        items = []
+        for r in rows:
+            sizing = _json.loads(r["sizing"] or "null")
+            items.append({
+                "instrument": r["symbol"], "family": "LIVE_GATE",
+                "action": "APPROVE_FOR_PAPER" if str(r["verdict"]).startswith("PASS")
+                          else "REJECTED_BY_RULES",
+                "state": "READY_FOR_OWNER" if r["verdict"] == "PASS"
+                         else ("PASS_WITH_UNVERIFIED" if r["verdict"] == "PASS_WITH_UNVERIFIED"
+                               else "NOT_READY"),
+                "stats": sizing or {}, "reason": r["verdict"],
+                "note": "", "costs": "captured from live spread when gateway connected",
+                "origin": f"tf_risk_decisions#{r['id']}",
+                "buttons": ["APPROVE FOR PAPER", "DEFER", "REJECT"],
+            })
+        return envelope({"queue_meta": {"generated_utc": rows[0]["ts_utc"],
+                                        "gate": "deterministic mandate rules"},
+                         "items": items}, source=SOURCE_DB_RECORDED)
+
+    @router.get("/report/daily")
+    def report_daily():
+        floor = get_floor()
+        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope, now_iso
+        reviews = floor.store.query(
+            "SELECT * FROM tf_daily_reviews ORDER BY id DESC LIMIT 1")
+        events = floor.store.query(
+            "SELECT * FROM tf_events ORDER BY id DESC LIMIT 15")
+        if not reviews and not events:
+            return error_envelope(ErrorCodes.NO_DATA,
+                                  "no daily-review/events yet — run "
+                                  "`nexus agents daily-review`")
+        lines = [f"# DAILY INTELLIGENCE REPORT — {now_iso()} (generated from DB)",
+                 "", "## Daily review", ""]
+        if reviews:
+            import json as _json
+            m = _json.loads(reviews[0]["metrics"] or "{}")
+            for k, v in m.items():
+                lines.append(f"- **{k}**: {v}")
+        else:
+            lines.append("_no daily review has run yet (NO_DATA, not invented)_")
+        lines += ["", "## Recent agent activity", ""]
+        for e in events:
+            lines.append(f"- `{e['ts_utc']}` **{e['agent']}/{e['action']}** — "
+                         f"{e['status']} {e.get('detail') or ''}")
+        return envelope({"markdown": "\n".join(lines)}, source=SOURCE_DB_RECORDED)
+
     @router.post("/floor/run")
     def floor_run(execute: bool = True):
         return get_floor().run_pass(execute=execute)

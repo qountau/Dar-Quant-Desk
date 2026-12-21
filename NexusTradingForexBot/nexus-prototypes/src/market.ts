@@ -1,3 +1,4 @@
+import { loadCandlesMap } from "./lib/api";
 /**
  * REAL MARKET ENGINE — drives every animation in the prototypes.
  *
@@ -265,9 +266,15 @@ export const useMarket = create<MarketStore>((set, get) => ({
 }));
 
 export async function loadMarketData(): Promise<void> {
-  const res = await fetch("/data/real_candles.json");
-  const raw = await res.json();
-  const prov = raw._provenance ?? {};
+  // LIVE engine bars via authenticated API (static /data/real_candles.json retired)
+  const { map: raw, __error } = await loadCandlesMap(
+    NAMES.flatMap((n) => [`${n}_M5`, `${n}_H1`]), 500);
+  const prov: { data_class: string; error: string | null; source: string; retrieved_utc: string } = {
+    data_class: __error ? "API_ERROR" : "LIVE_ENGINE_BARS",
+    error: __error ?? null,
+    source: "/api/agents/market/bars",
+    retrieved_utc: new Date().toISOString(),
+  };
   const instruments: Record<string, InstrumentState> = {};
   for (const name of NAMES) {
     const m5: Bar[] = (raw[`${name}_M5`] ?? []).map((b: number[]) => ({ t: b[0] * 1000, o: b[1], h: b[2], l: b[3], c: b[4] }));
