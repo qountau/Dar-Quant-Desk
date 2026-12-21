@@ -8,6 +8,7 @@ import PrototypeC from "./prototypes/PrototypeC";
 import PrototypeD from "./prototypes/PrototypeD";
 import PrototypeE from "./prototypes/PrototypeE";
 import PrototypeS from "./prototypes/PrototypeS";
+import ModeBar from "./ModeBar";
 
 type Proto = "A" | "B" | "C" | "D" | "E" | "S";
 
@@ -125,13 +126,15 @@ export default function App() {
         </div>
       </header>
 
+      <ModeBar />
+
       <div className="status-strip">
         <span className={liveLabel.cls}><span className="dot" />{liveLabel.text}</span>
         <span className="pill"><span className="dot" style={{ background: "var(--accent2)" }} />
           AGENT FEED = RECORDED EVENT PLAYBACK · ≠ LIVE
         </span>
         <span className="pill bad"><span className="dot" />
-          BROKER MUTATIONS: DENY-ALL · live_arming_enabled=FALSE · SHADOW/READ_ONLY
+          BROKER MUTATIONS: require LIVE mode + full arming gates (see the execution mode bar above)
         </span>
         <span className="pill warn"><span className="dot" />
           XAUUSD EXECUTION: DISABLED (research-only)

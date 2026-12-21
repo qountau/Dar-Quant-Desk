@@ -64,7 +64,7 @@ export function ExecutionModePanel({ t }: { t: T }) {
       </div>
       {mode !== "LIVE" && (
         <div style={{ display: "flex", gap: 6, marginBottom: 8 }}>
-          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder='type "ARM LIVE" to enable the LIVE button'
+          <input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder='type the exact arming phrase from your mandate'
             style={{ flex: 1, fontSize: 7.5, padding: "5px 8px", borderRadius: 6, border: `1px solid ${t.line}`, background: t.bg, color: t.text }} />
         </div>
       )}
@@ -83,7 +83,7 @@ export function ExecutionModePanel({ t }: { t: T }) {
       </div>
       {err && <div style={{ marginTop: 7, fontSize: 7.2, color: t.bad, fontWeight: 700 }}>{err}</div>}
       <div style={{ marginTop: 6, fontSize: 6.6, color: t.faint }}>
-        mandate gates: local approval + account fingerprint + typed ARM LIVE + owner runtime flag · every transition audited · nothing arms itself
+        mandate gates: local approval + account fingerprint + typed arming phrase + owner runtime flag · every transition audited · nothing arms itself
       </div>
     </div>
   );
