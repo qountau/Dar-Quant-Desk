@@ -16,3 +16,6 @@ Suite state after this cycle: `test_multi_instrument_scanner.py` 6/6 ·
 forensic files 37 passed / 2 failed (both residual failures = DL-002 fixture
 defect, one pre-existing at baseline). Never marked PASS; fixtures are labeled
 fixtures and never presented as broker activity.
+
+| DL-009 | **RESOLVED (2026-12-21)** | Paper adapter SLTP/manual close race: check->remove->credit was not atomic (probe showed double TP_HIT credit driving balance -228k). Fixed with `self._close_lock` + conditional claim (`any(ticket)` verify-and-remove under lock) in BOTH the SLTP close block and `close_position` full-close branch; `_closed_tickets` persisted dedup retained. Regression: `tests/unit/test_paper_close_race.py` (24-thread hammer + sequential double-close). |
+| DL-010 | **INFO (2026-12-21)** | 7 test files need optional deps `psycopg` (4) and `pynacl` (3) — dependency gap, not code defects. Installed in test env (`pip install psycopg[binary] pynacl`); Windows commissioning must include them in requirements. |

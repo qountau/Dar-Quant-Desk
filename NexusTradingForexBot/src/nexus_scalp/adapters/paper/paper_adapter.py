@@ -20,6 +20,7 @@ import contextlib
 import json
 import math
 import os
+import threading
 import random
 import tempfile
 from collections import deque
@@ -189,6 +190,7 @@ class PaperMT5Adapter(IMT5Port):
         self._symbol_steps: dict[str, float] = {}
         self._positions: list[Position] = []
         self._ticket_counter = 100001
+        self._close_lock = threading.Lock()  # DL-009: atomic close claim
         #: Task C: stress spread override (None = baseline 8-18c gold band).
         #: Installed by PaperStressSpread.install() or set_stress_spread();
         #: resolved per tick in _effective_spread_scale().
@@ -1440,11 +1442,13 @@ class PaperMT5Adapter(IMT5Port):
             ticket = int(pos.ticket)
             volume = float(pos.volume)
 
-            # Guarded single-credit close: remove the ticket from the live
-            # book BEFORE crediting, so a concurrent manual close_position()
-            # for the same ticket finds nothing and returns False (and vice
-            # versa — exactly one path can ever credit balance for a ticket).
-            self._positions = [p for p in self._positions if p.ticket != ticket]
+            # Guarded single-credit close (DL-009): claim the ticket under the
+            # close lock — a concurrent manual close_position() or a second
+            # SLTP evaluation can never credit balance for the same ticket.
+            with self._close_lock:
+                if not any(p.ticket == ticket for p in self._positions):
+                    continue
+                self._positions = [p for p in self._positions if p.ticket != ticket]
 
             # Credit via the SAME accounting primitives close_position() uses
             # (full-close branch): _realized_pnl + balance mutation +
@@ -2342,11 +2346,16 @@ class PaperMT5Adapter(IMT5Port):
                 self._persist_state()
             return True
 
-        # full close
+        # full close (DL-009: claim under the close lock — a concurrent SLTP
+        # or manual close of the same ticket can never double-credit)
         pnl = self._realized_pnl(target, close_price, float(target.volume))
-        self.balance = round(float(self.balance) + pnl, 2)
-        self._positions = [p for p in self._positions if p.ticket != ticket]
-        self._refresh_account()
+        with self._close_lock:
+            if not any(p.ticket == ticket for p in self._positions):
+                logger.warning("PAPER CLOSE IGNORED (already closed)", ticket=ticket)
+                return False
+            self.balance = round(float(self.balance) + pnl, 2)
+            self._positions = [p for p in self._positions if p.ticket != ticket]
+            self._refresh_account()
         # Record closed ticket so a restart never double-credits it.
         try:
             self._closed_tickets.add(int(ticket))
