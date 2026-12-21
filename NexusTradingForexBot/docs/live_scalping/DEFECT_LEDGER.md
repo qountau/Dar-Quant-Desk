@@ -1,0 +1,18 @@
+# DEFECT LEDGER — live-scalping branch (2026-12-21, uncommitted work)
+
+| ID | Severity | Status | Defect | Evidence |
+|---|---|---|---|---|
+| DL-001 | P1 | **RESOLVED** | 5 legacy tests encoded cap-1 exposure semantics | Rebased to RGC-001 boundary (3 allowed / 4th blocks, engine-wide, delta-based for fixture independence) |
+| DL-002 | P1 | OPEN (diagnosed) | **Paper fixture `_open_simulated_position` returns ticket=0 on repeat opens** — positions key on ticket 0 and overwrite each other; `close_position(0)` no-ops ("PAPER CLOSE FAILED (unknown ticket) ticket=0") | pytest log 2026-12-21 08:38; explains `test_duplicate_request_id_never_reaches_broker` (close no-ops → 2 positions remain) and residual `test_manual_close_tags` failure |
+| DL-003 | P2 | OPEN | Shared fixture state across tests in `test_agent11/12_execution_forensic` (module-scoped paper) — order-dependent outcomes | `assert (5,0) == (3,0)` with3 opens; tests made delta-based to compensate |
+| DL-004 | P2 | OPEN | **No request-id idempotency on the PRIMARY dispatch path** (`OrderManager.dispatch_order`); only hedge-path `execute_order` checks `_processed_orders` | `lifecycle/dispatch.py:189` guard exists only in `execute_order`; primary path can double-dispatch the same request_id. A clean fix is gated on DL-002 (shim attempt disturbed SAFE_MODE accounting via shared fixture; reverted) |
+| DL-005 | P1 | **RESOLVED** | BUG-240 residue: exposure count read identity-filtered cache only — cross-symbol positions invisible to the engine-wide gate | `count_total_exposure` now sweeps broker truth and takes the MAX (fail-closed) |
+| DL-006 | P1 | **RESOLVED** | Split-brain `MAX_TOTAL_EXPOSURE` (order_manager vs signals/policy both defined it) | Both now =3 per RGC-001; coupling test asserts equality |
+
+## RGC-001 status
+`MAX_TOTAL_EXPOSURE` 1→3 implemented in BOTH gates (order_manager.py + signals/policy.py);
+decision record: docs/live_scalping/RISK_GOVERNANCE_DECISION_RECORD.md.
+Suite state after this cycle: `test_multi_instrument_scanner.py` 6/6 ·
+forensic files 37 passed / 2 failed (both residual failures = DL-002 fixture
+defect, one pre-existing at baseline). Never marked PASS; fixtures are labeled
+fixtures and never presented as broker activity.
