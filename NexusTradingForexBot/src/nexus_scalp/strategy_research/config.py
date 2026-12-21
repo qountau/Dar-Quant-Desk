@@ -116,10 +116,7 @@ _ALLOWED_KEYS = {
     "risk_guard",
 }
 
-_ALLOWED_GUARD_KEYS = {
-    f
-    for f in RiskGuard.__dataclass_fields__
-}
+_ALLOWED_GUARD_KEYS = {f for f in RiskGuard.__dataclass_fields__}
 
 
 def load_config(path: Path | str) -> ResearchConfig:
@@ -146,7 +143,10 @@ def load_config(path: Path | str) -> ResearchConfig:
         if not isinstance(uni, list) or not all(isinstance(s, str) and s.isupper() for s in uni):
             raise ConfigError("research_universe must be a list of uppercase symbol strings")
         cfg.research_universe = uni
-    for tf_key, attr in (("entry_timeframes", "entry_timeframes"), ("context_timeframes", "context_timeframes")):
+    for tf_key, attr in (
+        ("entry_timeframes", "entry_timeframes"),
+        ("context_timeframes", "context_timeframes"),
+    ):
         if tf_key in raw:
             vals = raw[tf_key]
             if not isinstance(vals, list) or not all(isinstance(v, str) for v in vals):

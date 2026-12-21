@@ -99,9 +99,11 @@ class QueueManager:
                 continue
             claimed_at = info.get("claimed_at", "")
             try:
-                claimed_ts = datetime.strptime(claimed_at, "%Y%m%dT%H%M%S.%fZ").replace(
-                    tzinfo=timezone.utc
-                ).timestamp()
+                claimed_ts = (
+                    datetime.strptime(claimed_at, "%Y%m%dT%H%M%S.%fZ")
+                    .replace(tzinfo=timezone.utc)
+                    .timestamp()
+                )
             except Exception:
                 claimed_ts = 0.0
             if now - claimed_ts <= self.lease_seconds:
@@ -158,9 +160,7 @@ class QueueManager:
         ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         dest = self.rejected_dir / f"{claim_path.stem}_{code}_{ts}.json"
         os.rename(claim_path, dest)
-        (dest.with_suffix(".reason.txt")).write_text(
-            f"{code}\n{reason}\n", encoding="utf-8"
-        )
+        (dest.with_suffix(".reason.txt")).write_text(f"{code}\n{reason}\n", encoding="utf-8")
         for lease in claim_path.parent.glob(claim_path.stem + "*.lease.json"):
             lease.unlink(missing_ok=True)
         return dest

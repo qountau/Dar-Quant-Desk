@@ -357,9 +357,7 @@ class StrategyRegistry:
 
     def get_all_current_packages(self) -> List[Dict[str, Any]]:
         with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT package_json FROM strategies WHERE is_current=1"
-            ).fetchall()
+            rows = conn.execute("SELECT package_json FROM strategies WHERE is_current=1").fetchall()
         return [json.loads(r["package_json"]) for r in rows]
 
     def get_package(self, strategy_id: str, version: Optional[str] = None) -> Optional[Dict]:

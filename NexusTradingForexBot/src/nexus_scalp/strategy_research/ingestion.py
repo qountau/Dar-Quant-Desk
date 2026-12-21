@@ -57,7 +57,9 @@ class IngestionPipeline:
 
     # ---- single-file processing (on a CLAIMED path) ----
 
-    def _reject(self, claim_path: Path, result: Dict[str, Any], code: str, reason: str) -> Dict[str, Any]:
+    def _reject(
+        self, claim_path: Path, result: Dict[str, Any], code: str, reason: str
+    ) -> Dict[str, Any]:
         result["status"] = code
         result["errors"].append(reason)
         self.registry.log_rejection(
@@ -104,9 +106,7 @@ class IngestionPipeline:
         if migration is not None:
             result["migration"] = migration
         if not is_valid:
-            return self._reject(
-                claim_path, result, "SCHEMA_VALIDATION_FAILED", "\n".join(errors)
-            )
+            return self._reject(claim_path, result, "SCHEMA_VALIDATION_FAILED", "\n".join(errors))
 
         fingerprint = self.fingerprinter.fingerprint(package)
         result["fingerprint"] = fingerprint
@@ -143,7 +143,9 @@ class IngestionPipeline:
             result["status"] = "RESEARCH_CANDIDATE"
             result["errors"].append("Version already registered (idempotent skip)")
             result["processed_path"] = str(
-                self.queue.complete(claim_path, package["strategy_id"], package["strategy_version"], sha)
+                self.queue.complete(
+                    claim_path, package["strategy_id"], package["strategy_version"], sha
+                )
             )
             result["success"] = True
             return result
@@ -168,7 +170,9 @@ class IngestionPipeline:
         result["dispatch_outbox_id"] = outbox_id
 
         result["processed_path"] = str(
-            self.queue.complete(claim_path, package["strategy_id"], package["strategy_version"], sha)
+            self.queue.complete(
+                claim_path, package["strategy_id"], package["strategy_version"], sha
+            )
         )
         result["status"] = "RESEARCH_CANDIDATE"
         result["success"] = True

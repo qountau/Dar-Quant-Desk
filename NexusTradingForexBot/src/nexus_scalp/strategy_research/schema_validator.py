@@ -87,8 +87,7 @@ class SchemaValidator:
         # (name + timeframe present in `indicators`). Lowercase snake_case refs
         # are strategy-defined level refs (resolved at implementation time).
         declared = {
-            (ind.get("name"), ind.get("timeframe"))
-            for ind in package.get("indicators", [])
+            (ind.get("name"), ind.get("timeframe")) for ind in package.get("indicators", [])
         }
         for kind in ("entry_rules", "exit_rules"):
             for rule in package.get(kind, []):

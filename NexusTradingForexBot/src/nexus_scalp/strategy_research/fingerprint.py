@@ -103,8 +103,10 @@ class StrategyFingerprinter:
             return out
         if isinstance(obj, list):
             items = [self._canonicalize(x, sort_lists) for x in obj]
-            if sort_lists and items and all(
-                isinstance(x, (dict, str, int, float, bool)) for x in items
+            if (
+                sort_lists
+                and items
+                and all(isinstance(x, (dict, str, int, float, bool)) for x in items)
             ):
                 return sorted(items, key=_sort_key)
             return items

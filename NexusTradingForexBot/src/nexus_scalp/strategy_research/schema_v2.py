@@ -115,9 +115,7 @@ def _indicator_schema() -> Dict[str, Any]:
                             "type": "object",
                             "required": list(params.keys()),
                             "additionalProperties": {"type": ["number", "integer"]},
-                            "properties": {
-                                k: {"type": t} for k, t in params.items()
-                            },
+                            "properties": {k: {"type": t} for k, t in params.items()},
                         }
                     }
                 },
@@ -200,7 +198,10 @@ def build_schema() -> Dict[str, Any]:
             "schema_version": {"const": SCHEMA_VERSION_V2},
             "strategy_id": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9._\-]{2,63}$"},
             "strategy_name": {"type": "string", "minLength": 1, "maxLength": 120},
-            "strategy_version": {"type": "string", "pattern": r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,31}$"},
+            "strategy_version": {
+                "type": "string",
+                "pattern": r"^[A-Za-z0-9][A-Za-z0-9._\-]{0,31}$",
+            },
             "research_run_id": {"type": "string", "minLength": 1, "maxLength": 120},
             "created_at": {"type": "string", "format": "date-time"},
             "strategy_family": {
@@ -248,7 +249,11 @@ def build_schema() -> Dict[str, Any]:
                 "additionalProperties": False,
                 "required": ["entry", "context"],
                 "properties": {
-                    "entry": {"type": "array", "minItems": 1, "items": {"type": "string", "enum": ["M1", "M5"]}},
+                    "entry": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "string", "enum": ["M1", "M5"]},
+                    },
                     "context": {
                         "type": "array",
                         "minItems": 1,
@@ -266,7 +271,14 @@ def build_schema() -> Dict[str, Any]:
                         "minItems": 1,
                         "items": {
                             "type": "string",
-                            "enum": ["asian", "london", "new_york", "london_ny_overlap", "sydney", "all"],
+                            "enum": [
+                                "asian",
+                                "london",
+                                "new_york",
+                                "london_ny_overlap",
+                                "sydney",
+                                "all",
+                            ],
                         },
                     },
                     "timezone": {"const": "Africa/Dar_es_Salaam"},
@@ -277,7 +289,10 @@ def build_schema() -> Dict[str, Any]:
                             "additionalProperties": False,
                             "required": ["start", "end"],
                             "properties": {
-                                "start": {"type": "string", "pattern": r"^([01]\d|2[0-3]):[0-5]\d$"},
+                                "start": {
+                                    "type": "string",
+                                    "pattern": r"^([01]\d|2[0-3]):[0-5]\d$",
+                                },
                                 "end": {"type": "string", "pattern": r"^([01]\d|2[0-3]):[0-5]\d$"},
                             },
                         },
@@ -294,13 +309,27 @@ def build_schema() -> Dict[str, Any]:
                         "minItems": 1,
                         "items": {
                             "type": "string",
-                            "enum": ["trending", "ranging", "high_volatility", "low_volatility", "any"],
+                            "enum": [
+                                "trending",
+                                "ranging",
+                                "high_volatility",
+                                "low_volatility",
+                                "any",
+                            ],
                         },
                     },
                     "adx_min": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
                     "adx_max": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
-                    "atr_percentile_min": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
-                    "atr_percentile_max": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+                    "atr_percentile_min": {
+                        "type": ["number", "null"],
+                        "minimum": 0,
+                        "maximum": 100,
+                    },
+                    "atr_percentile_max": {
+                        "type": ["number", "null"],
+                        "minimum": 0,
+                        "maximum": 100,
+                    },
                 },
             },
             "indicators": {"type": "array", "minItems": 1, "items": _indicator_schema()},
@@ -311,7 +340,10 @@ def build_schema() -> Dict[str, Any]:
                 "additionalProperties": False,
                 "required": ["type", "value"],
                 "properties": {
-                    "type": {"type": "string", "enum": ["fixed_pips", "atr_multiple", "structure", "percentage", "none"]},
+                    "type": {
+                        "type": "string",
+                        "enum": ["fixed_pips", "atr_multiple", "structure", "percentage", "none"],
+                    },
                     "value": {"type": ["number", "null"]},
                     "atr_period": {"type": ["integer", "null"], "minimum": 1},
                     "structure_lookback": {"type": ["integer", "null"], "minimum": 1},
@@ -325,7 +357,14 @@ def build_schema() -> Dict[str, Any]:
                 "properties": {
                     "type": {
                         "type": "string",
-                        "enum": ["fixed_pips", "atr_multiple", "risk_reward", "structure", "trailing", "none"],
+                        "enum": [
+                            "fixed_pips",
+                            "atr_multiple",
+                            "risk_reward",
+                            "structure",
+                            "trailing",
+                            "none",
+                        ],
                     },
                     "value": {"type": ["number", "null"]},
                     "risk_reward_ratio": {"type": ["number", "null"], "minimum": 0.1},
@@ -459,7 +498,10 @@ def build_schema() -> Dict[str, Any]:
                     "allow_hedging": {"type": "boolean"},
                     "order_types": {
                         "type": "array",
-                        "items": {"type": "string", "enum": ["market", "limit", "stop", "stop_limit"]},
+                        "items": {
+                            "type": "string",
+                            "enum": ["market", "limit", "stop", "stop_limit"],
+                        },
                     },
                 },
             },
@@ -489,7 +531,14 @@ def build_schema() -> Dict[str, Any]:
             "backtest_requirements": {
                 "type": "object",
                 "additionalProperties": False,
-                "required": ["walk_forward", "out_of_sample_locked", "realistic_costs", "min_trades", "regime_analysis", "monte_carlo"],
+                "required": [
+                    "walk_forward",
+                    "out_of_sample_locked",
+                    "realistic_costs",
+                    "min_trades",
+                    "regime_analysis",
+                    "monte_carlo",
+                ],
                 "properties": {
                     "walk_forward": {"const": True},
                     "out_of_sample_locked": {"const": True},
@@ -520,7 +569,10 @@ def build_schema() -> Dict[str, Any]:
                     "collection_method": {"type": "string", "minLength": 1},
                     "broker": {"type": ["string", "null"]},
                     "collection_window": {"type": ["string", "null"]},
-                    "authenticity": {"type": "string", "enum": ["authentic", "synthetic", "unknown"]},
+                    "authenticity": {
+                        "type": "string",
+                        "enum": ["authentic", "synthetic", "unknown"],
+                    },
                     "notes": {"type": "string"},
                 },
             },
@@ -531,7 +583,10 @@ def build_schema() -> Dict[str, Any]:
                     "additionalProperties": False,
                     "required": ["type", "citation"],
                     "properties": {
-                        "type": {"type": "string", "enum": ["web", "paper", "internal", "observation", "other"]},
+                        "type": {
+                            "type": "string",
+                            "enum": ["web", "paper", "internal", "observation", "other"],
+                        },
                         "citation": {"type": "string"},
                         "url": {"type": ["string", "null"]},
                         "notes": {"type": "string"},
@@ -570,7 +625,10 @@ def build_schema() -> Dict[str, Any]:
                 "required": ["max_parameters_to_optimize"],
                 "properties": {
                     "max_parameters_to_optimize": {"type": "integer", "minimum": 0},
-                    "forbidden_overfitting_practices": {"type": "array", "items": {"type": "string"}},
+                    "forbidden_overfitting_practices": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                    },
                 },
             },
             "version_history": {
@@ -615,19 +673,47 @@ def build_schema() -> Dict[str, Any]:
             },
             "backtest_status": {
                 "type": "string",
-                "enum": ["UNTESTED", "PENDING", "RUNNING", "PASSED", "FAILED", "INCONCLUSIVE", "BLOCKED_DATA_UNAVAILABLE", "NOT_APPLICABLE"],
+                "enum": [
+                    "UNTESTED",
+                    "PENDING",
+                    "RUNNING",
+                    "PASSED",
+                    "FAILED",
+                    "INCONCLUSIVE",
+                    "BLOCKED_DATA_UNAVAILABLE",
+                    "NOT_APPLICABLE",
+                ],
             },
             "out_of_sample_status": {
                 "type": "string",
-                "enum": ["UNTESTED", "PENDING", "PASSED", "FAILED", "BLOCKED_DATA_UNAVAILABLE", "NOT_APPLICABLE"],
+                "enum": [
+                    "UNTESTED",
+                    "PENDING",
+                    "PASSED",
+                    "FAILED",
+                    "BLOCKED_DATA_UNAVAILABLE",
+                    "NOT_APPLICABLE",
+                ],
             },
             "robustness_status": {
                 "type": "string",
-                "enum": ["UNTESTED", "PENDING", "PASSED", "FAILED", "BLOCKED_DATA_UNAVAILABLE", "NOT_APPLICABLE"],
+                "enum": [
+                    "UNTESTED",
+                    "PENDING",
+                    "PASSED",
+                    "FAILED",
+                    "BLOCKED_DATA_UNAVAILABLE",
+                    "NOT_APPLICABLE",
+                ],
             },
             "governance_status": {
                 "type": "string",
-                "enum": ["NOT_STARTED", "GOVERNANCE_REVIEW_PENDING", "OWNER_APPROVAL_REQUIRED", "REJECTED"],
+                "enum": [
+                    "NOT_STARTED",
+                    "GOVERNANCE_REVIEW_PENDING",
+                    "OWNER_APPROVAL_REQUIRED",
+                    "REJECTED",
+                ],
             },
             "promotion_status": {
                 "type": "string",
@@ -702,7 +788,9 @@ def migrate_v1_to_v2(package: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str,
             nr = dict(r)
             if "evaluation" not in nr:
                 nr["evaluation"] = "candle_close"
-                record["defaults_added"].append(f"{kind}[{nr.get('id', '?')}].evaluation=candle_close")
+                record["defaults_added"].append(
+                    f"{kind}[{nr.get('id', '?')}].evaluation=candle_close"
+                )
             op = nr.get("operator")
             if op in V1_OPERATOR_SYNONYMS:
                 nr["operator"] = V1_OPERATOR_SYNONYMS[op]
@@ -766,7 +854,13 @@ def migrate_v1_to_v2(package: Dict[str, Any]) -> Tuple[Dict[str, Any], Dict[str,
         record["enum_mappings"]["promotion_status"] = {old: out["promotion_status"]}
     if out.get("backtest_status") == "UNTESTED":
         pass  # same enum
-    if out.get("out_of_sample_status") in ("UNTESTED", "PENDING", "PASSED", "FAILED", "NOT_APPLICABLE"):
+    if out.get("out_of_sample_status") in (
+        "UNTESTED",
+        "PENDING",
+        "PASSED",
+        "FAILED",
+        "NOT_APPLICABLE",
+    ):
         pass
 
     # Labels: keep only v2-known labels, record drops.

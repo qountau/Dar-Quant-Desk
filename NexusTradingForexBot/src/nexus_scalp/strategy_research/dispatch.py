@@ -59,7 +59,10 @@ class ResearchDispatcher:
                 "session_conditions": package.get("session_conditions", {}),
                 "regime_requirements": package.get("regime_requirements", {}),
             },
-            entry_logic={"rules": package.get("entry_rules", []), "indicators": package.get("indicators", [])},
+            entry_logic={
+                "rules": package.get("entry_rules", []),
+                "indicators": package.get("indicators", []),
+            },
             exit_logic={
                 "rules": package.get("exit_rules", []),
                 "stop_loss": package.get("stop_loss"),
@@ -83,7 +86,9 @@ class ResearchDispatcher:
                 "summary": package.get("research_hypothesis", "")[:2000],
                 "ts_utc": package.get("created_at"),
                 "source": "strategy_research_ingestion",
-                "source_url": (package.get("ingestion_metadata") or {}).get("original_archive_path"),
+                "source_url": (package.get("ingestion_metadata") or {}).get(
+                    "original_archive_path"
+                ),
             }
         ]
         for src in package.get("research_sources", [])[:10]:
@@ -131,14 +136,22 @@ class ResearchDispatcher:
 
         # 2. Research preparation: implementation artifact or explicit blocker.
         self.registry.update_status(
-            row["strategy_id"], row["strategy_version"], "research", "IMPLEMENTATION_PENDING",
-            reason="research dispatcher consumed candidate", actor="research_dispatcher",
+            row["strategy_id"],
+            row["strategy_version"],
+            "research",
+            "IMPLEMENTATION_PENDING",
+            reason="research dispatcher consumed candidate",
+            actor="research_dispatcher",
         )
         result = compile_implementation(package)
         if isinstance(result, ImplementationBlocker):
             self.registry.update_status(
-                row["strategy_id"], row["strategy_version"], "research", "BLOCKED_IMPLEMENTATION",
-                reason="; ".join(result.reasons)[:500], actor="research_dispatcher",
+                row["strategy_id"],
+                row["strategy_version"],
+                "research",
+                "BLOCKED_IMPLEMENTATION",
+                reason="; ".join(result.reasons)[:500],
+                actor="research_dispatcher",
             )
             self.registry.mark_outbox(row["id"], "ACKED")
             out["events"].append("BLOCKED_IMPLEMENTATION")
@@ -147,8 +160,12 @@ class ResearchDispatcher:
 
         self.artifacts[(row["strategy_id"], row["strategy_version"])] = result
         self.registry.update_status(
-            row["strategy_id"], row["strategy_version"], "research", "IMPLEMENTATION_READY",
-            reason=f"artifact {result.artifact_id}", actor="research_dispatcher",
+            row["strategy_id"],
+            row["strategy_version"],
+            "research",
+            "IMPLEMENTATION_READY",
+            reason=f"artifact {result.artifact_id}",
+            actor="research_dispatcher",
         )
         # 3. Sequential dispatch: only now does backtest work become eligible.
         bt_payload = {
@@ -203,37 +220,59 @@ class BacktestDispatcher:
             "strategy_version": row["strategy_version"],
             "events": [],
         }
-        payload = _json.loads(row["payload_json"]) if isinstance(row["payload_json"], str) else row["payload_json"]
+        payload = (
+            _json.loads(row["payload_json"])
+            if isinstance(row["payload_json"], str)
+            else row["payload_json"]
+        )
         package = self.registry.get_package(row["strategy_id"], row["strategy_version"])
 
         # Eligibility: prepared artifact + IMPLEMENTATION_READY (D12).
         snap = self.registry.get_status_snapshot(row["strategy_id"], row["strategy_version"])
         if snap.get("research_status") != "IMPLEMENTATION_READY":
-            self.registry.mark_outbox(row["id"], "DLQ", "not eligible: research_status != IMPLEMENTATION_READY")
+            self.registry.mark_outbox(
+                row["id"], "DLQ", "not eligible: research_status != IMPLEMENTATION_READY"
+            )
             out["events"].append("NOT_ELIGIBLE_DLQ")
             return out
 
         # Eligible -> PENDING (queued for an authentic-data run); research
         # track advances IMPLEMENTATION_READY -> BACKTEST_PENDING.
         self.registry.update_status(
-            row["strategy_id"], row["strategy_version"], "research", "BACKTEST_PENDING",
-            reason="backtest dispatch started", actor="backtest_dispatcher",
+            row["strategy_id"],
+            row["strategy_version"],
+            "research",
+            "BACKTEST_PENDING",
+            reason="backtest dispatch started",
+            actor="backtest_dispatcher",
         )
         self.registry.update_status(
-            row["strategy_id"], row["strategy_version"], "backtest", "PENDING",
-            reason="eligible; queued for backtest", actor="backtest_dispatcher",
+            row["strategy_id"],
+            row["strategy_version"],
+            "backtest",
+            "PENDING",
+            reason="eligible; queued for backtest",
+            actor="backtest_dispatcher",
         )
 
         # Authentic data gate: no authentic data -> honest blocker, never fake.
         available, provenance = self._data_probe()
         if not available:
             self.registry.update_status(
-                row["strategy_id"], row["strategy_version"], "backtest", "BLOCKED_DATA_UNAVAILABLE",
-                reason=f"authentic data unavailable: {provenance}", actor="backtest_dispatcher",
+                row["strategy_id"],
+                row["strategy_version"],
+                "backtest",
+                "BLOCKED_DATA_UNAVAILABLE",
+                reason=f"authentic data unavailable: {provenance}",
+                actor="backtest_dispatcher",
             )
             self.registry.update_status(
-                row["strategy_id"], row["strategy_version"], "research", "BLOCKED_DATA_UNAVAILABLE",
-                reason=f"authentic data unavailable: {provenance}", actor="backtest_dispatcher",
+                row["strategy_id"],
+                row["strategy_version"],
+                "research",
+                "BLOCKED_DATA_UNAVAILABLE",
+                reason=f"authentic data unavailable: {provenance}",
+                actor="backtest_dispatcher",
             )
             self.registry.mark_outbox(row["id"], "ACKED")
             out["events"].append(f"BLOCKED_DATA_UNAVAILABLE:{provenance}")
@@ -247,24 +286,36 @@ class BacktestDispatcher:
             if engine is None:
                 engine = _default_backtest_runner
             self.registry.update_status(
-                row["strategy_id"], row["strategy_version"], "backtest", "RUNNING",
-                reason="real engine dispatched", actor="backtest_dispatcher",
+                row["strategy_id"],
+                row["strategy_version"],
+                "backtest",
+                "RUNNING",
+                reason="real engine dispatched",
+                actor="backtest_dispatcher",
             )
             result = engine(package, payload)
             verdict = str(result.get("verdict", "INCONCLUSIVE")).upper()
             if verdict not in {"PASSED", "FAILED", "INCONCLUSIVE"}:
                 verdict = "INCONCLUSIVE"
             self.registry.update_status(
-                row["strategy_id"], row["strategy_version"], "backtest", verdict,
-                reason=str(result.get("summary", ""))[:500], actor="backtest_dispatcher",
+                row["strategy_id"],
+                row["strategy_version"],
+                "backtest",
+                verdict,
+                reason=str(result.get("summary", ""))[:500],
+                actor="backtest_dispatcher",
             )
             self.registry.mark_outbox(row["id"], "ACKED")
             out["events"].append(f"BACKTEST_RESULT:{verdict}")
             out["result"] = result
         except Exception as exc:
             self.registry.update_status(
-                row["strategy_id"], row["strategy_version"], "backtest", "FAILED",
-                reason=f"engine error: {exc}", actor="backtest_dispatcher",
+                row["strategy_id"],
+                row["strategy_version"],
+                "backtest",
+                "FAILED",
+                reason=f"engine error: {exc}",
+                actor="backtest_dispatcher",
             )
             self.registry.mark_outbox(row["id"], "FAILED", str(exc))
             out["events"].append(f"ENGINE_ERROR:{exc}")

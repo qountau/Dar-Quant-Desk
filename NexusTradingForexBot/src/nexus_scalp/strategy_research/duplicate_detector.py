@@ -154,8 +154,7 @@ class DuplicateDetector:
                 matched_fingerprint=self.fingerprinter.fingerprint(best_match),
                 similarity_score=best_sim,
                 reason=(
-                    f"Near-duplicate (similarity={best_sim:.3f}) of "
-                    f"{best_match.get('strategy_id')}"
+                    f"Near-duplicate (similarity={best_sim:.3f}) of {best_match.get('strategy_id')}"
                 ),
             )
 

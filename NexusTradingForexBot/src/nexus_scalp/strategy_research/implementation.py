@@ -36,21 +36,19 @@ class ImplementationBlocker:
 
 
 def _level_ref(name: str) -> bool:
-    return (
-        name.islower()
-        and name.replace("_", "").replace(".", "").isalnum()
-    )
+    return name.islower() and name.replace("_", "").replace(".", "").isalnum()
 
 
-def compile_implementation(package: Dict[str, Any]) -> ImplementationArtifact | ImplementationBlocker:
+def compile_implementation(
+    package: Dict[str, Any],
+) -> ImplementationArtifact | ImplementationBlocker:
     sid = package["strategy_id"]
     ver = package["strategy_version"]
     reasons: List[str] = []
     level_refs: List[str] = []
 
     declared = {
-        (ind.get("name"), ind.get("timeframe")): ind
-        for ind in package.get("indicators", [])
+        (ind.get("name"), ind.get("timeframe")): ind for ind in package.get("indicators", [])
     }
 
     def check_operand(kind: str, rule: Dict[str, Any], side: str, val: Any) -> None:
@@ -77,7 +75,9 @@ def compile_implementation(package: Dict[str, Any]) -> ImplementationArtifact | 
         for rule in package.get(kind, []):
             op = rule.get("operator")
             if op not in RULE_SEMANTICS:
-                reasons.append(f"{kind}[{rule.get('id', '?')}]: operator '{op}' has no defined semantics")
+                reasons.append(
+                    f"{kind}[{rule.get('id', '?')}]: operator '{op}' has no defined semantics"
+                )
                 continue
             check_operand(kind, rule, "left", rule.get("left"))
             check_operand(kind, rule, "right", rule.get("right"))
