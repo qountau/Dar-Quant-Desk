@@ -112,6 +112,15 @@ def _nexus_root(
 # so the spec surface is ``nexus db hygiene status|plan|run|pause|resume|history``.
 app.add_typer(db_app, name="db", help="Database schema migration and management.")
 
+# TRADING-FLOOR AGENTS (``nexus agents ...``) — daily learning loop, floor runs.
+from nexus_scalp.cli.agents_commands import agents_app  # noqa: E402
+
+app.add_typer(
+    agents_app,
+    name="agents",
+    help="Trading-floor agents: daily-review, run-floor, status.",
+)
+
 # DATABASE PORTABILITY (``nexus db-portability ...``) — SQLite <-> PostgreSQL workflow.
 app.add_typer(
     make_portability_app(),

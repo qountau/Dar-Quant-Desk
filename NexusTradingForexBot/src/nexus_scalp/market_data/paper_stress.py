@@ -95,7 +95,15 @@ def _seed_price(symbol: str, fallback: float | None = None) -> float:
         return _DEFAULT_START_PRICE[u]
     if fallback is not None:
         return float(fallback)
-    return 4400.0 if _is_metal(symbol) else 1.08
+    # BUGFIX(2026-12-21, multi-pair): per-pair reference scales (PAPER_SIM
+    # configuration only) instead of a blanket 1.08 for every non-metal pair.
+    _FX_SEEDS = {
+        "EURUSD": 1.085, "GBPUSD": 1.27, "USDJPY": 150.0,
+        "AUDUSD": 0.65, "USDCAD": 1.36, "USDCHF": 0.88,
+    }
+    if _is_metal(symbol):
+        return 4400.0
+    return _FX_SEEDS.get(u, 1.08)
 
 
 def _digits(symbol: str) -> int:

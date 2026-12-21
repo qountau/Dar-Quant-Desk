@@ -147,6 +147,12 @@ class PaperMT5Adapter(IMT5Port):
         "USDJPY": 150.000,
     }
     _DEFAULT_SEED = 2000.00  # fallback for unknown 2-digit instruments
+    # BUGFIX(2026-12-21, multi-pair): the mandate watchlist pairs were missing
+    # from the baselines and fell through to the legacy 2000.00 sentinel,
+    # producing gold-scale FX quotes. These are PAPER_SIM reference scales only.
+    _SEED_BASELINES.update({  # type: ignore[name-defined]
+        "AUDUSD": 0.65, "USDCAD": 1.36, "USDCHF": 0.88,
+    })
 
     #: Baseline simulated spread for gold-class instruments: 8-18 cents.
     #: The legacy 25-45c band priced every PAPER signal out (spread/ATR gate
@@ -176,6 +182,11 @@ class PaperMT5Adapter(IMT5Port):
         self._metal_spread_range = self._resolve_canonical_metal_spread_range()
         #: Starting mid price, chosen to match the instrument's quote convention.
         self._current_price = self._seed_price(symbol)
+        #: BUGFIX(2026-12-21, multi-pair): per-symbol simulated price state.
+        #: The previous single shared `_current_price` mixed every symbol's
+        #: walk (USDCAD quoted at gold scale, XAUUSD walked negative).
+        self._symbol_prices: dict[str, float] = {}
+        self._symbol_steps: dict[str, float] = {}
         self._positions: list[Position] = []
         self._ticket_counter = 100001
         #: Task C: stress spread override (None = baseline 8-18c gold band).
@@ -269,6 +280,24 @@ class PaperMT5Adapter(IMT5Port):
         if upper in cls._SEED_BASELINES:
             return cls._SEED_BASELINES[upper]
         return cls._DEFAULT_SEED
+
+    def _price_for(self, symbol: str) -> float:
+        """Current simulated price for THIS symbol (own walk state per symbol)."""
+        upper = (symbol or "").upper()
+        if upper not in self._symbol_prices:
+            self._symbol_prices[upper] = self._seed_price(upper)
+        return self._symbol_prices[upper]
+
+    def _set_price_for(self, symbol: str, price: float) -> None:
+        upper = (symbol or "").upper()
+        self._symbol_prices[upper] = price
+        self._current_price = price  # legacy mirror for single-symbol readers
+
+    def _step_for(self, symbol: str) -> float:
+        return self._symbol_steps.get((symbol or "").upper(), 0.0)
+
+    def _set_step_for(self, symbol: str, step: float) -> None:
+        self._symbol_steps[(symbol or "").upper()] = step
 
     # ------------------------------------------------------------------
     # Instrument conventions
@@ -721,6 +750,8 @@ class PaperMT5Adapter(IMT5Port):
         )
 
     def _current_price_for_pnl(self, pos: Any) -> float | None:
+        # BUGFIX(2026-12-21, multi-pair): floating PnL must use THIS position's
+        # symbol price, not the shared current-price mirror.
         """Mid-close price for unrealized: BUY→bid, SELL→ask."""
         # Prefer cached last tick for that symbol; otherwise generate one
         try:
@@ -1109,7 +1140,7 @@ class PaperMT5Adapter(IMT5Port):
                 volume=float(nxt.get("volume", 0.0) or 0.0),
                 flags=6,
             )
-            self._current_price = tick.bid
+            self._set_price_for(symbol, tick.bid)
             self._last_tick = tick
             self._last_tick_time = tick.timestamp
             try:
@@ -1163,7 +1194,7 @@ class PaperMT5Adapter(IMT5Port):
                             volume=float(d.get("volume", self._rng.randint(1, 15))),
                             flags=int(d.get("flags", 6)),
                         )
-                        self._current_price = tick.bid
+                        self._set_price_for(symbol, tick.bid)
                         self._last_tick = tick
                         self._last_tick_time = tick.timestamp
                         try:
@@ -1208,6 +1239,7 @@ class PaperMT5Adapter(IMT5Port):
         self._vol_block_ticks_left -= 1
 
         phi = 0.6
+        prev_step = self._step_for(upper)
         if digits == 2:
             lo, hi = self._metal_spread_range
             lo *= scale
@@ -1215,24 +1247,24 @@ class PaperMT5Adapter(IMT5Port):
             lo = max(0.02, min(lo, 2.0))
             hi = max(lo + 0.02, min(hi, 3.0))
             noise = self._rng.gauss(0, 0.09)
-            step = phi * self._prev_step + noise * self._vol_block
+            step = phi * prev_step + noise * self._vol_block
             step = max(-0.55, min(0.55, step))
             spread = round(self._rng.uniform(lo, hi), 2)
         else:
             noise = self._rng.gauss(0, 0.00009)
-            step = phi * self._prev_step + noise * self._vol_block
+            step = phi * prev_step + noise * self._vol_block
             step = max(-0.00045, min(0.00045, step))
             spread = round(self._FX_SPREAD * scale, 5)
 
-        self._prev_step = step
+        self._set_step_for(upper, step)
 
-        candidate = self._current_price + step
+        candidate = self._price_for(upper) + step
         # Mean-revert toward the seed when the walk drifts > 2% away.
         if baseline > 0 and abs(candidate - baseline) > baseline * 0.02:
             candidate = baseline + (candidate - baseline) * 0.5
 
-        self._current_price = round(candidate, digits)
-        bid = round(self._current_price, digits)
+        self._set_price_for(upper, round(candidate, digits))
+        bid = round(self._price_for(upper), digits)
         ask = round(bid + spread, digits)
 
         tick = TickData(
@@ -1495,11 +1527,14 @@ class PaperMT5Adapter(IMT5Port):
                     )
                 )
             return out
-        # Delegation: seeded bar history via paper_stress when available.
-        _seed_now = getattr(self, "_seed", None)
-        if _seed_now is None:
-            _seed_now = _get_seed()
-        if _seed_now is not None:
+        # BUGFIX(2026-12-21, multi-pair): the historical bar delegation chain is
+        # bypassed — `PaperStressMarket` does not exist in market_data.paper_stress
+        # and `PaperStressScenario` generates ~1.0-normalised series whose scale
+        # crosses symbols (gold bars on GBPUSD, FX bars on XAUUSD). The
+        # deterministic per-symbol walk below is anchored to each symbol's own
+        # seed baseline. REPLAY mode (real historical record) is untouched above.
+        _seed_now = None
+        if False and _seed_now is not None:
             with contextlib.suppress(Exception):
                 from nexus_scalp.market_data.paper_stress import PaperStressMarket  # type: ignore
 
@@ -1597,13 +1632,23 @@ class PaperMT5Adapter(IMT5Port):
         digits = self._quote_digits(symbol)
         amplitude = 0.50 if digits == 2 else 0.0005
         now = datetime.now(UTC).replace(second=0, microsecond=0)
-        price = self._current_price
+        # per-symbol anchor + deterministic per-symbol stream (was: shared
+        # `self._current_price` — one walk served every symbol).
+        upper = (symbol or "").upper()
+        anchor = self._seed_price(upper)
+        price = self._price_for(upper)
+        import random as _random
+        bar_rng = _random.Random(f"{_seed_now}:{upper}")
         bars: list[BarData] = []
 
         for i in range(max(0, int(count)), 0, -1):
-            drift = self._rng.uniform(-amplitude, amplitude)
+            drift = bar_rng.uniform(-amplitude, amplitude)
             open_p = round(price, digits)
             close_p = round(open_p + drift, digits)
+            if anchor > 0 and abs(close_p - anchor) > anchor * 0.05:
+                close_p = round(anchor + (close_p - anchor) * 0.5, digits)
+            close_p = max(close_p, round(anchor * 0.2, digits)) if anchor > 0 else close_p
+            price = close_p
             high_p = round(max(open_p, close_p) + abs(drift) * 0.5, digits)
             low_p = round(min(open_p, close_p) - abs(drift) * 0.5, digits)
             bar_ts = now - timedelta(minutes=bar_minutes * i)

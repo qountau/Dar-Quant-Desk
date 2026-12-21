@@ -621,6 +621,15 @@ def create_app(engine_ref: Any = None) -> FastAPI:
     """Creates and configures the FastAPI web server instance."""
     app = FastAPI(title="Nexus Scalp Engine Control Center", version="0.1.0")
 
+    # TRADING-FLOOR AGENT API (6-agent MT5 floor): /api/agents/* — token-authed
+    # endpoints with provenance; never blocks server boot if the module is absent.
+    try:
+        from nexus_scalp.web.agents_router import install_agents_router
+
+        install_agents_router(app)
+    except Exception:  # pragma: no cover - defensive import seam
+        logger.warning("[TRADING-FLOOR] agents router not installed", exc_info=True)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=_get_allowed_cors_origins(),
