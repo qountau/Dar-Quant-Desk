@@ -252,9 +252,27 @@ class TickPipeline:
             _b = self.om._bundle
         try:
             if _b is not None:
-                x_np = np.array(feat_vals, dtype=np.float32).reshape(1, -1)
-                x_scaled = _b.scaler.transform(x_np)
-                model_input_hash = hashlib.sha1(x_scaled.tobytes()).hexdigest()[:16]
+                # Canonical tensor (50D or 70D) — the SAME vector inference
+                # consumes; never hash a raw 50D slice against a 70D scaler.
+                x_hash = feat_vals
+                try:
+                    _build = getattr(self.om, "_build_live_feature_vector", None)
+                    if callable(_build):
+                        x_hash, _ = _build(fv)
+                except Exception:
+                    x_hash = feat_vals
+                x_np = np.array(x_hash, dtype=np.float32).reshape(1, -1)
+                _expect = int(getattr(_b.scaler, "n_features_in_", x_np.shape[1]) or 0)
+                if _expect and x_np.shape[1] != _expect:
+                    logger.warning(
+                        "[INFERENCE] model_input_hash skipped: tensor width %d != scaler width %d",
+                        x_np.shape[1],
+                        _expect,
+                    )
+                    model_input_hash = ""
+                else:
+                    x_scaled = _b.scaler.transform(x_np)
+                    model_input_hash = hashlib.sha1(x_scaled.tobytes()).hexdigest()[:16]
             else:
                 model_input_hash = ""
         except Exception as hash_err:

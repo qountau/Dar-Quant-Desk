@@ -293,7 +293,20 @@ class InferenceService:
                 self._last_live_tensor_dim = 70
                 self._last_live_tensor_schema = self.effective_feature_schema_id
                 raise
-            # Non-70D defensive fallback
+            # Non-70D defensive fallback — ONLY for a genuine 50D bundle. A 70D
+            # scaler must NEVER receive a 50D vector (the (1,50)x(70,) collapse
+            # pattern): block the tick honestly instead.
+            _scaler_dim = int(
+                getattr(
+                    getattr(getattr(self, "_bundle", None), "scaler", None), "n_features_in_", 0
+                )
+                or 0
+            )
+            if _scaler_dim == 70:
+                raise RuntimeError(
+                    f"70D bundle requires the 70D tensor; assembly failed ({asm_err}) — "
+                    "refusing the 50D fallback for a 70D model"
+                ) from asm_err
             logger.warning(
                 "[INFERENCE] feature assembly failed - falling back to 50D", error=str(asm_err)
             )
@@ -310,6 +323,16 @@ class InferenceService:
             bundle = self._bundle
         if bundle is None:
             raise RuntimeError("Model bundle not initialized")
+
+        # WIDTH GUARD (owner report 2026-12-21: (1,50)x(70,) broadcast error
+        # hid the real defect): refuse a tensor whose width does not match the
+        # scaler — fail closed to probs=None, never garbage probabilities.
+        _want = int(getattr(bundle.scaler, "n_features_in_", x_np.shape[1]) or 0)
+        if _want and x_np.shape[1] != _want:
+            raise RuntimeError(
+                f"model input width {x_np.shape[1]} != scaler width {_want} "
+                f"(schema={self._last_live_tensor_schema}) — refusing inference"
+            )
 
         # RUNTIME RESILIENCE (Agent-7 failure injection): a bundle whose
         # scaler sidecar exists but is CORRUPT must never be served — raw

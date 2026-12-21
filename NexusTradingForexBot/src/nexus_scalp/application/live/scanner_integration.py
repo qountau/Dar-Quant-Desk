@@ -31,6 +31,17 @@ from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 
 def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
     adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
+    # Owner-approved universe ONLY (owner order 2026-12-21): the scanner
+    # probes the 9 pairs + XAUUSD resolved to broker spellings — never the
+    # broker's full catalogue (Exness lists 64 incl. names that error).
+    from nexus_scalp.application.live.multi_symbol import owner_universe, resolve_broker_symbol
+
+    allowlist: list[str] = []
+    for sym in owner_universe(None):
+        resolved = resolve_broker_symbol(adapter, str(sym)) or str(sym)
+        allowlist.append(resolved)
+    kwargs.setdefault("allowlist", allowlist)
+    kwargs.setdefault("max_instruments", max(len(allowlist), 1))
     scanner = MultiInstrumentScanner(adapter, **kwargs)
     load = getattr(scanner, "load", None)
     try:
@@ -59,7 +70,14 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
         st.canonical for st in scanner.registry.values() if st.eligible
     }
     exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
-    approved = [str(s) for s in owner_universe(getattr(exec_cfg, "enabled_symbols", None) or None)]
+    # Owner-approved universe is AUTHORITATIVE (owner order 2026-12-21). The
+    # runtime settings snapshot can hold a stale narrower list (the pre-multi-
+    # symbol "XAUUSD only" default) — stale config, not an owner decision, so
+    # govern SYNCs it up to the approved universe and logs the change.
+    approved = [str(s) for s in owner_universe(None)]
+    for extra in getattr(exec_cfg, "enabled_symbols", None) or []:
+        if str(extra) not in approved:
+            approved.append(str(extra))
     # suffix-tolerant fold: broker spelling -> approved canonical (same fold
     # the feature contract uses for model symbols)
     admitted: dict[str, str] = {}
@@ -70,28 +88,34 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
                 break
     universe = sorted(admitted.keys())[: scanner.max_instruments]
     before = list(getattr(exec_cfg, "enabled_symbols", []) or []) if exec_cfg else []
-    if exec_cfg is not None and universe:
-        # NEVER expand beyond approved: clamp to approved ∩ broker-served.
-        merged = sorted(set(before) & set(universe))
-        try:
-            exec_cfg.enabled_symbols = merged
-        except Exception:
-            pass
-        policy = getattr(engine, "signal_policy", None)
-        if policy is not None:
-            policy.enabled_symbols = list(merged)
-        try:
-            audit = getattr(engine, "audit", None)
-            log_fn = getattr(audit, "log_event", None) or getattr(audit, "record_event", None)
-            if callable(log_fn):
-                log_fn(
-                    "scanner_universe_governed",
-                    f"discovered={rep['discovered']} eligible={rep['eligible']} "
-                    f"admitted={sorted(admitted)} missing={sorted(set(approved) - set(universe))}",
-                )
-        except Exception:
-            pass
-    return {**rep, "universe_before": before, "universe_after": universe, "admitted_map": admitted}
+    # The TRADE whitelist stays the owner-approved universe (never expanded
+    # by discovery, never shrunk to empty by probe failures).
+    try:
+        if exec_cfg is not None and sorted(before) != sorted(approved):
+            exec_cfg.enabled_symbols = sorted(approved)
+    except Exception:
+        pass
+    policy = getattr(engine, "signal_policy", None)
+    if policy is not None:
+        policy.enabled_symbols = sorted(approved)
+    try:
+        audit = getattr(engine, "audit", None)
+        log_fn = getattr(audit, "log_event", None) or getattr(audit, "record_event", None)
+        if callable(log_fn):
+            log_fn(
+                "scanner_universe_governed",
+                f"discovered={rep['discovered']} eligible={rep['eligible']} "
+                f"admitted={sorted(admitted)} missing={sorted(set(approved) - set(universe))}",
+            )
+    except Exception:
+        pass
+    return {
+        **rep,
+        "universe_before": before,
+        "universe_after": universe,
+        "admitted_map": admitted,
+        "approved_universe": sorted(approved),
+    }
 
 
 def scan_period_ms(engine: Any, *, now: float | None = None) -> float:

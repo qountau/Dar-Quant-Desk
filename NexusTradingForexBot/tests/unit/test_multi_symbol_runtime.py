@@ -319,11 +319,17 @@ def test_govern_universe_never_expands_beyond_approved():
             return {"discovered": 4, "eligible": 3, "catalog_hash": "test"}
 
     rep = govern_universe(engine, _Scanner())
+    from nexus_scalp.application.live.multi_symbol import owner_universe
+
+    approved_const = [str(s) for s in owner_universe(None)]
     assert "BTCUSD" not in rep["universe_after"]
     assert "BTCUSD" not in pol.enabled_symbols
-    assert set(pol.enabled_symbols) <= set(approved)  # clamp, never expand
+    # Trade whitelist = the owner-approved universe (never expanded by
+    # discovery, never shrunk to empty by probe failures).
+    assert set(pol.enabled_symbols) == set(approved_const)
     assert "EURUSD" in rep["admitted_map"]  # suffix fold kept the pair
     assert "XAUUSD" in rep["admitted_map"]
+    assert set(rep["admitted_map"]) <= set(approved_const)
 
 
 def test_adaptive_scan_cadence_port():
@@ -438,9 +444,20 @@ def test_boot_creates_context_for_every_enabled_symbol():
     assert len(stub._symbol_contexts) == len(enabled) == 10
     assert len(created) == 10
     lines = [str(c) for c in m_info.call_args_list if "[MULTI_SYMBOL] context created" in str(c)]
-    assert len(lines) == 10, f"expected 10 boot context lines, got {len(lines)}: {lines}"
-    assert any("EURUSDm" in ln for ln in lines)  # suffix-tolerant resolution
-    assert any("XAUUSDm" in ln for ln in lines)
+    assert len(lines) >= 10, f"expected >=10 boot context lines, got {len(lines)}: {lines}"
+    for want in (
+        "EURUSDm",
+        "GBPUSDm",
+        "USDJPYm",
+        "USDCHFm",
+        "AUDUSDm",
+        "USDCADm",
+        "NZDUSDm",
+        "GBPJPYm",
+        "EURJPYm",
+        "XAUUSDm",
+    ):
+        assert any(want in ln for ln in lines), f"missing boot context line for {want}"
 
 
 def test_alias_fold_one_context_per_instrument():

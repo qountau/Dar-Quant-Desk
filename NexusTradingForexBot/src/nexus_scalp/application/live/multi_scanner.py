@@ -83,6 +83,7 @@ class MultiInstrumentScanner:
         concurrency: int = 8,
         spread_caps: dict[str, float] | None = None,
         stale_after_sec: float = 5.0,
+        allowlist: list[str] | None = None,
     ):
         self.adapter = adapter
         self.max_instruments = max_instruments
@@ -92,6 +93,9 @@ class MultiInstrumentScanner:
         self.registry: dict[str, InstrumentState] = {}
         self._alias_index: dict[str, str] = {}  # alias/canonical -> broker_symbol (no merging)
         self._sem = asyncio.Semaphore(self.concurrency)
+        #: Owner-approved instrument allowlist (broker spellings). When set,
+        #: discovery probes ONLY these — never the broker's full catalogue.
+        self.allowlist: list[str] | None = list(allowlist) if allowlist else None
 
     # ---- discovery (mission §4: broker catalogue, specs, aliases) ----------
     def _raw_symbols(self) -> list[Any]:
@@ -112,7 +116,12 @@ class MultiInstrumentScanner:
         return name.strip() if isinstance(name, str) and name.strip() else None
 
     def discover(self) -> dict[str, Any]:
-        rows = self._raw_symbols()
+        if self.allowlist:
+            # Owner-approved universe ONLY (owner order 2026-12-21): never
+            # enumerate the broker catalogue, never probe non-approved names.
+            rows = list(self.allowlist)
+        else:
+            rows = self._raw_symbols()
         added, ineligible = 0, {}
         for row in rows[: self.max_instruments]:
             name = self._row_name(row)
@@ -147,6 +156,12 @@ class MultiInstrumentScanner:
                 except Exception:
                     st.specs = {}
             st.eligible, st.ineligible_reason = self._structural_eligibility(st)
+            if not st.eligible and self.allowlist and name in self.allowlist:
+                # Owner-approved instruments are never dropped for thin specs
+                # (NO_SPECS on an approved pair means the broker info call is
+                # unavailable — the tick feed is the real gate).
+                if st.ineligible_reason == "NO_SPECS":
+                    st.eligible, st.ineligible_reason = True, "specs_unavailable"
             if not st.eligible:
                 ineligible[name] = st.ineligible_reason
         catalog_hash = hashlib.sha256("|".join(sorted(self.registry)).encode()).hexdigest()[:16]

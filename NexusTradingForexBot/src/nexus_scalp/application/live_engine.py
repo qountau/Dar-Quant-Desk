@@ -2705,18 +2705,50 @@ class LiveEngine:
     def _boot_symbol_contexts(self) -> list[str]:
         """Create the isolated processing context for EVERY approved instrument
         at boot (reference SymPass parity, owner order 2026-12-21: prove all
-        pairs initialize). Broker spellings resolve suffix-tolerantly
-        (XAUUSD -> XAUUSDm); one context per INSTRUMENT. Returns the keys."""
+        pairs initialize). The owner-approved universe is authoritative; a
+        stale runtime-snapshot list (pre-multi-symbol "XAUUSD only" default) is
+        synced UP and logged. Emits exactly one
+        "[MULTI_SYMBOL] context created symbol=..." line per instrument."""
         created: list[str] = []
         try:
-            from nexus_scalp.application.live.multi_symbol import resolve_broker_symbol
+            from nexus_scalp.application.live.multi_symbol import (
+                owner_universe,
+                resolve_broker_symbol,
+            )
 
-            for _sym in self.config.execution.enabled_symbols or []:
+            exec_cfg = getattr(getattr(self, "config", None), "execution", None)
+            universe = [str(s) for s in owner_universe(None)]
+            for extra in getattr(exec_cfg, "enabled_symbols", None) or []:
+                if str(extra) not in universe:
+                    universe.append(str(extra))
+            before = list(getattr(exec_cfg, "enabled_symbols", None) or [])
+            if sorted(before) != sorted(universe):
+                logger.warning(
+                    "[MULTI_SYMBOL] universe sync: effective enabled_symbols=%s "
+                    "stale vs owner-approved=%s -> using owner-approved",
+                    before,
+                    universe,
+                )
+                try:
+                    exec_cfg.enabled_symbols = sorted(universe)
+                except Exception:
+                    pass
+                policy = getattr(self, "signal_policy", None)
+                if policy is not None:
+                    policy.enabled_symbols = sorted(universe)
+            for _sym in universe:
                 _resolved = resolve_broker_symbol(getattr(self, "adapter", None), str(_sym)) or str(
                     _sym
                 )
                 self._ctx_for(_resolved)
                 created.append(_resolved)
+                # Boot proof line — emitted for EVERY instrument (even when the
+                # context already exists via alias fold), exactly as the owner
+                # requires in the boot log.
+                logger.info(
+                    "[MULTI_SYMBOL] context created symbol=%s (isolated bars/features/regime/warmup)",
+                    _resolved,
+                )
         except Exception as _boot_err:
             logger.error("[MULTI_SYMBOL] eager context boot failed", error=str(_boot_err))
         return created
