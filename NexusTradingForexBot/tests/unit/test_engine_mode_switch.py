@@ -60,6 +60,11 @@ def _loopback(monkeypatch):
     import nexus_scalp.web.diagnostics_state_routes as dsr
     monkeypatch.setattr(dsr.ipaddress, "ip_address",
                         lambda x: SimpleNamespace(is_loopback=True))
+    # DL-017: pin the auth token inside the test's own monkeypatch scope so the
+    # request headers match under BOTH run modes (conftest's auth-session
+    # isolation fixture re-scopes NSE_WEB_AUTH_TOKEN per test; the module-level
+    # setdefault alone was 401-ing under conftest).
+    monkeypatch.setenv("NSE_WEB_AUTH_TOKEN", "tf-verify-token-123")
 
 
 def test_domain_gate_matrix(monkeypatch, tmp_path):
