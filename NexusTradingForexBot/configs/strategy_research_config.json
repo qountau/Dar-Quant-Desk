@@ -1,0 +1,12 @@
+{
+  "schema_mode": "v2_migrate_v1",
+  "near_duplicate_threshold": 0.85,
+  "research_universe": [
+    "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF",
+    "NZDUSD", "EURGBP", "EURJPY", "GBPJPY", "XAUUSD", "XAGUSD"
+  ],
+  "entry_timeframes": ["M1", "M5"],
+  "context_timeframes": ["M5", "M15"],
+  "lease_seconds": 300,
+  "max_attempts": 3
+}

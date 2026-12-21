@@ -2834,6 +2834,18 @@ class LiveEngine:
             self._research_worker_started,
             lambda v: setattr(self, "_research_worker_started", v),
         )
+        # Mission-4 Part 13: attach the strategy-research dispatch drain to the
+        # existing research-worker tick (config-gated; never breaks the worker).
+        try:
+            from nexus_scalp.strategy_research.trigger import (
+                attach_strategy_research_trigger,
+            )
+
+            attach_strategy_research_trigger(getattr(self, "research_worker", None))
+        except Exception as err:  # pragma: no cover - defensive
+            logger.warning(
+                "[STRATEGY_RESEARCH] event=TRIGGER_ATTACH_FAILED error=%s", err
+            )
 
     def _start_factory_worker(self) -> None:
         """Starts the autonomous strategy-factory worker (idempotent).

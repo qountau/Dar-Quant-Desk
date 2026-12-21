@@ -94,6 +94,9 @@ class ResearchWorker:
         # time and consumed by validate_candidate -> OOSGate (DSR / family SPA).
         self._n_trials: int = 0
         self._family_r_lists: list[list[float]] = []
+        # Mission-4 Part 13: optional tick hooks (e.g. strategy-research
+        # dispatch drain) run after each tick while the worker is running.
+        self.tick_hooks: list[Any] = []
 
     # ------------------------------------------------------------------
     # Lifecycle
@@ -169,6 +172,28 @@ class ResearchWorker:
     # ------------------------------------------------------------------
 
     def tick(self) -> bool:
+        """Runs one cycle, then runs tick hooks (Part-13 trigger seam).
+
+        Hooks run on every call while the worker is running (even when the
+        cycle itself is throttled) and are fully exception-isolated.
+        """
+        work = self._tick_once()
+        if self.running:
+            self._run_tick_hooks()
+        return work
+
+    def _run_tick_hooks(self) -> None:
+        for hook in list(self.tick_hooks):
+            try:
+                hook()
+            except Exception as err:  # never let a hook break the worker
+                logger.error(
+                    "[RESEARCH_WORKER] event=TICK_HOOK_FAILURE",
+                    error=str(err),
+                    exc_info=True,
+                )
+
+    def _tick_once(self) -> bool:
         """
         Runs one bounded research cycle if `interval_sec` has elapsed.
 
