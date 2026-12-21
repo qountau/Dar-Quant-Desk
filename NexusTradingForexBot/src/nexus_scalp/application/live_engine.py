@@ -883,6 +883,23 @@ class LiveEngine:
 
         # Module 1: Market Regime Engine (init hardening)
         self.regime_classifier = self._init_regime_classifier(symbol=symbol)
+        # MULTI-SYMBOL (mandate §4.1, 2026-12-21): per-symbol isolated
+        # processing contexts. The PRIMARY symbol reuses the three instances
+        # above (single-symbol behavior byte-identical); every other approved
+        # instrument lazily gets its OWN aggregator/features/regime/warmup so
+        # EURUSD can never inherit GBPUSD state. Account-level risk and
+        # OrderManager stay central (see application/live/multi_symbol.py).
+        self._primary_symbol = str(symbol)
+        self._active_ctx: Any = None
+        self._symbol_contexts: dict[str, Any] = {}
+        from nexus_scalp.application.live.symbol_context import SymbolContext
+
+        self._symbol_contexts[str(symbol)] = SymbolContext(
+            symbol=str(symbol),
+            aggregator=self.aggregator,
+            feature_engine=self.feature_engine,
+            regime_classifier=self.regime_classifier,
+        )
 
         # =================================================================
         # BUG-072: isolated user-settings architecture.
@@ -2425,11 +2442,17 @@ class LiveEngine:
 
     async def _multi_scanner_cycle(self, *, now_t: float) -> None:
         """Multi-instrument scanner feed (mission §4): lazy-init from the real
-        broker catalogue, governed universe expansion on first cycle, then per
-        eligible instrument ticks flow through the EXISTING _process_tick_pipeline
-        (central RiskEngine/OrderManager unchanged). Failures are logged and
-        returned honestly — never fabricated, never blocking position mgmt."""
+        broker catalogue, governed ADMISSION of owner-approved instruments on
+        first cycle, then per eligible instrument ticks flow through the
+        EXISTING _process_tick_pipeline (central RiskEngine/OrderManager
+        unchanged). Cadence follows the reference's UpdateScanPeriod: 1000ms
+        idle / 250ms approach (armed signal within its TTL window). Failures
+        are logged and returned honestly — never fabricated, never blocking
+        position mgmt."""
         try:
+            next_at = float(getattr(self, "_multi_scanner_next_at", 0.0) or 0.0)
+            if now_t < next_at:
+                return  # adaptive cadence gate (UpdateScanPeriod port)
             from nexus_scalp.application.live import scanner_integration as si
 
             scanner = getattr(self, "_multi_scanner", None)
@@ -2443,6 +2466,8 @@ class LiveEngine:
                 )
             rep = await si.scan_and_feed(self, scanner)
             self._multi_scanner_last_report = rep
+            period_ms = si.scan_period_ms(self, now=now_t)
+            self._multi_scanner_next_at = now_t + period_ms / 1000.0
         except Exception as exc:
             logger.error("[SCANNER] cycle failed (position mgmt unaffected)", error=str(exc))
 
@@ -2672,6 +2697,45 @@ class LiveEngine:
     # -------------------------
     # Init helpers
     # -------------------------
+
+    def _ctx_for(self, symbol: str) -> Any:
+        """Return the isolated market-processing context for ``symbol``.
+
+        Lazy-creates independent BarAggregator / ScalpFeatureEngine /
+        MarketRegimeClassifier per instrument (mandate §4.1). The primary
+        symbol's context is created at construction and REUSES the engine's
+        original instances — the single-symbol path is unchanged. One missing
+        or failing symbol never stops the others (each context is isolated).
+        """
+        key = str(symbol or self._primary_symbol)
+        ctx = self._symbol_contexts.get(key)
+        if ctx is None:
+            from nexus_scalp.application.live.symbol_context import SymbolContext
+
+            logger.info(
+                "[MULTI_SYMBOL] context created symbol=%s (isolated bars/features/regime/warmup)",
+                key,
+            )
+            ctx = SymbolContext(
+                symbol=key,
+                aggregator=BarAggregator(symbol=key, timeframe_minutes=1),
+                feature_engine=ScalpFeatureEngine(
+                    symbol=key,
+                    fvg_mitigation_sensitivity=self.config.algo.fvg_mitigation_sensitivity,
+                    order_block_lookback_bars=self.config.algo.order_block_lookback_bars,
+                ),
+                regime_classifier=self._init_regime_classifier(symbol=key),
+            )
+            self._symbol_contexts[key] = ctx
+        return ctx
+
+    def _set_warmup(self, symbol: str, state: str, inference_enabled: bool) -> None:
+        """Per-symbol warmup transition (legacy attrs mirror the PRIMARY
+        symbol only, so existing single-symbol readers stay truthful)."""
+        self._ctx_for(symbol).sync_warmup(state, bool(inference_enabled))
+        if str(symbol) == str(self._primary_symbol):
+            self.warmup_state = state
+            self._inference_enabled = bool(inference_enabled)
 
     def _init_regime_classifier(self, symbol: str) -> MarketRegimeClassifier:
         """
@@ -3524,12 +3588,18 @@ class LiveEngine:
 
     def _process_tick_pipeline(self, tick: TickData, account: AccountInfo) -> None:
         try:
+            # MULTI-SYMBOL (mandate §4.1): route this tick to ITS OWN isolated
+            # market-processing context (bars/features/regime/warmup). The
+            # primary symbol reuses the engine's original instances — the
+            # single-symbol behavior is byte-identical; every other instrument
+            # runs on independent state and can never contaminate it.
+            self._active_ctx = self._ctx_for(tick.symbol)
             # P1 seam L14: pre-policy stage (runtime-config sync, liquidity
             # warmup, regime classification + freshness stamps, position
             # management, lifecycle timeline, warmup gate) moved to
             # application/live/tick_pipeline.py (TickPipeline).
-            is_new_bar = self.aggregator.process_tick(tick)
-            completed_bars = self.aggregator.get_completed_bars()
+            is_new_bar = self._active_ctx.aggregator.process_tick(tick)
+            completed_bars = self._active_ctx.aggregator.get_completed_bars()
             (_continue, fv, proposal, probs, regime_state, active_positions, current_pos_count) = (
                 self._tick_pipeline.run_pre_policy_stages(
                     tick=tick,

@@ -36,6 +36,26 @@ from nexus_scalp.model_lifecycle.learning_config import LearningConfig
 from nexus_scalp.news.config import NewsConfig
 
 
+class MultiSymbolConfig(BaseModel):
+    """Multi-symbol scanning engine settings (mandate §4)."""
+
+    enabled: bool = True
+    per_symbol_contexts: bool = True
+    scan_interval_ms: int = 1000
+    scan_fast_ms: int = 250
+    max_symbols_per_pass: int = 10
+    #: Deterministic SMC signal engine for instruments with no compatible
+    #: model (MODEL_NOT_AVAILABLE) — real proposals, never invented
+    #: probabilities (mandate §5-6).
+    deterministic_signals: bool = True
+
+
+class LiveArmConfig(BaseModel):
+    """LIVE authorization behavior (owner instruction 2026-12-21)."""
+
+    auto_arm: bool = False
+
+
 class ExecutionConfig(BaseModel):
     symbol: str = "XAUUSD"
     mode: ExecutionMode = ExecutionMode.PAPER
@@ -48,6 +68,12 @@ class ExecutionConfig(BaseModel):
     #: engine's data symbol (`symbol`) must stay inside this list. Add symbols
     #: here (e.g. ["XAUUSD", "EURUSD"]) when multi-symbol trading is approved.
     enabled_symbols: list[str] = Field(default_factory=lambda: ["XAUUSD"])
+    # MULTI-SYMBOL (mandate 2026-12-21): per-symbol isolated contexts + fair
+    # scan cadence; deterministic SMC signals for instruments without a model.
+    multi_symbol: "MultiSymbolConfig" = Field(default_factory=MultiSymbolConfig)
+    # LIVE auto-arm (owner instruction 2026-12-21): DEMO accounts arm without
+    # ceremony; real-money keeps the typed confirmation unless owner orders.
+    live: "LiveArmConfig" = Field(default_factory=LiveArmConfig)
     # Boot/security boundary for the local Dar Quant Desk profile. When enabled,
     # all live broker mutations pass through a process-local authorization gate;
     # authorization is never restored across restart. These are boot-only fields.

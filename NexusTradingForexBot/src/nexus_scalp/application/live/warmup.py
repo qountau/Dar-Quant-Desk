@@ -139,13 +139,19 @@ class WarmupService:
             logger.info(
                 f"[FEATURE_STATUS]\nbase_features=50\nmodel_input_features={self.effective_feature_dim}\nfeature_schema={self.effective_feature_schema_id}\nvalid={valid_count}\nbase_fallbacks={fallback_count}\ninvalid={invalid_count}\nhtf_fallbacks={htf_fallbacks}\nstatus=NOT_READY"
             )
-            self.warmup_state = "SAFE_NOT_READY"
-            self._inference_enabled = False
+            if hasattr(self, "_set_warmup"):
+                self._set_warmup(symbol, "SAFE_NOT_READY", False)
+            else:
+                self.warmup_state = "SAFE_NOT_READY"
+                self._inference_enabled = False
             logger.error("[WARMUP] FAILED\nreason=INSUFFICIENT_HTF_HISTORY\nstate=SAFE_NOT_READY")
             logger.warning("[INFERENCE] BLOCKED\nreason=HTF_WARMUP_INCOMPLETE")
         else:
-            self.warmup_state = "READY"
-            self._inference_enabled = True
+            if hasattr(self, "_set_warmup"):
+                self._set_warmup(symbol, "READY", True)
+            else:
+                self.warmup_state = "READY"
+                self._inference_enabled = True
             logger.info(
                 f"[FEATURE_STATUS]\nbase_features=50\nmodel_input_features={self.effective_feature_dim}\nfeature_schema={self.effective_feature_schema_id}\nvalid={valid_count}\nbase_fallbacks={fallback_count}\ninvalid={invalid_count}\nhtf_fallbacks={htf_fallbacks}\nstatus=READY"
             )

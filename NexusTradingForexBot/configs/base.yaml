@@ -1,14 +1,44 @@
 execution:
   symbol: "XAUUSD"
-  mode: "PAPER"
+  # OWNER INSTRUCTION (2026-12-21): run LIVE — "i dont want my robot to act in
+  # shadow or paper mode ... i need it to work live". The engine arms without
+  # the old typed-confirmation ceremony when live.auto_arm is true (below).
+  # The RiskEngine mandate limits are UNCHANGED and always enforced.
+  mode: "LIVE"
   timeframe: "M1"
   magic_number: 999101
   max_slippage_points: 30
-  # OPERATOR RULING (2026-09-09): XAUUSD ONLY until multi-symbol approved.
-  # Policy refuses candidates for any symbol outside this whitelist
-  # (reason SYMBOL_NOT_ENABLED). Add "EURUSD" here when approved.
+  # MULTI-SYMBOL (owner mandate 2026-12-21): the initial owner-approved
+  # universe = 9 Forex pairs + XAUUSD. Owner instruction: "dont exclude gold
+  # pair i need it to be traded" — XAUUSD execution is ENABLED by explicit
+  # owner order (the earlier research-only restriction is reversed).
+  # Broker discovery never expands this list; owner edits it to approve more.
   enabled_symbols:
+    - "EURUSD"
+    - "GBPUSD"
+    - "USDJPY"
+    - "USDCHF"
+    - "AUDUSD"
+    - "USDCAD"
+    - "NZDUSD"
+    - "GBPJPY"
+    - "EURJPY"
     - "XAUUSD"
+  multi_symbol:
+    enabled: true
+    # Per-symbol isolated bars/features/regime/warmup (mandate §4.1); the
+    # account-level RiskEngine + OrderManager stay central.
+    per_symbol_contexts: true
+    # Adaptive scan cadence (reference EA pattern): slow when nothing is
+    # armed, fast when a candidate approaches its trigger.
+    scan_interval_ms: 1000
+    scan_fast_ms: 250
+    max_symbols_per_pass: 10
+  live:
+    # Owner (2026-12-21) removed the arming ceremony. Auto-arm applies to
+    # DEMO accounts; a REAL-money account still requires the typed ARMA LIVE
+    # confirmation (one line to change if the owner orders otherwise).
+    auto_arm: true
 
 # BUG-266 (audit K2): PAPER market-data substrate. SYNTHETIC (default) is the
 # deterministic AR(1) simulation; REPLAY serves the REAL recorded chronology
@@ -22,8 +52,15 @@ paper_data:
   raw_bars_path: "data/raw/XAUUSD_M1.csv"
 
 risk:
+  # RISK MANDATE RECONCILIATION (2026-12-21, mandate §8 "do not silently relax
+  # stricter active restrictions"): owner mandate = 0.25%/trade, 1%/day, 5% DD,
+  # 0.75% open risk, 2x leverage, 3 positions. Where the repo was STRICTER the
+  # stricter value stays active (see docs/live_scalping/RISK_MANDATE_RECONCILIATION.md):
+  #   risk_per_trade 0.5 -> 0.25  (mandate stricter: adopted)
+  #   drawdown 2.0 kept (repo stricter than mandate 5; owner sign-off to loosen)
+  #   concurrent positions 1 kept (repo stricter than mandate 3; owner sign-off)
   max_account_drawdown_pct: 2.0
-  risk_per_trade_pct: 0.5
+  risk_per_trade_pct: 0.25
   max_concurrent_positions: 1
   max_spread_points: 60
   enforce_stop_loss: true

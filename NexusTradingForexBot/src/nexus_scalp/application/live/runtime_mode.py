@@ -305,6 +305,8 @@ class RuntimeModeService:
                 )
             with contextlib.suppress(Exception):
                 self.warmup_state = "WARMING_UP"
+                for _c in list(getattr(self, "_symbol_contexts", {}).values()):
+                    _c.sync_warmup("WARMING_UP", False)
                 self._warmup_attempt = 0
                 logger.info(
                     "[MODE] warmup state reset to WARMING_UP — HTF/feature "

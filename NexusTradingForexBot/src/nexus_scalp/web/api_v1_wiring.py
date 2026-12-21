@@ -46,6 +46,7 @@ def _include_routers(app: FastAPI) -> None:
         indicators,
         market,
         marketplace,
+        multi_symbol,
         observability,
         positions,
         research,
@@ -70,6 +71,7 @@ def _include_routers(app: FastAPI) -> None:
         marketplace,
         indicators,
         observability,
+        multi_symbol,
     ):
         app.include_router(module.router)
 

@@ -45,30 +45,34 @@ def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
 
 
 def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, Any]:
-    """Discover broker instruments and expand the monitored universe
-    (bounded + audited). Returns the discovery report plus the universe diff."""
+    """Discover broker instruments and admit ONLY owner-approved ones
+    (mandate §4: the execution universe is the owner-approved pair list —
+    discovery SHRINKS it to what the broker serves, never expands it; the
+    MQL5 reference trades only its input pair list the same way).
+    Returns the discovery report plus the universe diff."""
+
+    from nexus_scalp.application.live.feature_contract import symbols_match
+    from nexus_scalp.application.live.multi_symbol import owner_universe
+
     rep = scanner.discover()
-    eligible = sorted(
-        set(scanner.registry) | {st.canonical for st in scanner.registry.values() if st.eligible}
-    )
-    eligible = [
-        s
-        for s in eligible
-        if scanner.registry.get(s) is None
-        or scanner.registry[s].eligible
-        or s in {st.canonical for st in scanner.registry.values()}
-    ]
-    # canonical names join the universe alongside broker spellings (aliases
-    # resolve either way through the adapter resolver); cap at scanner bound.
-    universe = sorted(
-        {s for s, st in scanner.registry.items() if st.eligible}
-        | {st.canonical for st in scanner.registry.values() if st.eligible}
-    )
-    universe = universe[: scanner.max_instruments]
+    broker_spellings = {s for s, st in scanner.registry.items() if st.eligible} | {
+        st.canonical for st in scanner.registry.values() if st.eligible
+    }
     exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
+    approved = [str(s) for s in owner_universe(getattr(exec_cfg, "enabled_symbols", None) or None)]
+    # suffix-tolerant fold: broker spelling -> approved canonical (same fold
+    # the feature contract uses for model symbols)
+    admitted: dict[str, str] = {}
+    for spelling in broker_spellings:
+        for want in approved:
+            if symbols_match(spelling, want):
+                admitted[want] = spelling
+                break
+    universe = sorted(admitted.keys())[: scanner.max_instruments]
     before = list(getattr(exec_cfg, "enabled_symbols", []) or []) if exec_cfg else []
     if exec_cfg is not None and universe:
-        merged = sorted(set(before) | set(universe))
+        # NEVER expand beyond approved: clamp to approved ∩ broker-served.
+        merged = sorted(set(before) & set(universe))
         try:
             exec_cfg.enabled_symbols = merged
         except Exception:
@@ -83,11 +87,34 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
                 log_fn(
                     "scanner_universe_governed",
                     f"discovered={rep['discovered']} eligible={rep['eligible']} "
-                    f"added={sorted(set(merged) - set(before))}",
+                    f"admitted={sorted(admitted)} missing={sorted(set(approved) - set(universe))}",
                 )
         except Exception:
             pass
-    return {**rep, "universe_before": before, "universe_after": universe}
+    return {**rep, "universe_before": before, "universe_after": universe, "admitted_map": admitted}
+
+
+def scan_period_ms(engine: Any, *, now: float | None = None) -> float:
+    """Adaptive scan cadence — faithful port of the reference's
+    UpdateScanPeriod (SCAN_SLOW_MS 1000 idle / SCAN_FAST_MS 250 when an armed
+    candidate is near trigger, SCAN_APPROACH_ATR=1.0). Our candidate analog:
+    a deterministic signal raised within its dup-TTL window, or a proposal
+    record from the current scan window -> approach -> fast."""
+    exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
+    ms_cfg = getattr(exec_cfg, "multi_symbol", None)
+    slow = float(getattr(ms_cfg, "scan_interval_ms", 1000) or 1000)
+    fast = float(getattr(ms_cfg, "scan_fast_ms", 250) or 250)
+    now = now if now is not None else time.time()
+    approach = False
+    contexts = getattr(engine, "_symbol_contexts", None) or {}
+    for ctx in contexts.values():
+        det = getattr(ctx, "det_engine", None)
+        last_sig = getattr(det, "_last_signal", None)
+        if isinstance(last_sig, dict) and last_sig:
+            if now - max(last_sig.values()) < 300.0:  # dup-TTL window
+                approach = True
+                break
+    return fast if approach else slow
 
 
 async def scan_and_feed(

@@ -371,7 +371,7 @@ class TickPipeline:
                             "is_complete": True,
                         }
                     )
-                forming_bar = self.om.aggregator.get_current_forming_bar()
+                forming_bar = self.om._ctx_for(tick.symbol).aggregator.get_current_forming_bar()
                 if forming_bar:
                     bars_list.append(
                         {
@@ -494,13 +494,12 @@ class TickPipeline:
         # parameter is authoritative; do not re-process the tick here.
 
         # cap bars (O(1) amortized)
-        if len(self.om.aggregator._completed_bars) > 4000:
-            self.om.aggregator._completed_bars = self.om.aggregator._completed_bars[-4000:]
+        ctx = self.om._ctx_for(tick.symbol)  # MULTI-SYMBOL: isolated per-instrument state
+        if len(ctx.aggregator._completed_bars) > 4000:
+            ctx.aggregator._completed_bars = ctx.aggregator._completed_bars[-4000:]
 
-        completed_bars = self.om.aggregator.get_completed_bars()
-        fv = self.om.feature_engine.compute_from_bars(
-            completed_bars=completed_bars, current_tick=tick
-        )
+        completed_bars = ctx.aggregator.get_completed_bars()
+        fv = ctx.feature_engine.compute_from_bars(completed_bars=completed_bars, current_tick=tick)
         # DECISION-TRACE: observed feature-build stage (count evidence only;
         # the tensor itself is captured at the inference stage).
         if _trace is not None and _trace.active:
@@ -579,7 +578,7 @@ class TickPipeline:
         if _tick_dupe:
             regime_state: MarketRegimeState = getattr(
                 self.om, "_regime_last_state", None
-            ) or self.om.regime_classifier.classify_tick(
+            ) or self.om._ctx_for(tick.symbol).regime_classifier.classify_tick(
                 current_tick=tick,
                 is_macro_news_window=False,
             )
@@ -590,7 +589,7 @@ class TickPipeline:
             # classifier's rolling rings).
             self.om._assert_regime_state_freshness(tick=tick)
         else:
-            regime_state = self.om.regime_classifier.classify_tick(
+            regime_state = self.om._ctx_for(tick.symbol).regime_classifier.classify_tick(
                 current_tick=tick,
                 is_macro_news_window=False,
             )
@@ -645,7 +644,7 @@ class TickPipeline:
         from nexus_scalp.application.live.feature_contract import tick_symbol_allowed
 
         _sym_ok = tick_symbol_allowed(self.om, tick.symbol)
-        if self.om._inference_enabled and self.om.warmup_state == "READY" and _liq_ok and _sym_ok:
+        if ctx.inference_enabled and ctx.warmup_state == "READY" and _liq_ok and _sym_ok:
             try:
                 probs_for_mgmt = self.om._infer_probabilities(fv=fv)
             except Exception as infer_err:
@@ -687,7 +686,7 @@ class TickPipeline:
         )
 
         # Check Warmup Readiness Gate before Inference
-        if not self.om._inference_enabled or self.om.warmup_state != "READY":
+        if not ctx.inference_enabled or ctx.warmup_state != "READY":
             curr_t = time.time()
 
             # On new bar or every 15 seconds, attempt to re-evaluate warmup readiness
@@ -704,7 +703,7 @@ class TickPipeline:
                 if self.om.evaluate_warmup_readiness(tick.symbol, h1_bars, h4_bars):
                     logger.info("[WARMUP] RE-EVALUATION PASSED -> Engine transition to READY")
 
-            if not self.om._inference_enabled or self.om.warmup_state != "READY":
+            if not ctx.inference_enabled or ctx.warmup_state != "READY":
                 if curr_t - self.om._last_inference_blocked_log >= 10.0:
                     logger.warning("[INFERENCE] BLOCKED\nreason=HTF_WARMUP_INCOMPLETE")
                     self.om._last_inference_blocked_log = curr_t
@@ -752,8 +751,8 @@ class TickPipeline:
         # propagate and feed the breaker (fail-loud preserved).
         if (
             probs_for_mgmt is None
-            and self.om._inference_enabled
-            and self.om.warmup_state == "READY"
+            and ctx.inference_enabled
+            and ctx.warmup_state == "READY"
             and _liq_ok
             and _sym_ok
         ):
@@ -794,6 +793,50 @@ class TickPipeline:
             force_log=force_log,
             order_manager=self.om.order_manager,
         )
+        # DETERMINISTIC STRATEGY INTELLIGENCE (mandate §5-6; MQL5 reference
+        # port v1). Where NO compatible model serves this instrument
+        # (_sym_ok False => MODEL_NOT_AVAILABLE for this symbol), the
+        # deterministic SMC engine (liquidity sweeps / FVG / premium-discount
+        # / session quality / spread / RR) produces genuine BUY/SELL proposals
+        # with full evidence — model probabilities are NEVER invented. The
+        # proposal still flows through the authoritative RiskEngine and
+        # OrderManager downstream. Every non-signal keeps its real reason
+        # (NO_TRADE:..., BLOCKED_BY_POLICY:...) in the decision record.
+        try:
+            _ms_cfg = getattr(getattr(self.om.config, "execution", None), "multi_symbol", None)
+            _det_on = bool(getattr(_ms_cfg, "deterministic_signals", True))
+            if _det_on and not _sym_ok and proposal.action == ActionType.NO_TRADE:
+                from nexus_scalp.signals.deterministic_smc import DeterministicSMCEngine
+
+                if getattr(ctx, "det_engine", None) is None:
+                    ctx.det_engine = DeterministicSMCEngine(tick.symbol)
+                _det_cand, _det_rec = ctx.det_engine.evaluate(
+                    ctx.aggregator.get_completed_bars()[-300:],
+                    tick,
+                    broker_spec=ctx.broker_spec,
+                    regime_state=regime_state,
+                )
+                self.om._last_det_record = _det_rec
+                if _det_cand is not None:
+                    proposal = TradeProposal(
+                        request_id=f"det_{int(time.time() * 1000)}_{tick.symbol}",
+                        symbol=tick.symbol,
+                        generated_at=datetime.now(UTC),
+                        action=ActionType.BUY if _det_cand.direction > 0 else ActionType.SELL,
+                        confidence=_det_cand.confidence,
+                        proposed_entry=_det_cand.entry,
+                        stop_loss=_det_cand.stop_loss,
+                        take_profit=_det_cand.take_profit_2,
+                        risk_reward_ratio=float(_det_cand.evidence.get("rr", 0.0) or 0.0),
+                        reason_code=f"DET_SMC_{'BUY' if _det_cand.direction > 0 else 'SELL'}",
+                    )
+                    try:
+                        proposal.det_evidence = _det_cand.snapshot()
+                    except Exception:
+                        pass
+                    self.om.audit.log_signal(proposal)
+        except Exception as det_err:
+            logger.warning("[DET_SMC] strategy stage failed (isolated) error=%s", det_err)
         # DECISION-TRACE: the policy gate evaluation is evidenced by the
         # proposal itself (decision_stage / blocked_by / reason_code /
         # risk_checks pairs are the runtime's own gate record).
