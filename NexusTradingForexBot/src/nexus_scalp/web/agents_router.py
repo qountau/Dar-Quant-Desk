@@ -37,6 +37,7 @@ class SetupIn(BaseModel):
     tp: float
     setup_id: str | None = None
     lots: float | None = None
+    owner_override: bool = False   # explicit, logged owner override (default off)
 
 
 class ModeIn(BaseModel):
@@ -151,7 +152,8 @@ def install_agents_router(app) -> None:
 
     @router.post("/risk/validate")
     def risk_validate(setup: SetupIn):
-        return get_floor().risk.validate(setup.model_dump())
+        return get_floor().risk.validate(setup.model_dump(),
+                                         owner_override=setup.owner_override)
 
     # ---- AGENT 5: executor -------------------------------------------------
     @router.get("/executor/orders")

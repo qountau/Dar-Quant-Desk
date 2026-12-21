@@ -40,8 +40,18 @@ class ExecutorAgent:
         approved = False
         if decision_id is not None:
             rows = self.store.query(
-                "SELECT verdict FROM tf_risk_decisions WHERE id=?", (decision_id,))
-            approved = bool(rows) and rows[0]["verdict"] in ("PASS", "PASS_WITH_UNVERIFIED")
+                "SELECT verdict, notes FROM tf_risk_decisions WHERE id=?", (decision_id,))
+            approved = False
+            if rows:
+                import json as _json
+                _v = rows[0]["verdict"]
+                _override = False
+                try:
+                    _override = bool(_json.loads(rows[0]["notes"] or "{}").get("owner_override"))
+                except Exception:
+                    _override = False
+                # ONLY a plain PASS executes — or an explicit logged owner override.
+                approved = _v == "PASS" or (_v == "PASS_WITH_UNVERIFIED" and _override)
         if not approved:
             oid = self.store.execute(
                 "INSERT INTO tf_orders(ts_utc, decision_id, symbol, side, volume,"
@@ -129,10 +139,11 @@ class ExecutorAgent:
              fill_price, sl, tp, "FILLED", "paper fill (explicit PAPER_SIM)", source),
         )
         self.store.execute(
-            "INSERT INTO tf_fills(ts_utc, order_id, ticket, symbol, side, volume,"
-            " price, sl, tp, status, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-            (now_iso(), oid, ticket, sym, side, float(volume), fill_price, sl, tp,
-             "OPEN", source),
+            "INSERT INTO tf_fills(ts_utc, order_id, decision_id, ticket, symbol, side,"
+            " volume, price, sl, tp, status, source)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            (now_iso(), oid, decision_id, ticket, sym, side, float(volume), fill_price,
+             sl, tp, "OPEN", source),
         )
         self.store.event(self.name, "execute", "PASS",
                          f"{sym} {side} {volume} lots @ {fill_price} (PAPER_SIM)",

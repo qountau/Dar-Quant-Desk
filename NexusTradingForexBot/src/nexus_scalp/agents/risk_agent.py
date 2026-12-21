@@ -45,6 +45,15 @@ MANDATE = {
     "max_spread_pips": {"FX": 8.0, "XAU": 25.0},
 }
 
+# Rules whose NOT_VERIFIED state MUST block execution (audit item E/3): the
+# verdict becomes BLOCKED_PENDING_VERIFICATION and the executor refuses, unless
+# an explicit, logged owner override is passed to validate().
+CRITICAL_RULES = {
+    "account_equity", "spread_threshold", "position_size", "risk_reward",
+    "max_positions", "daily_entries", "per_instrument_entries",
+    "max_aggregate_open_risk", "daily_loss_limit", "max_drawdown", "news_blackout",
+}
+
 
 def load_mandate(config_path: str | None = None) -> dict[str, Any]:
     """Parse the real mandate YAML when available; fall back to MANDATE."""
@@ -98,7 +107,8 @@ class RiskManagerAgent:
         self.mandate = mandate or load_mandate()
 
     # ---- POST /api/agents/risk/validate ---------------------------------
-    def validate(self, setup: dict[str, Any]) -> dict[str, Any]:
+    def validate(self, setup: dict[str, Any],
+                 owner_override: bool = False) -> dict[str, Any]:
         rules: list[dict[str, Any]] = []
 
         def rule(name: str, verdict: str, evidence: Any):
@@ -180,6 +190,22 @@ class RiskManagerAgent:
              {"symbol_today": per_symbol_today,
               "max": self.mandate["max_entries_per_instrument_per_eat_day"]})
 
+        # aggregate open-risk cap (mandate 0.75% of equity): existing SL risk + this
+        open_risk_usd = 0.0
+        for f in self.store.query("SELECT * FROM tf_fills WHERE status='OPEN'"):
+            fe, fsl = _f(f.get("price")), _f(f.get("sl"))
+            fv = _f(f.get("volume")) or 0.0
+            if fe is not None and fsl is not None:
+                open_risk_usd += abs(fe - fsl) * ta.contract_size(f.get("symbol") or "") * fv
+        total_risk = open_risk_usd + risk_usd
+        cap_usd = equity * self.mandate["max_open_risk_pct"] / 100.0
+        rule("max_aggregate_open_risk",
+             "PASS" if total_risk <= cap_usd else "REJECT",
+             {"open_risk_usd": round(open_risk_usd, 2),
+              "this_trade_risk_usd": round(risk_usd, 2),
+              "total_usd": round(total_risk, 2), "cap_usd": round(cap_usd, 2),
+              "cap_pct": self.mandate["max_open_risk_pct"]})
+
         # daily loss / drawdown from equity journal (fail-closed when absent)
         eq_rows = self.store.query(
             "SELECT * FROM tf_equity WHERE ts_utc LIKE ? ORDER BY id ASC", (today + "%",))
@@ -202,7 +228,8 @@ class RiskManagerAgent:
             rule("max_drawdown", "NOT_VERIFIED",
                  {"reason": "no equity history yet"})
 
-        # news blackout (research agent owns the truth; None -> NOT_VERIFIED)
+        # news blackout (research agent owns the truth; None -> NOT_VERIFIED).
+        # research agent absent is itself NOT_VERIFIED — never silently skipped.
         if self.research is not None:
             blackout = self.research.blackout_active()
             if blackout is None:
@@ -211,25 +238,42 @@ class RiskManagerAgent:
             else:
                 rule("news_blackout", "PASS" if not blackout else "REJECT",
                      {"high_impact_blackout": blackout})
+        else:
+            rule("news_blackout", "NOT_VERIFIED",
+                 {"reason": "research agent not wired — blackout unverifiable"})
 
-        verdict = "PASS"
+        notes: dict[str, Any] | None = None
+        crit_nv = [r["rule"] for r in rules
+                   if r["rule"] in CRITICAL_RULES and r["verdict"] == "NOT_VERIFIED"]
         if any(r["verdict"] == "REJECT" for r in rules):
             verdict = "REJECT"
+        elif crit_nv and owner_override:
+            verdict = "PASS_WITH_UNVERIFIED"
+            notes = {"owner_override": True, "unverified_critical": crit_nv,
+                     "override_ts": now_iso()}
+            self.store.event(self.name, "owner_override", "OWNER_OVERRIDE",
+                             f"owner accepted unverified critical rules: {crit_nv}")
+        elif crit_nv:
+            # CRITICAL rule(s) unverified -> executor must not act (audit item 3)
+            verdict = "BLOCKED_PENDING_VERIFICATION"
+            notes = {"unverified_critical": crit_nv}
         elif any(r["verdict"] == "NOT_VERIFIED" for r in rules):
             verdict = "PASS_WITH_UNVERIFIED"  # visible in UI; never a silent PASS
+        else:
+            verdict = "PASS"
 
         sizing = {"lots": lots, "risk_usd": round(risk_usd, 2),
                   "stop_pips": round(stop_pips, 1), "rr": round(rr, 2),
                   "leverage_cap_lots": round(lev_lots, 4)}
-        return self._finish(setup, rules, sizing, verdict)
+        return self._finish(setup, rules, sizing, verdict, notes)
 
-    def _finish(self, setup, rules, sizing, verdict) -> dict[str, Any]:
+    def _finish(self, setup, rules, sizing, verdict, notes=None) -> dict[str, Any]:
         decision_id = self.store.execute(
             "INSERT INTO tf_risk_decisions(ts_utc, setup_id, symbol, side, verdict,"
             " rules, sizing, notes, source) VALUES (?,?,?,?,?,?,?,?,?)",
             (now_iso(), setup.get("setup_id"), setup.get("symbol"), setup.get("side"),
              verdict, json.dumps(rules), json.dumps(sizing),
-             None, SOURCE_DB_RECORDED),
+             json.dumps(notes) if notes else None, SOURCE_DB_RECORDED),
         )
         self.store.event(self.name, "validate_setup", verdict,
                          f"{setup.get('symbol')} {setup.get('side')}",
@@ -237,7 +281,7 @@ class RiskManagerAgent:
         out = envelope(
             {"decision_id": decision_id, "verdict": verdict,
              "symbol": setup.get("symbol"), "side": setup.get("side"),
-             "rules": rules, "sizing": sizing,
+             "rules": rules, "sizing": sizing, "notes": notes,
              "mandate": {k: v for k, v in self.mandate.items()
                          if k != "max_spread_pips"}},
             source=SOURCE_DB_RECORDED,
