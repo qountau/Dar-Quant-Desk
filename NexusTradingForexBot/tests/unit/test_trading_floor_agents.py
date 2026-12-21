@@ -134,7 +134,12 @@ def test_risk_agent_passes_sane_setup_with_sizing(store):
                 "sl": 1.09980, "tp": 1.10045}   # 20-pip risk, 45-pip target -> RR 2.25
     res = risk.validate(ok_setup)
     data = res["data"]
-    assert data["verdict"] in ("PASS", "PASS_WITH_UNVERIFIED")
+    # critical rules NOT_VERIFIED (news not ingested / no equity rows) -> must BLOCK
+    assert data["verdict"] == "BLOCKED_PENDING_VERIFICATION"
+    assert "news_blackout" in data["notes"]["unverified_critical"]
+    over = risk.validate(ok_setup, owner_override=True)["data"]
+    assert over["verdict"] == "PASS_WITH_UNVERIFIED"
+    assert over["notes"]["owner_override"] is True
     sizing = data["sizing"]
     # 0.25% of 10k = $25; 20-pip stop; pip value $1 -> 1.25 lots risk-cap
     # leverage cap: 2x*10k/100k = 0.20 lots -> min rule binds at 0.20
@@ -273,3 +278,96 @@ def test_backtest_refuses_without_bars():
         status = _St2()
     r = run_backtest(Down(), "EURUSD")
     assert r["ok"] is False and r["error"] == ErrorCodes.MT5_NOT_CONNECTED
+
+
+# ---- audit-fix coverage (2026-12-21 deep audit) ------------------------------
+
+def test_engine_news_ingest_and_blackout_window(store, tmp_path):
+    """ingest_from_engine reads REAL engine rows; old HIGH items stop blocking."""
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+    from nexus_scalp.agents.research_agent import ResearchAgent
+    gw = FakeGateway()
+    research = ResearchAgent(gw, store)
+    db = tmp_path / "news.db"
+    conn = sqlite3.connect(db)
+    conn.execute("""CREATE TABLE calendar_events (event_id TEXT PRIMARY KEY,
+        event_type TEXT DEFAULT '', title TEXT NOT NULL, country TEXT NOT NULL,
+        scheduled_at TEXT NOT NULL, importance TEXT NOT NULL, source TEXT NOT NULL,
+        source_url TEXT DEFAULT '', retrieved_at TEXT NOT NULL,
+        timezone TEXT DEFAULT 'UTC', status TEXT NOT NULL, actual TEXT DEFAULT '',
+        forecast TEXT DEFAULT '', previous TEXT DEFAULT '',
+        model_version TEXT DEFAULT 'x')""")
+    now = datetime.now(timezone.utc)
+    iso = lambda dt: dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    conn.execute("INSERT INTO calendar_events VALUES ('e1','','US CPI','US',?,"
+                 "'HIGH','fed','https://real.invalid/cpi',?,'UTC','done','3.2',"
+                 "'3.0','3.1','x')", (iso(now), iso(now)))
+    conn.execute("INSERT INTO calendar_events VALUES ('e2','','Old event','US',?,"
+                 "'HIGH','fed','','','UTC','done','','','','x')",
+                 (iso(now - timedelta(hours=48)),))
+    conn.commit(); conn.close()
+    assert research.ingest_from_engine(db) == 2
+    assert research.blackout_active() is True          # fresh HIGH blocks
+    store.execute("UPDATE tf_research SET ts_utc=? WHERE headline='US CPI'",
+                  (iso(now - timedelta(hours=48)),))
+    assert research.blackout_active() is False         # 48h-old HIGH never blocks forever
+    res = research.context()
+    assert res["ok"] is True
+    assert res["data"]["summary"]["high_impact_blackout"] is False
+    assert res["data"]["summary"]["blackout_window"]["news_hours"] == 24
+    # no engine db -> honest zero, never fabricated rows
+    assert research.ingest_from_engine(tmp_path / "absent.db") == 0
+
+
+def test_critical_not_verified_blocks_execution(store):
+    """Any critical rule NOT_VERIFIED -> BLOCKED_PENDING_VERIFICATION; the
+    executor gate refuses everything except plain PASS or logged override."""
+    from nexus_scalp.agents.research_agent import ResearchAgent
+    from nexus_scalp.agents.risk_agent import RiskManagerAgent
+    from nexus_scalp.agents.executor_agent import ExecutorAgent
+    gw = FakeGateway()
+    research = ResearchAgent(gw, store)
+    risk = RiskManagerAgent(gw, store, research)
+    setup = {"symbol": "EURUSD", "side": "BUY", "entry": 1.10000,
+             "sl": 1.09980, "tp": 1.10045}
+    d = risk.validate(setup)["data"]
+    assert d["verdict"] == "BLOCKED_PENDING_VERIFICATION"
+    assert set(d["notes"]["unverified_critical"]) >= {"news_blackout"}
+    # executor must refuse a BLOCKED decision
+    ex = ExecutorAgent(gw, store)
+    res = ex.execute({"symbol": "EURUSD", "side": "BUY", "entry": 1.10000,
+                      "sizing": {"lots": 0.01}}, decision_id=d["decision_id"])
+    assert res["ok"] is False
+    # owner override is explicit + logged, and unlocks only with the flag
+    d2 = risk.validate(setup, owner_override=True)["data"]
+    assert d2["verdict"] == "PASS_WITH_UNVERIFIED"
+    assert d2["notes"]["owner_override"] is True
+    ev = store.query("SELECT * FROM tf_events WHERE action='owner_override'")
+    assert len(ev) == 1
+
+
+def test_monitor_reconcile_and_exposure_math(store):
+    """tf_fills -> tf_positions reconciliation; exposure = SL risk USD / equity."""
+    from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
+    from nexus_scalp.agents.contracts import now_iso
+    gw = FakeGateway()
+    mon = MonitorPortfolioAgent(gw, store)
+    for i in (1, 2):
+        store.execute(
+            "INSERT INTO tf_fills(ts_utc, order_id, ticket, symbol, side, volume,"
+            " price, sl, tp, status, source) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (now_iso(), i, f"T{i}", "EURUSD", "BUY", 0.01, 1.10000, 1.09700,
+             1.10400, "OPEN", "PAPER_SIM"))   # 30-pip SL, wide TP (cannot hit)
+    rec = mon.reconcile()
+    assert rec["open_positions"] == 2
+    n_pos = store.query("SELECT COUNT(*) AS n FROM tf_positions"
+                        " WHERE status='OPEN'")[0]["n"]
+    assert n_pos == 2
+    d = mon.portfolio_summary()["data"]
+    assert d["open_fills"] == d["open_positions"] == 2
+    # 2 x (0.00300 x 100000 x 0.01) = 6.00 USD total SL risk
+    assert d["exposure_open_risk_usd"] == 6.0
+    equity = gw.account_snapshot()["equity"]
+    assert abs(d["exposure_open_risk_pct"] - 6.0 / equity * 100.0) < 1e-6
+    assert d["positions_missing_sl"] == 0
