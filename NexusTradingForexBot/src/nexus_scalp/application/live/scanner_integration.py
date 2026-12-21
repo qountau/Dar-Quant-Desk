@@ -21,8 +21,8 @@ management of existing trades.
 """
 from __future__ import annotations
 
-import asyncio
 import time
+from datetime import UTC
 from typing import Any
 
 from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
@@ -127,10 +127,10 @@ def _make_tick(sym: str, t: dict[str, Any]) -> Any:
     if bid is None or ask is None:
         return None
     try:
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         from nexus_scalp.market_data.contracts import TickData  # type: ignore
-        return TickData(symbol=sym, timestamp=t.get("ts") or datetime.now(timezone.utc),
+        return TickData(symbol=sym, timestamp=t.get("ts") or datetime.now(UTC),
                         bid=float(bid), ask=float(ask), volume=0)
     except Exception:
         pass

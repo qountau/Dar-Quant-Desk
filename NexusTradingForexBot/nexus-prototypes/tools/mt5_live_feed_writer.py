@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import statistics
 import time
 from pathlib import Path
 
@@ -73,7 +72,7 @@ def live_feed(out: Path) -> dict:
             continue
         rates = mt5.copy_rates_from_pos(w, mt5.TIMEFRAME_M5, 0, 200)
         closes = [float(r["close"]) for r in rates] if rates is not None else []
-        spread_pips = (t.ask - t.bid) / info.point * (info.trade_tick_size or info.point) / (info.point or 1e-9)
+        (t.ask - t.bid) / info.point * (info.trade_tick_size or info.point) / (info.point or 1e-9)
         symbols[w] = {
             "bid": t.bid, "ask": t.ask,
             "spread_pips": round((t.ask - t.bid) / (info.point or 1e-9) / (10 if info.digits == 5 else 1), 2),

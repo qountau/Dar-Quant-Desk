@@ -18,12 +18,10 @@ untouched). The verdict gate is sample-size aware:
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
 
 from nexus_scalp.agents import ta
 from nexus_scalp.agents.contracts import now_iso
-
 
 STRATEGIES = {
     "F3_RANGE_FADE": {"sl_atr": 1.0, "tp_atr": 1.2, "max_bars": 12},

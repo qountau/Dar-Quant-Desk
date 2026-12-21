@@ -11,10 +11,8 @@ Safety: live_arming_enabled stays false; real broker execution is out of scope.
 """
 from __future__ import annotations
 
-import json
 from typing import Any
 
-from nexus_scalp.agents import ta
 from nexus_scalp.agents.contracts import (
     SOURCE_PAPER_SIM,
     ErrorCodes,
@@ -77,7 +75,7 @@ class ExecutorAgent:
         sl, tp = setup.get("sl"), setup.get("tp")
 
         # order routing follows the OWNER-SELECTED execution mode
-        adapter, err = self.gateway.require()
+        adapter, _err = self.gateway.require()
         fill_price = price
         ticket = None
         source = SOURCE_PAPER_SIM

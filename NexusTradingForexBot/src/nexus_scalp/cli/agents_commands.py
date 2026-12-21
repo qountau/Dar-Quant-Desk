@@ -13,7 +13,6 @@ Also runnable without the shim: python -m nexus_scalp.cli.agents_commands <cmd>
 from __future__ import annotations
 
 import json
-from typing import Any
 
 import typer
 

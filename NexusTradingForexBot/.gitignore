@@ -542,6 +542,7 @@ build-info.json
 installer/*.exe
 installer/version_info.txt
 !src/nexus_scalp/release/
+!tests/release/
 !scripts/build/
 !scripts/release/
 

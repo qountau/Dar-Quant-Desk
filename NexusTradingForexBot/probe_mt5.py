@@ -1,5 +1,6 @@
+from datetime import UTC, datetime
+
 import MetaTrader5 as mt5
-from datetime import datetime, timezone
 
 PATH = r"C:\Program Files\MetaTrader 5\terminal64.exe"
 
@@ -29,7 +30,7 @@ if symbol is None:
     mt5.shutdown()
     raise SystemExit(1)
 
-utc = timezone.utc
+utc = UTC
 start = datetime(2026, 5, 1, tzinfo=utc)
 end = datetime(2026, 7, 15, tzinfo=utc)
 

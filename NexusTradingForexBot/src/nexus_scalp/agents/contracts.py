@@ -15,7 +15,7 @@ Error shape (rule 0.3 of the mission):
 from __future__ import annotations
 
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 # ---- provenance sources (closed vocabulary) -------------------------------
@@ -38,7 +38,7 @@ class ErrorCodes:
 
 
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def envelope(

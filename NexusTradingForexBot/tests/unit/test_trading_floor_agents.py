@@ -17,15 +17,17 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from nexus_scalp.agents import ta  # noqa: E402
-from nexus_scalp.agents.contracts import ErrorCodes  # noqa: E402
-from nexus_scalp.agents.store import TradingFloorStore  # noqa: E402
-from nexus_scalp.agents.gateway import TradingFloorGateway  # noqa: E402
-from nexus_scalp.agents.risk_agent import RiskManagerAgent, MANDATE  # noqa: E402
-from nexus_scalp.agents.research_agent import ResearchAgent  # noqa: E402
-from nexus_scalp.agents.learning import daily_review  # noqa: E402
-from nexus_scalp.agents.executor_agent import ExecutorAgent  # noqa: E402
-from nexus_scalp.agents.orchestrator import TradingFloor  # noqa: E402
+from datetime import UTC
+
+from nexus_scalp.agents import ta
+from nexus_scalp.agents.contracts import ErrorCodes
+from nexus_scalp.agents.executor_agent import ExecutorAgent
+from nexus_scalp.agents.gateway import TradingFloorGateway
+from nexus_scalp.agents.learning import daily_review
+from nexus_scalp.agents.orchestrator import TradingFloor
+from nexus_scalp.agents.research_agent import ResearchAgent
+from nexus_scalp.agents.risk_agent import MANDATE, RiskManagerAgent
+from nexus_scalp.agents.store import TradingFloorStore
 
 
 # ---------------------------------------------------------------- fixtures --
@@ -204,6 +206,7 @@ def test_portfolio_summary_no_data_error(store):
 
 def test_router_module_imports_and_registers():
     from fastapi import FastAPI
+
     from nexus_scalp.web.agents_router import install_agents_router
     app = FastAPI()
     install_agents_router(app)
@@ -286,6 +289,7 @@ def test_engine_news_ingest_and_blackout_window(store, tmp_path):
     """ingest_from_engine reads REAL engine rows; old HIGH items stop blocking."""
     import sqlite3
     from datetime import datetime, timedelta, timezone
+
     from nexus_scalp.agents.research_agent import ResearchAgent
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
@@ -298,8 +302,9 @@ def test_engine_news_ingest_and_blackout_window(store, tmp_path):
         timezone TEXT DEFAULT 'UTC', status TEXT NOT NULL, actual TEXT DEFAULT '',
         forecast TEXT DEFAULT '', previous TEXT DEFAULT '',
         model_version TEXT DEFAULT 'x')""")
-    now = datetime.now(timezone.utc)
-    iso = lambda dt: dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    now = datetime.now(UTC)
+    def iso(dt):
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
     conn.execute("INSERT INTO calendar_events VALUES ('e1','','US CPI','US',?,"
                  "'HIGH','fed','https://real.invalid/cpi',?,'UTC','done','3.2',"
                  "'3.0','3.1','x')", (iso(now), iso(now)))
@@ -323,9 +328,9 @@ def test_engine_news_ingest_and_blackout_window(store, tmp_path):
 def test_critical_not_verified_blocks_execution(store):
     """Any critical rule NOT_VERIFIED -> BLOCKED_PENDING_VERIFICATION; the
     executor gate refuses everything except plain PASS or logged override."""
+    from nexus_scalp.agents.executor_agent import ExecutorAgent
     from nexus_scalp.agents.research_agent import ResearchAgent
     from nexus_scalp.agents.risk_agent import RiskManagerAgent
-    from nexus_scalp.agents.executor_agent import ExecutorAgent
     gw = FakeGateway()
     research = ResearchAgent(gw, store)
     risk = RiskManagerAgent(gw, store, research)
@@ -349,8 +354,8 @@ def test_critical_not_verified_blocks_execution(store):
 
 def test_monitor_reconcile_and_exposure_math(store):
     """tf_fills -> tf_positions reconciliation; exposure = SL risk USD / equity."""
-    from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
     from nexus_scalp.agents.contracts import now_iso
+    from nexus_scalp.agents.monitor_agent import MonitorPortfolioAgent
     gw = FakeGateway()
     mon = MonitorPortfolioAgent(gw, store)
     for i in (1, 2):

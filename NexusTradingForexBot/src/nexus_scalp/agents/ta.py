@@ -154,7 +154,6 @@ def active_sessions(hour_utc: int) -> list[str]:
         if s <= e:
             if s <= hour_utc < e:
                 out.append(name)
-        else:
-            if hour_utc >= s or hour_utc < e:
-                out.append(name)
+        elif hour_utc >= s or hour_utc < e:
+            out.append(name)
     return out

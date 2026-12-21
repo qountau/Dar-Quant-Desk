@@ -21,8 +21,9 @@ import hashlib
 import json
 import time
 from collections import deque
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any
 
 
 def _display_pip(symbol: str) -> float:
@@ -161,7 +162,7 @@ class MultiInstrumentScanner:
         queue_depth = len(symbols)
         results = await asyncio.gather(
             *(self._refresh_one(sym, tick_fetcher) for sym in symbols))
-        stale = [s for s, ok in zip(symbols, results) if not ok]
+        stale = [s for s, ok in zip(symbols, results, strict=False) if not ok]
         dropped = sum(1 for s in symbols if self.registry[s].last_tick is None)
         cycle_ms = (time.perf_counter() - t0) * 1000.0
         return {

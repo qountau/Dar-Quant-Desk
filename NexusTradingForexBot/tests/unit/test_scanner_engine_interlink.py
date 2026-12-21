@@ -1,8 +1,8 @@
 """Scanner<->engine interlink tests (FIXTURE engine/adapter — never broker data)."""
 import asyncio
 
-from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 from nexus_scalp.application.live import scanner_integration as si
+from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 
 
 class FixtureBrokerAdapter:
@@ -87,7 +87,7 @@ def test_scan_and_feed_honest_without_account():
     eng = StubEngine()
     sc = MultiInstrumentScanner(eng.adapter)
     si.govern_universe(eng, sc)
-    rep = asyncio.run(si.scan_and_feed(eng, sc, account=None))
+    asyncio.run(si.scan_and_feed(eng, sc, account=None))
     # stub adapter HAS a snapshot -> account resolved; force the no-account path:
     eng2 = StubEngine()
     eng2.adapter.get_account_snapshot = None  # getattr finds it otherwise

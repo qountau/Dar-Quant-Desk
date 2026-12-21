@@ -17,7 +17,7 @@ class FixtureBrokerAdapter:
         return list(self.CATALOG)
 
     def resolve_symbol(self, name: str) -> str:
-        return name[:-1] if name.endswith("m") else name.split(".")[0]
+        return name[:-1] if name.endswith("m") else name.split(".", maxsplit=1)[0]
 
     def get_symbol_info(self, name: str):
         xau = "XAU" in name
@@ -78,7 +78,7 @@ def test_scan_cycle_concurrency_metrics_and_staleness():
 def test_spread_gate_controls_execution_ready():
     sc = MultiInstrumentScanner(FixtureBrokerAdapter(), spread_caps={"XAU": 25.0, "FX": 8.0})
     sc.discover()
-    sc_eligible = sc.eligible_symbols()
+    sc.eligible_symbols()
 
     def fetch(sym):
         if sym == "XAUUSDm":

@@ -24,9 +24,7 @@ from typing import Any
 from nexus_scalp.agents import ta
 from nexus_scalp.agents.contracts import (
     SOURCE_DB_RECORDED,
-    ErrorCodes,
     envelope,
-    error_envelope,
     now_iso,
 )
 

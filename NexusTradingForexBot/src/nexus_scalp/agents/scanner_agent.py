@@ -12,7 +12,7 @@ PAPER_SIM) for tick fields and COMPUTED_FROM_BARS for derived metrics.
 """
 from __future__ import annotations
 
-import time
+from datetime import UTC
 from typing import Any
 
 from nexus_scalp.agents import ta
@@ -103,8 +103,8 @@ class MarketScannerAgent:
             if bid and ask and ask >= bid:
                 spread = round((ask - bid) / ta.display_pip(sym), 2)
 
-        from datetime import datetime, timezone
-        hour = datetime.now(timezone.utc).hour
+        from datetime import datetime
+        hour = datetime.now(UTC).hour
         sessions = ta.active_sessions(hour)
         session = "+".join(sessions) if sessions else "OFF_SESSION"
 

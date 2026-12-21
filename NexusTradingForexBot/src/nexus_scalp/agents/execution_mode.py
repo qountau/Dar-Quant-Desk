@@ -38,6 +38,7 @@ def _runtime_live_flag() -> bool:
         return True
     try:
         from pathlib import Path
+
         import yaml
         p = Path("configs/dar_quant_desk_runtime.yaml")
         if p.exists():

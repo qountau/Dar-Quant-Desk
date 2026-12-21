@@ -7,6 +7,11 @@ probe that already passed on this checkout. No broker calls.
 
 from __future__ import annotations
 
+# FIXTURE ISOLATION (DL-003): the paper adapter persists state to a shared
+# file unless disabled. The repo conftest would set NEXUS_DATA_ROOT per run;
+# this suite runs with --noconftest, so pin isolation HERE (adapter's own
+# sanctioned seam). Fixtures are never authentic broker activity.
+import os as _os
 import time
 from datetime import UTC, datetime, timedelta
 
@@ -25,11 +30,6 @@ from nexus_scalp.execution.position_states import PositionState
 from nexus_scalp.execution.recovery_budget import RecoveryBudgetLedger
 from tests.unit.maintenance_time_helpers import outside_maintenance_utc
 
-# FIXTURE ISOLATION (DL-003): the paper adapter persists state to a shared
-# file unless disabled. The repo conftest would set NEXUS_DATA_ROOT per run;
-# this suite runs with --noconftest, so pin isolation HERE (adapter's own
-# sanctioned seam). Fixtures are never authentic broker activity.
-import os as _os
 _os.environ.setdefault("NEXUS_PAPER_PERSIST", "0")
 
 

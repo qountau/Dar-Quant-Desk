@@ -12,8 +12,8 @@ from types import SimpleNamespace
 os.environ.setdefault("NEXUS_PAPER_PERSIST", "0")
 
 from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
-from nexus_scalp.execution.order_manager import OrderType
 from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
+from nexus_scalp.execution.order_manager import OrderType
 from nexus_scalp.signals.decision_dedup import ReplayDecisionDedup
 
 try:
@@ -69,7 +69,7 @@ def test_rejected_orders_return_zero_and_record_ledger():
         stop_loss=0.0, take_profit=0.0, magic=666003)
     assert not t1 and not t2                              # refusals, never fake tickets
     assert float(paper.balance) == bal0                   # no money moved
-    assert not [p for p in paper._positions if p.magic == 666002 or p.magic == 666003]
+    assert not [p for p in paper._positions if p.magic in {666002, 666003}]
     entries = list(paper.get_execution_ledger())
     assert len(entries) > n0                              # refusals are recorded
     tail = entries[-2:]
@@ -164,11 +164,11 @@ def test_scanner_survives_transient_failure_and_recovers():
     ad = FlakyAdapter()
     sc = MultiInstrumentScanner(ad)
     sc.discover()
-    r1 = asyncio.run(sc.scan_cycle(lambda s: ad.get_broker_tick(s)))
+    r1 = asyncio.run(sc.scan_cycle(ad.get_broker_tick))
     assert isinstance(r1.get("cycle_ms"), float)      # cycle survives the outage
     assert all(st.last_tick is None for st in sc.registry.values())
     ad.down = False
-    r2 = asyncio.run(sc.scan_cycle(lambda s: ad.get_broker_tick(s)))
+    r2 = asyncio.run(sc.scan_cycle(ad.get_broker_tick))
     assert all(st.last_tick is not None for st in sc.registry.values())
     assert isinstance(r2.get("cycle_ms"), float)
 

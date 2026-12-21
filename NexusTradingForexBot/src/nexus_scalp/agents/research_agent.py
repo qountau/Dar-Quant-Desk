@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import os
 import sqlite3
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -46,8 +46,8 @@ def _parse_ts(value: Any) -> datetime | None:
         s = str(value).replace("Z", "+00:00")
         dt = datetime.fromisoformat(s)
         if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
-        return dt.astimezone(timezone.utc)
+            dt = dt.replace(tzinfo=UTC)
+        return dt.astimezone(UTC)
     except (TypeError, ValueError):
         return None
 
@@ -169,7 +169,7 @@ class ResearchAgent:
     # ---- blackout policy (shared by context + blackout_active) --------------
     @staticmethod
     def _blackout_from_rows(rows: list[dict[str, Any]]) -> tuple[bool, list[dict[str, Any]]]:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         cutoff_past = now - timedelta(hours=NEWS_LOOKBACK_HOURS)
         cal_past = now - timedelta(hours=CALENDAR_LOOKBACK_HOURS)
         cal_future = now + timedelta(hours=CALENDAR_LOOKAHEAD_HOURS)

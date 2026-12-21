@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
 from nexus_scalp.agents.contracts import ErrorCodes, envelope, error_envelope
@@ -111,7 +111,7 @@ def install_agents_router(app) -> None:
                 "scanner has not run yet — call POST /api/agents/floor/run or "
                 "GET .../opportunities?run=true (requires live/paper bars)",
                 extra={"table": "tf_opportunities"})
-        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope, age_seconds
+        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, age_seconds, envelope
         return envelope({"opportunities": rows}, source=SOURCE_DB_RECORDED,
                         freshness_seconds=age_seconds(rows[0].get("ts_utc")))
 
@@ -129,7 +129,8 @@ def install_agents_router(app) -> None:
                 "analyst has not run yet — POST /api/agents/floor/run first",
                 extra={"table": "tf_setups"})
         import json as _json
-        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope, age_seconds
+
+        from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, age_seconds, envelope
         out = []
         for r in rows:
             r = dict(r)
@@ -192,7 +193,7 @@ def install_agents_router(app) -> None:
                 ErrorCodes.MT5_NOT_CONNECTED if not st.connected else ErrorCodes.NO_DATA,
                 f"no bars for {symbol} {timeframe}: {st.detail}",
                 extra={"symbol": symbol, "timeframe": timeframe})
-        from nexus_scalp.agents.contracts import envelope, now_iso
+        from nexus_scalp.agents.contracts import envelope
         return envelope({"symbol": symbol, "timeframe": timeframe,
                          "bars": bars, "count": len(bars)},
                         source=floor.gateway.status.source)
@@ -235,6 +236,7 @@ def install_agents_router(app) -> None:
             return error_envelope(ErrorCodes.NO_DATA,
                                   "no risk decisions recorded yet — run the floor")
         import json as _json
+
         from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope
         items = []
         for r in rows:
@@ -313,6 +315,7 @@ def install_agents_router(app) -> None:
     @router.get("/backtest/results")
     def backtest_results(limit: int = 20):
         import json as _json
+
         from nexus_scalp.agents.contracts import SOURCE_DB_RECORDED, envelope
         rows = get_floor().store.query(
             "SELECT * FROM tf_backtests ORDER BY id DESC LIMIT ?", (limit,))

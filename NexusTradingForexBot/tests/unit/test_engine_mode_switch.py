@@ -57,6 +57,7 @@ def _client(shell):
 
 def _loopback(monkeypatch):
     import ipaddress
+
     import nexus_scalp.web.diagnostics_state_routes as dsr
     monkeypatch.setattr(dsr.ipaddress, "ip_address",
                         lambda x: SimpleNamespace(is_loopback=True))
@@ -69,7 +70,10 @@ def _loopback(monkeypatch):
 
 def test_domain_gate_matrix(monkeypatch, tmp_path):
     from nexus_scalp.execution.local_authorization import (
-        AuthorizationUnavailableError, ConfirmationMismatchError, IllegalStateError)
+        AuthorizationUnavailableError,
+        ConfirmationMismatchError,
+        IllegalStateError,
+    )
     monkeypatch.setenv("NEXUS_AUTH_AUDIT_LOG", str(tmp_path / "audit.jsonl"))
     monkeypatch.delenv("NEXUS_ALLOW_LIVE", raising=False)
 

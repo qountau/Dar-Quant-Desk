@@ -20,6 +20,11 @@ paths); no live broker, no network, xdist-safe.
 
 from __future__ import annotations
 
+# FIXTURE ISOLATION (DL-003): the paper adapter persists state to a shared
+# file unless disabled. The repo conftest would set NEXUS_DATA_ROOT per run;
+# this suite runs with --noconftest, so pin isolation HERE (adapter's own
+# sanctioned seam). Fixtures are never authentic broker activity.
+import os as _os
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
@@ -39,11 +44,6 @@ from nexus_scalp.execution.order_manager import OrderLifecycleManager
 from nexus_scalp.risk.risk_engine import RiskEngine
 from tests.unit.maintenance_time_helpers import outside_maintenance_utc
 
-# FIXTURE ISOLATION (DL-003): the paper adapter persists state to a shared
-# file unless disabled. The repo conftest would set NEXUS_DATA_ROOT per run;
-# this suite runs with --noconftest, so pin isolation HERE (adapter's own
-# sanctioned seam). Fixtures are never authentic broker activity.
-import os as _os
 _os.environ.setdefault("NEXUS_PAPER_PERSIST", "0")
 
 

@@ -1560,9 +1560,9 @@ def register_diagnostics_state_routes(
         try:
             import os as _os
             import traceback as _tb
-            from datetime import datetime, timezone as _tz
+            from datetime import datetime
 
-            now = datetime.now(_tz.utc)
+            now = datetime.now(UTC)
             log_dir = _os.path.join("logs", "error", f"{now:%Y}", f"{now:%m}")
             _os.makedirs(log_dir, exist_ok=True)
             with open(_os.path.join(log_dir, f"{now:%Y-%m-%d}.log"), "a", encoding="utf-8") as fh:
@@ -1601,7 +1601,7 @@ def register_diagnostics_state_routes(
         except (TimeoutError, OSError) as exc:
             raise HTTPException(status_code=503,
                                 detail={"error": "AUTHORIZATION_UNAVAILABLE", "detail": str(exc)})
-        except Exception as exc:
+        except Exception:
             _log_unexpected_auth_error(label)
             raise HTTPException(status_code=500,
                                 detail={"error": "INTERNAL_ERROR",

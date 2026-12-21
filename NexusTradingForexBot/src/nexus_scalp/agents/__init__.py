@@ -14,13 +14,13 @@ Agent map
 5 executor_agent  ExecutorAgent        paper/demo execution + fills ledger
 6 monitor_agent   MonitorPortfolioAgent positions, P&L, alerts, learning loop
 """
-from nexus_scalp.agents.contracts import (  # noqa: F401
+from nexus_scalp.agents.contracts import (
     ErrorCodes,
     envelope,
     error_envelope,
     now_iso,
 )
-from nexus_scalp.agents.store import TradingFloorStore  # noqa: F401
+from nexus_scalp.agents.store import TradingFloorStore
 
 __all__ = [
     "ErrorCodes",
