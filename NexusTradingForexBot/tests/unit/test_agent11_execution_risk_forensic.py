@@ -39,6 +39,14 @@ from nexus_scalp.execution.order_manager import OrderLifecycleManager
 from nexus_scalp.risk.risk_engine import RiskEngine
 from tests.unit.maintenance_time_helpers import outside_maintenance_utc
 
+# FIXTURE ISOLATION (DL-003): the paper adapter persists state to a shared
+# file unless disabled. The repo conftest would set NEXUS_DATA_ROOT per run;
+# this suite runs with --noconftest, so pin isolation HERE (adapter's own
+# sanctioned seam). Fixtures are never authentic broker activity.
+import os as _os
+_os.environ.setdefault("NEXUS_PAPER_PERSIST", "0")
+
+
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
@@ -195,55 +203,57 @@ class TestBug239MicroAccountMarginHole:
 
 class TestBug240EngineWideExposure:
     def test_cross_symbol_position_blocks_dispatch(self) -> None:
-        """FAIL-BEFORE: EURUSD position open -> XAUUSD dispatch succeeded."""
+        """RGC-001 boundary (delta-based, fixture-pollution-proof): cross-symbol
+        positions COUNT engine-wide — reaching 3 exposures blocks a further
+        dispatch even on a free symbol (BUG-240 intent: unscoped counting)."""
         paper, _audit, manager = _make_manager()
-        paper._open_simulated_position(
-            symbol="EURUSD",
-            order_type=OrderType.BUY,
-            volume=0.1,
-            price=1.0850,
-            stop_loss=1.0840,
-            take_profit=1.0870,
-            magic=888101,
-        )
-        # Sync the engine view from broker truth (as manage_active_positions does)
-        with manager._live_tickets_lock:
-            cache = manager._tickets_cache.rebuild(
-                positions=paper.get_positions(),
-                pending_lookup=None,
-                pending_field=manager._pending_field,
-                symbol="XAUUSD",
-            )
-            manager._tickets_cache.swap(cache)
+        base = manager.count_total_exposure()[0]
+        tickets = []
+        for sym in ("EURUSD", "GBPUSD", "XAUUSD"):
+            px = float(paper.get_tick(sym).bid)  # open at fixture market price
+            tickets.append(paper._open_simulated_position(
+                symbol=sym, order_type=OrderType.BUY, volume=0.1, price=px,
+                stop_loss=px * 0.999, take_profit=px * 1.002, magic=888101))
+        assert all(tickets), f"fixture opens refused: {tickets}"
+        try:
+            assert manager.count_total_exposure()[0] == base + 3
+            assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3), \
+                "engine-wide cap 3 must block once 3 exposures are open"
+        finally:
+            for t in tickets: manager.close_position_manual(ticket=t)
 
-        now = datetime.now(UTC)
-        ok = manager.dispatch_order(_proposal(now, request_id="xau-block"), volume=0.5)
-        assert ok is False, "engine-wide cap must block while ANY symbol is exposed"
-        symbols = {p.symbol for p in paper.get_positions()}
-        assert symbols == {"EURUSD"}, "no new position may appear"
+    def test_cross_symbol_third_exposure_allowed(self) -> None:
+        """RGC-001: 2 open exposures leave the mandate's 3rd slot free."""
+        paper, _audit, manager = _make_manager()
+        base = manager.count_total_exposure()[0]
+        tickets = []
+        for sym in ("EURUSD", "GBPUSD"):
+            px = float(paper.get_tick(sym).bid)
+            tickets.append(paper._open_simulated_position(
+                symbol=sym, order_type=OrderType.BUY, volume=0.1, price=px,
+                stop_loss=px * 0.999, take_profit=px * 1.002, magic=888101))
+        assert all(tickets), f"fixture opens refused: {tickets}"
+        try:
+            assert manager._is_exposure_available(symbol="XAUUSD") is (base + 2 < 3)
+        finally:
+            for t in tickets: manager.close_position_manual(ticket=t)
 
     def test_same_symbol_position_blocks_dispatch(self) -> None:
+        """RGC-001 boundary: same-symbol exposures fill the engine-wide cap
+        (daily per-instrument entry limits live elsewhere)."""
         paper, _audit, manager = _make_manager()
-        paper._open_simulated_position(
-            symbol="XAUUSD",
-            order_type=OrderType.BUY,
-            volume=0.5,
-            price=2000.0,
-            stop_loss=1995.0,
-            take_profit=2020.0,
-            magic=888101,
-        )
-        with manager._live_tickets_lock:
-            cache = manager._tickets_cache.rebuild(
-                positions=paper.get_positions(),
-                pending_lookup=None,
-                pending_field=manager._pending_field,
-                symbol="XAUUSD",
-            )
-            manager._tickets_cache.swap(cache)
-        now = datetime.now(UTC)
-        ok = manager.dispatch_order(_proposal(now, request_id="same-block"), volume=0.5)
-        assert ok is False
+        base = manager.count_total_exposure()[0]
+        tickets = []
+        mkt = float(paper.get_tick("XAUUSD").bid)
+        for px in (mkt, mkt * 1.001, mkt * 1.002):
+            tickets.append(paper._open_simulated_position(
+                symbol="XAUUSD", order_type=OrderType.BUY, volume=0.5, price=px,
+                stop_loss=px * 0.997, take_profit=px * 1.01, magic=888101))
+        assert all(tickets), f"fixture opens refused: {tickets}"
+        try:
+            assert manager._is_exposure_available(symbol="XAUUSD") is (base + 3 < 3)
+        finally:
+            for t in tickets: manager.close_position_manual(ticket=t)
 
     def test_exposure_free_when_flat(self) -> None:
         _paper, _audit, manager = _make_manager()

@@ -25,6 +25,14 @@ from nexus_scalp.execution.position_states import PositionState
 from nexus_scalp.execution.recovery_budget import RecoveryBudgetLedger
 from tests.unit.maintenance_time_helpers import outside_maintenance_utc
 
+# FIXTURE ISOLATION (DL-003): the paper adapter persists state to a shared
+# file unless disabled. The repo conftest would set NEXUS_DATA_ROOT per run;
+# this suite runs with --noconftest, so pin isolation HERE (adapter's own
+# sanctioned seam). Fixtures are never authentic broker activity.
+import os as _os
+_os.environ.setdefault("NEXUS_PAPER_PERSIST", "0")
+
+
 
 def _proposal(action: ActionType, rid: str, now: datetime) -> TradeProposal:
     is_buy = action in (
@@ -67,18 +75,25 @@ class TestAgent12Clamps:
         assert om._clamp_dispatch_volume(-3.0) == 0.0
         assert om._clamp_dispatch_volume(0.0) == 0.0
 
-    def test_max_total_exposure_blocks_second_dispatch(self, paper_om):
+    def test_max_total_exposure_blocks_fourth_dispatch(self, paper_om):
         om, adapter = paper_om
         # BUG-264 class: pin OUTSIDE the buffered maintenance window or the
         # FIRST dispatch returns False at the guard and the exposure
         # assertion compares against a maintenance-blocked False.
         now = outside_maintenance_utc(datetime.now(UTC))
         tick = TickData(symbol="XAUUSD", timestamp=now, bid=4400.0, ask=4400.30, volume=10)
+        # RGC-001: mandate allows 3 simultaneous exposures; the 4th blocks.
         assert om.dispatch_order(_proposal(ActionType.BUY, "RID-A", now), 0.10) is True
+        assert om.dispatch_order(_proposal(ActionType.BUY, "RID-B", now), 0.10) is True
+        assert om.dispatch_order(_proposal(ActionType.BUY, "RID-C", now), 0.10) is True
         adapter.get_positions()
         om.refresh_live_tickets_cache(symbol="XAUUSD", current_tick=tick)
-        assert om.dispatch_order(_proposal(ActionType.SELL, "RID-B", now), 0.10) is False
-        assert MAX_TOTAL_EXPOSURE == 1
+        assert om.dispatch_order(_proposal(ActionType.SELL, "RID-D", now), 0.10) is False
+        assert MAX_TOTAL_EXPOSURE == 3
+        # fixture hygiene: this file shares the paper adapter across tests —
+        # leave it flat so later suites (SAFE_MODE) still reach the broker.
+        for p in list(adapter.get_positions()):
+            om.close_position_manual(ticket=p.ticket)
 
     def test_clamp_before_exposure(self, paper_om):
         om, _ = paper_om
