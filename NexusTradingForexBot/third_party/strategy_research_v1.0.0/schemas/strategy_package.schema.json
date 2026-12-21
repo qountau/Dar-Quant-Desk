@@ -1,0 +1,623 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dar-quant-desk.local/schemas/strategy_package/v1.0.0",
+  "title": "Dar Quant Desk Scalping Strategy Package",
+  "description": "Strict machine-readable schema for daily researched scalping strategy packages. Version 1.0.0. All strategies start as UNTESTED / RESEARCH_CANDIDATE. No performance claims are permitted.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "strategy_id",
+    "strategy_name",
+    "strategy_version",
+    "research_run_id",
+    "created_at",
+    "strategy_family",
+    "strategy_type",
+    "scalping_classification",
+    "research_hypothesis",
+    "novelty_assessment",
+    "market_universe",
+    "timeframes",
+    "session_conditions",
+    "regime_requirements",
+    "indicators",
+    "entry_rules",
+    "exit_rules",
+    "stop_loss",
+    "take_profit",
+    "max_holding_duration",
+    "max_bars_held",
+    "spread_requirements",
+    "slippage_assumptions",
+    "commission_requirements",
+    "news_filter",
+    "execution_constraints",
+    "strategy_risk_interface",
+    "implementation_readiness",
+    "backtest_requirements",
+    "authentic_data_requirements",
+    "data_provenance",
+    "research_sources",
+    "known_limitations",
+    "failure_conditions",
+    "duplicate_detection_metadata",
+    "parameter_ranges",
+    "optimization_constraints",
+    "version_history",
+    "validation_status",
+    "backtest_status",
+    "out_of_sample_status",
+    "robustness_status",
+    "governance_status",
+    "promotion_status",
+    "labels"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "const": "1.0.0",
+      "description": "Schema version. Must be exactly 1.0.0 for this release."
+    },
+    "strategy_id": {
+      "type": "string",
+      "pattern": "^STRAT-[0-9]{4}-[0-9]{2}-[0-9]{2}-[A-Z0-9]{4,12}$",
+      "description": "Unique strategy identifier, e.g. STRAT-2026-12-21-MOM001"
+    },
+    "strategy_name": {
+      "type": "string",
+      "minLength": 5,
+      "maxLength": 120
+    },
+    "strategy_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "Semantic version of this strategy package"
+    },
+    "research_run_id": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 64
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO 8601 timestamp of package creation (UTC preferred)"
+    },
+    "strategy_family": {
+      "type": "string",
+      "enum": [
+        "momentum_continuation",
+        "liquidity_sweep_reclaim",
+        "mean_reversion",
+        "volatility_adaptive",
+        "breakout_scalp",
+        "order_flow_imbalance",
+        "session_open_range",
+        "news_reaction",
+        "hybrid_ml_assisted",
+        "other"
+      ]
+    },
+    "strategy_type": {
+      "type": "string",
+      "enum": ["rule_based", "indicator_based", "price_action", "hybrid", "statistical"]
+    },
+    "scalping_classification": {
+      "type": "string",
+      "enum": ["ultra_short", "short", "medium_scalp"],
+      "description": "ultra_short = typically < 5 bars on M1; short = M1/M5; medium_scalp = up to M15"
+    },
+    "research_hypothesis": {
+      "type": "string",
+      "minLength": 50,
+      "maxLength": 2000
+    },
+    "novelty_assessment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["is_novel", "similarity_notes", "prior_related_strategies"],
+      "properties": {
+        "is_novel": { "type": "boolean" },
+        "similarity_notes": { "type": "string", "maxLength": 1000 },
+        "prior_related_strategies": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "market_universe": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Z0-9._-]{3,20}$"
+      },
+      "description": "Broker symbols, e.g. EURUSD, XAUUSD, NAS100"
+    },
+    "timeframes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entry", "context"],
+      "properties": {
+        "entry": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "enum": ["M1", "M5"] }
+        },
+        "context": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["M5", "M15", "M30", "H1"] }
+        }
+      }
+    },
+    "session_conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed_sessions", "timezone"],
+      "properties": {
+        "allowed_sessions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["asian", "london", "new_york", "london_ny_overlap", "sydney", "all"]
+          }
+        },
+        "timezone": {
+          "type": "string",
+          "const": "Africa/Dar_es_Salaam"
+        },
+        "session_start_end_eat": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "start": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+              "end": { "type": "string", "pattern": "^[0-2][0-9]:[0-5][0-9]$" }
+            }
+          }
+        }
+      }
+    },
+    "regime_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "required_regimes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["trending", "ranging", "high_volatility", "low_volatility", "any"]
+          }
+        },
+        "adx_min": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "adx_max": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "atr_percentile_min": { "type": ["number", "null"], "minimum": 0, "maximum": 100 },
+        "atr_percentile_max": { "type": ["number", "null"], "minimum": 0, "maximum": 100 }
+      }
+    },
+    "indicators": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "params", "timeframe"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "enum": [
+              "EMA", "SMA", "WMA", "RSI", "ATR", "ADX", "MACD", "BBANDS",
+              "STOCH", "CCI", "VWAP", "VOLUME", "OBV", "CUSTOM"
+            ]
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": { "type": ["number", "integer", "string", "boolean"] }
+          },
+          "timeframe": { "type": "string", "enum": ["M1", "M5", "M15", "M30", "H1"] },
+          "source": { "type": "string", "enum": ["close", "open", "high", "low", "hlc3", "ohlc4", "volume"] }
+        }
+      }
+    },
+    "entry_rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "exit_rules": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/rule" }
+    },
+    "stop_loss": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["fixed_pips", "atr_multiple", "structure", "percentage", "none"]
+        },
+        "value": { "type": ["number", "null"] },
+        "atr_period": { "type": ["integer", "null"], "minimum": 1 },
+        "structure_lookback": { "type": ["integer", "null"], "minimum": 1 },
+        "notes": { "type": "string", "maxLength": 500 }
+      }
+    },
+    "take_profit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "value"],
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": ["fixed_pips", "atr_multiple", "risk_reward", "structure", "trailing", "none"]
+        },
+        "value": { "type": ["number", "null"] },
+        "risk_reward_ratio": { "type": ["number", "null"], "minimum": 0.1 },
+        "notes": { "type": "string", "maxLength": 500 }
+      }
+    },
+    "trailing_stop": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "activation_rr": { "type": ["number", "null"] },
+        "trail_type": { "type": "string", "enum": ["atr", "fixed_pips", "percentage"] },
+        "trail_value": { "type": ["number", "null"] }
+      }
+    },
+    "breakeven_rules": {
+      "type": ["object", "null"],
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "activation_rr": { "type": ["number", "null"] },
+        "offset_pips": { "type": ["number", "null"] }
+      }
+    },
+    "max_holding_duration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["value", "unit"],
+      "properties": {
+        "value": { "type": "integer", "minimum": 1 },
+        "unit": { "type": "string", "enum": ["seconds", "minutes", "bars"] }
+      }
+    },
+    "max_bars_held": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 500
+    },
+    "spread_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_spread_pips"],
+      "properties": {
+        "max_spread_pips": { "type": "number", "minimum": 0 },
+        "notes": { "type": "string" }
+      }
+    },
+    "slippage_assumptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assumed_slippage_pips"],
+      "properties": {
+        "assumed_slippage_pips": { "type": "number", "minimum": 0 },
+        "notes": { "type": "string" }
+      }
+    },
+    "commission_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "per_lot_round_turn": { "type": ["number", "null"] },
+        "currency": { "type": "string", "default": "USD" },
+        "notes": { "type": "string" }
+      }
+    },
+    "tick_data_requirements": {
+      "type": "object",
+      "properties": {
+        "required": { "type": "boolean" },
+        "min_tick_quality": { "type": "string", "enum": ["any", "high", "broker_ticks"] }
+      }
+    },
+    "volume_data_requirements": {
+      "type": "object",
+      "properties": {
+        "required": { "type": "boolean" },
+        "type": { "type": "string", "enum": ["tick_volume", "real_volume", "any"] }
+      }
+    },
+    "news_filter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "blackout_minutes_before": { "type": "integer", "minimum": 0 },
+        "blackout_minutes_after": { "type": "integer", "minimum": 0 },
+        "impact_levels": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["high", "medium", "low"] }
+        }
+      }
+    },
+    "instrument_specification_requirements": {
+      "type": "object",
+      "properties": {
+        "min_lot_step": { "type": ["number", "null"] },
+        "contract_size_notes": { "type": "string" }
+      }
+    },
+    "execution_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_positions_per_instrument", "allow_hedging"],
+      "properties": {
+        "max_positions_per_instrument": { "type": "integer", "minimum": 1 },
+        "allow_hedging": { "type": "boolean" },
+        "order_types": {
+          "type": "array",
+          "items": { "type": "string", "enum": ["market", "limit", "stop", "stop_limit"] }
+        }
+      }
+    },
+    "strategy_risk_interface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "risk_per_trade_pct",
+        "daily_loss_limit_pct",
+        "max_drawdown_pct",
+        "aggregate_open_risk_pct",
+        "max_effective_leverage",
+        "max_simultaneous_positions",
+        "max_new_entries_per_eat_day",
+        "max_entries_per_instrument_per_eat_day",
+        "timezone"
+      ],
+      "properties": {
+        "risk_per_trade_pct": { "type": "number", "const": 0.25 },
+        "daily_loss_limit_pct": { "type": "number", "const": 1.0 },
+        "max_drawdown_pct": { "type": "number", "const": 5.0 },
+        "aggregate_open_risk_pct": { "type": "number", "const": 0.75 },
+        "max_effective_leverage": { "type": "number", "const": 2.0 },
+        "max_simultaneous_positions": { "type": "integer", "const": 3 },
+        "max_new_entries_per_eat_day": { "type": "integer", "const": 10000 },
+        "max_entries_per_instrument_per_eat_day": { "type": "integer", "const": 30 },
+        "timezone": { "type": "string", "const": "Africa/Dar_es_Salaam" }
+      }
+    },
+    "implementation_readiness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mql5_ready", "python_ready", "complexity"],
+      "properties": {
+        "mql5_ready": { "type": "boolean" },
+        "python_ready": { "type": "boolean" },
+        "complexity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "notes": { "type": "string" }
+      }
+    },
+    "backtest_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "walk_forward",
+        "out_of_sample_locked",
+        "realistic_costs",
+        "min_trades",
+        "regime_analysis",
+        "monte_carlo"
+      ],
+      "properties": {
+        "walk_forward": { "type": "boolean", "const": true },
+        "out_of_sample_locked": { "type": "boolean", "const": true },
+        "realistic_costs": { "type": "boolean", "const": true },
+        "min_trades": { "type": "integer", "minimum": 30 },
+        "regime_analysis": { "type": "boolean", "const": true },
+        "monte_carlo": { "type": "boolean", "const": true },
+        "parameter_sensitivity": { "type": "boolean" },
+        "notes": { "type": "string" }
+      }
+    },
+    "authentic_data_requirements": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["require_authentic_mt5", "synthetic_forbidden_for_promotion"],
+      "properties": {
+        "require_authentic_mt5": { "type": "boolean", "const": true },
+        "synthetic_forbidden_for_promotion": { "type": "boolean", "const": true },
+        "data_window_notes": { "type": "string" }
+      }
+    },
+    "data_provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "source": { "type": "string" },
+        "collection_method": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "research_sources": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["web", "paper", "internal", "observation", "other"] },
+          "citation": { "type": "string" },
+          "url": { "type": ["string", "null"] },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "known_limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "failure_conditions": {
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "duplicate_detection_metadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["logic_fingerprint_components"],
+      "properties": {
+        "logic_fingerprint_components": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "notes": { "type": "string" }
+      }
+    },
+    "parameter_ranges": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number" },
+          "default": { "type": "number" }
+        }
+      }
+    },
+    "optimization_constraints": {
+      "type": "object",
+      "properties": {
+        "max_parameters_to_optimize": { "type": "integer", "minimum": 0 },
+        "forbidden_overfitting_practices": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      }
+    },
+    "version_history": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["version", "changed_at", "change_summary"],
+        "properties": {
+          "version": { "type": "string" },
+          "changed_at": { "type": "string", "format": "date-time" },
+          "change_summary": { "type": "string" },
+          "previous_fingerprint": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "validation_status": {
+      "type": "string",
+      "enum": [
+        "RESEARCH_CANDIDATE",
+        "SCHEMA_VALIDATION_FAILED",
+        "DUPLICATE_REJECTED",
+        "IMPLEMENTATION_PENDING",
+        "IMPLEMENTATION_READY",
+        "BACKTEST_PENDING",
+        "BACKTEST_FAILED",
+        "BACKTEST_INCONCLUSIVE",
+        "BACKTEST_PASS",
+        "OUT_OF_SAMPLE_PENDING",
+        "OUT_OF_SAMPLE_FAILED",
+        "ROBUSTNESS_PENDING",
+        "ROBUSTNESS_FAILED",
+        "GOVERNANCE_REVIEW_PENDING",
+        "OWNER_APPROVAL_REQUIRED",
+        "REJECTED"
+      ]
+    },
+    "backtest_status": {
+      "type": "string",
+      "enum": ["UNTESTED", "PENDING", "RUNNING", "PASSED", "FAILED", "INCONCLUSIVE", "NOT_APPLICABLE"]
+    },
+    "out_of_sample_status": {
+      "type": "string",
+      "enum": ["UNTESTED", "PENDING", "PASSED", "FAILED", "NOT_APPLICABLE"]
+    },
+    "robustness_status": {
+      "type": "string",
+      "enum": ["UNTESTED", "PENDING", "PASSED", "FAILED", "NOT_APPLICABLE"]
+    },
+    "governance_status": {
+      "type": "string",
+      "enum": ["NOT_STARTED", "PENDING", "APPROVED", "REJECTED", "OWNER_REVIEW"]
+    },
+    "promotion_status": {
+      "type": "string",
+      "enum": ["NOT_ELIGIBLE", "CANDIDATE", "BLOCKED", "OWNER_ONLY"]
+    },
+    "labels": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "UNTESTED",
+          "RESEARCH_CANDIDATE",
+          "NOT_APPROVED_FOR_LIVE",
+          "NO_PERFORMANCE_CLAIMS",
+          "REQUIRES_AUTHENTIC_MT5"
+        ]
+      },
+      "minItems": 4,
+      "uniqueItems": true
+    },
+    "fingerprint": {
+      "type": ["string", "null"],
+      "description": "Computed by the ingestion system; should be null or omitted on submission"
+    },
+    "ingestion_metadata": {
+      "type": ["object", "null"],
+      "description": "Filled by the ingestion pipeline; omit on submission"
+    }
+  },
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "operator", "left", "right"],
+      "properties": {
+        "id": { "type": "string" },
+        "operator": {
+          "type": "string",
+          "enum": [
+            "crosses_above", "crosses_below",
+            "greater_than", "less_than", "greater_equal", "less_equal",
+            "equals", "not_equals",
+            "inside_band", "outside_band",
+            "rising", "falling",
+            "and", "or", "not",
+            "price_above", "price_below",
+            "new_high", "new_low",
+            "volume_spike", "spread_ok"
+          ]
+        },
+        "left": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "object" },
+            { "type": "number" }
+          ]
+        },
+        "right": {
+          "oneOf": [
+            { "type": "string" },
+            { "type": "object" },
+            { "type": "number" },
+            { "type": "null" }
+          ]
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": { "type": ["number", "integer", "string", "boolean"] }
+        },
+        "description": { "type": "string", "maxLength": 300 }
+      }
+    }
+  }
+}

@@ -1,0 +1,265 @@
+{
+  "schema_version": "1.0.0",
+  "strategy_id": "STRAT-2026-12-21-MR003",
+  "strategy_name": "BB + RSI Mean Reversion Scalp M5",
+  "strategy_version": "1.0.0",
+  "research_run_id": "RUN-20261221-SAMPLE",
+  "created_at": "2026-12-21T12:10:00Z",
+  "strategy_family": "mean_reversion",
+  "strategy_type": "indicator_based",
+  "scalping_classification": "short",
+  "research_hypothesis": "When price closes outside the Bollinger Band (2σ) on M5 while RSI is in extreme territory and ADX is low (ranging regime), a mean-reversion entry toward the middle band with a tight ATR stop can capture short-term reversion moves after realistic costs.",
+  "novelty_assessment": {
+    "is_novel": false,
+    "similarity_notes": "Standard BB + RSI mean-reversion idea, constrained for scalping with explicit ranging-regime filter and strict time exit.",
+    "prior_related_strategies": []
+  },
+  "market_universe": ["EURUSD", "GBPUSD", "AUDUSD", "USDCAD"],
+  "timeframes": {
+    "entry": ["M5"],
+    "context": ["M15"]
+  },
+  "session_conditions": {
+    "allowed_sessions": ["asian", "london"],
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "regime_requirements": {
+    "required_regimes": ["ranging", "low_volatility"],
+    "adx_min": null,
+    "adx_max": 20,
+    "atr_percentile_min": null,
+    "atr_percentile_max": 60
+  },
+  "indicators": [
+    {
+      "name": "BBANDS",
+      "params": {"period": 20, "std": 2.0},
+      "timeframe": "M5",
+      "source": "close"
+    },
+    {
+      "name": "RSI",
+      "params": {"period": 7},
+      "timeframe": "M5",
+      "source": "close"
+    },
+    {
+      "name": "ADX",
+      "params": {"period": 14},
+      "timeframe": "M5",
+      "source": "close"
+    },
+    {
+      "name": "ATR",
+      "params": {"period": 14},
+      "timeframe": "M5",
+      "source": "close"
+    }
+  ],
+  "entry_rules": [
+    {
+      "id": "close_below_lower_bb",
+      "operator": "less_than",
+      "left": "close",
+      "right": "BBANDS_lower_M5",
+      "description": "Close below lower Bollinger Band"
+    },
+    {
+      "id": "rsi_oversold",
+      "operator": "less_than",
+      "left": "RSI_7_M5",
+      "right": 25,
+      "description": "RSI(7) < 25"
+    },
+    {
+      "id": "adx_low",
+      "operator": "less_than",
+      "left": "ADX_14_M5",
+      "right": 20,
+      "description": "ADX < 20 confirming range"
+    },
+    {
+      "id": "spread_ok",
+      "operator": "spread_ok",
+      "left": "current_spread",
+      "right": 1.3,
+      "description": "Spread OK"
+    }
+  ],
+  "exit_rules": [
+    {
+      "id": "touch_middle_bb",
+      "operator": "greater_equal",
+      "left": "high",
+      "right": "BBANDS_middle_M5",
+      "description": "Price reaches middle band"
+    },
+    {
+      "id": "time_exit",
+      "operator": "greater_than",
+      "left": "bars_held",
+      "right": 10,
+      "description": "Max 10 M5 bars"
+    },
+    {
+      "id": "rsi_normalize",
+      "operator": "greater_than",
+      "left": "RSI_7_M5",
+      "right": 45,
+      "description": "RSI recovers above 45"
+    }
+  ],
+  "stop_loss": {
+    "type": "atr_multiple",
+    "value": 1.0,
+    "atr_period": 14,
+    "notes": "1.0 × ATR beyond the extreme"
+  },
+  "take_profit": {
+    "type": "structure",
+    "value": null,
+    "notes": "Middle Bollinger Band"
+  },
+  "trailing_stop": {
+    "enabled": false
+  },
+  "breakeven_rules": {
+    "enabled": true,
+    "activation_rr": 0.7,
+    "offset_pips": 0.4
+  },
+  "max_holding_duration": {
+    "value": 50,
+    "unit": "minutes"
+  },
+  "max_bars_held": 10,
+  "spread_requirements": {
+    "max_spread_pips": 1.3,
+    "notes": "Skip wide-spread conditions"
+  },
+  "slippage_assumptions": {
+    "assumed_slippage_pips": 0.3,
+    "notes": "Standard assumption"
+  },
+  "commission_requirements": {
+    "per_lot_round_turn": 7.0,
+    "currency": "USD"
+  },
+  "tick_data_requirements": {
+    "required": false,
+    "min_tick_quality": "any"
+  },
+  "volume_data_requirements": {
+    "required": false,
+    "type": "tick_volume"
+  },
+  "news_filter": {
+    "enabled": true,
+    "blackout_minutes_before": 30,
+    "blackout_minutes_after": 15,
+    "impact_levels": ["high"]
+  },
+  "instrument_specification_requirements": {},
+  "execution_constraints": {
+    "max_positions_per_instrument": 1,
+    "allow_hedging": false,
+    "order_types": ["market"]
+  },
+  "strategy_risk_interface": {
+    "risk_per_trade_pct": 0.25,
+    "daily_loss_limit_pct": 1.0,
+    "max_drawdown_pct": 5.0,
+    "aggregate_open_risk_pct": 0.75,
+    "max_effective_leverage": 2.0,
+    "max_simultaneous_positions": 3,
+    "max_new_entries_per_eat_day": 10000,
+    "max_entries_per_instrument_per_eat_day": 30,
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "implementation_readiness": {
+    "mql5_ready": true,
+    "python_ready": true,
+    "complexity": "low",
+    "notes": "Standard BB and RSI"
+  },
+  "backtest_requirements": {
+    "walk_forward": true,
+    "out_of_sample_locked": true,
+    "realistic_costs": true,
+    "min_trades": 60,
+    "regime_analysis": true,
+    "monte_carlo": true,
+    "parameter_sensitivity": true
+  },
+  "authentic_data_requirements": {
+    "require_authentic_mt5": true,
+    "synthetic_forbidden_for_promotion": true,
+    "data_window_notes": "Multi-year M5 preferred"
+  },
+  "data_provenance": {
+    "source": "research_sample",
+    "collection_method": "manual_construction",
+    "notes": "Sample package for pipeline testing only"
+  },
+  "research_sources": [
+    {
+      "type": "internal",
+      "citation": "Classic Bollinger + RSI mean-reversion constrained for ranging regimes and scalping exits",
+      "url": null
+    }
+  ],
+  "known_limitations": [
+    "Fails in strong trends (ADX filter mitigates)",
+    "Whipsaw risk when bands expand",
+    "Asian session may have thinner liquidity on some pairs"
+  ],
+  "failure_conditions": [
+    "ADX rises above 25 after entry",
+    "Price continues outside band for > 4 bars",
+    "Spread widens beyond limit"
+  ],
+  "duplicate_detection_metadata": {
+    "logic_fingerprint_components": [
+      "strategy_family",
+      "entry_rules",
+      "exit_rules",
+      "stop_loss",
+      "take_profit",
+      "market_universe",
+      "timeframes"
+    ]
+  },
+  "parameter_ranges": {
+    "bb_period": {"min": 15, "max": 25, "step": 1, "default": 20},
+    "bb_std": {"min": 1.8, "max": 2.5, "step": 0.1, "default": 2.0},
+    "rsi_period": {"min": 5, "max": 10, "step": 1, "default": 7},
+    "rsi_thresh": {"min": 20, "max": 30, "step": 1, "default": 25}
+  },
+  "optimization_constraints": {
+    "max_parameters_to_optimize": 4,
+    "forbidden_overfitting_practices": [
+      "optimizing thresholds on the same period used for evaluation"
+    ]
+  },
+  "version_history": [
+    {
+      "version": "1.0.0",
+      "changed_at": "2026-12-21T12:10:00Z",
+      "change_summary": "Initial research candidate",
+      "previous_fingerprint": null
+    }
+  ],
+  "validation_status": "RESEARCH_CANDIDATE",
+  "backtest_status": "UNTESTED",
+  "out_of_sample_status": "UNTESTED",
+  "robustness_status": "UNTESTED",
+  "governance_status": "NOT_STARTED",
+  "promotion_status": "NOT_ELIGIBLE",
+  "labels": [
+    "UNTESTED",
+    "RESEARCH_CANDIDATE",
+    "NOT_APPROVED_FOR_LIVE",
+    "NO_PERFORMANCE_CLAIMS",
+    "REQUIRES_AUTHENTIC_MT5"
+  ]
+}

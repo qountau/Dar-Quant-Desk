@@ -1,0 +1,249 @@
+{
+  "schema_version": "1.0.0",
+  "strategy_id": "STRAT-2026-12-21-LIQ002",
+  "strategy_name": "Liquidity Sweep and Reclaim Scalp M1",
+  "strategy_version": "1.0.0",
+  "research_run_id": "RUN-20261221-SAMPLE",
+  "created_at": "2026-12-21T12:05:00Z",
+  "strategy_family": "liquidity_sweep_reclaim",
+  "strategy_type": "price_action",
+  "scalping_classification": "ultra_short",
+  "research_hypothesis": "When price sweeps a recent swing high/low on M1 (liquidity grab) and then quickly reclaims the level within 3 bars while session volume is elevated, a short-term reversal scalp in the reclaim direction has positive expectancy after costs under tight time and spread filters.",
+  "novelty_assessment": {
+    "is_novel": true,
+    "similarity_notes": "Combines classic liquidity sweep concept with strict reclaim timing and volume filter for scalping.",
+    "prior_related_strategies": []
+  },
+  "market_universe": ["EURUSD", "GBPUSD", "USDJPY", "XAUUSD"],
+  "timeframes": {
+    "entry": ["M1"],
+    "context": ["M5", "M15"]
+  },
+  "session_conditions": {
+    "allowed_sessions": ["london", "new_york", "london_ny_overlap"],
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "regime_requirements": {
+    "required_regimes": ["any"],
+    "adx_min": null,
+    "adx_max": null,
+    "atr_percentile_min": 20,
+    "atr_percentile_max": 90
+  },
+  "indicators": [
+    {
+      "name": "ATR",
+      "params": {"period": 14},
+      "timeframe": "M1",
+      "source": "close"
+    },
+    {
+      "name": "VOLUME",
+      "params": {"period": 20},
+      "timeframe": "M1",
+      "source": "volume"
+    }
+  ],
+  "entry_rules": [
+    {
+      "id": "sweep_high",
+      "operator": "new_high",
+      "left": "high",
+      "right": "swing_high_lookback_20",
+      "params": {"lookback": 20},
+      "description": "Price makes new high beyond prior 20-bar swing high"
+    },
+    {
+      "id": "reclaim_below",
+      "operator": "crosses_below",
+      "left": "close",
+      "right": "prior_swing_high",
+      "params": {"max_bars_after_sweep": 3},
+      "description": "Close reclaims back below the swept level within 3 bars"
+    },
+    {
+      "id": "volume_spike",
+      "operator": "volume_spike",
+      "left": "volume",
+      "right": 1.5,
+      "params": {"avg_period": 20},
+      "description": "Volume > 1.5× 20-period average"
+    },
+    {
+      "id": "spread_ok",
+      "operator": "spread_ok",
+      "left": "current_spread",
+      "right": 1.2,
+      "description": "Spread acceptable"
+    }
+  ],
+  "exit_rules": [
+    {
+      "id": "time_exit",
+      "operator": "greater_than",
+      "left": "bars_held",
+      "right": 8,
+      "description": "Max 8 M1 bars"
+    },
+    {
+      "id": "structure_fail",
+      "operator": "price_above",
+      "left": "high",
+      "right": "entry_sweep_level",
+      "description": "Price returns above sweep level (failed reclaim)"
+    }
+  ],
+  "stop_loss": {
+    "type": "structure",
+    "value": null,
+    "structure_lookback": 5,
+    "notes": "Beyond the sweep extreme + small buffer"
+  },
+  "take_profit": {
+    "type": "risk_reward",
+    "value": 1.2,
+    "risk_reward_ratio": 1.2,
+    "notes": "1.2R target for high win-rate profile"
+  },
+  "trailing_stop": {
+    "enabled": false
+  },
+  "breakeven_rules": {
+    "enabled": true,
+    "activation_rr": 0.6,
+    "offset_pips": 0.3
+  },
+  "max_holding_duration": {
+    "value": 10,
+    "unit": "minutes"
+  },
+  "max_bars_held": 8,
+  "spread_requirements": {
+    "max_spread_pips": 1.2,
+    "notes": "Strict for M1 scalping"
+  },
+  "slippage_assumptions": {
+    "assumed_slippage_pips": 0.4,
+    "notes": "Higher slippage tolerance for M1"
+  },
+  "commission_requirements": {
+    "per_lot_round_turn": 7.0,
+    "currency": "USD"
+  },
+  "tick_data_requirements": {
+    "required": true,
+    "min_tick_quality": "high"
+  },
+  "volume_data_requirements": {
+    "required": true,
+    "type": "tick_volume"
+  },
+  "news_filter": {
+    "enabled": true,
+    "blackout_minutes_before": 20,
+    "blackout_minutes_after": 20,
+    "impact_levels": ["high", "medium"]
+  },
+  "instrument_specification_requirements": {},
+  "execution_constraints": {
+    "max_positions_per_instrument": 1,
+    "allow_hedging": false,
+    "order_types": ["market"]
+  },
+  "strategy_risk_interface": {
+    "risk_per_trade_pct": 0.25,
+    "daily_loss_limit_pct": 1.0,
+    "max_drawdown_pct": 5.0,
+    "aggregate_open_risk_pct": 0.75,
+    "max_effective_leverage": 2.0,
+    "max_simultaneous_positions": 3,
+    "max_new_entries_per_eat_day": 10000,
+    "max_entries_per_instrument_per_eat_day": 30,
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "implementation_readiness": {
+    "mql5_ready": true,
+    "python_ready": true,
+    "complexity": "medium",
+    "notes": "Requires swing high/low detection and volume comparison"
+  },
+  "backtest_requirements": {
+    "walk_forward": true,
+    "out_of_sample_locked": true,
+    "realistic_costs": true,
+    "min_trades": 80,
+    "regime_analysis": true,
+    "monte_carlo": true,
+    "parameter_sensitivity": true
+  },
+  "authentic_data_requirements": {
+    "require_authentic_mt5": true,
+    "synthetic_forbidden_for_promotion": true,
+    "data_window_notes": "Requires accurate M1 bars and tick volume"
+  },
+  "data_provenance": {
+    "source": "research_sample",
+    "collection_method": "manual_construction",
+    "notes": "Sample package for pipeline testing only"
+  },
+  "research_sources": [
+    {
+      "type": "observation",
+      "citation": "Common price-action liquidity concepts adapted to strict scalping rules",
+      "url": null
+    }
+  ],
+  "known_limitations": [
+    "False sweeps in strong trends",
+    "Requires clean M1 data",
+    "Volume quality varies by broker"
+  ],
+  "failure_conditions": [
+    "No reclaim within 3 bars",
+    "Spread exceeds limit at entry",
+    "High-impact news window"
+  ],
+  "duplicate_detection_metadata": {
+    "logic_fingerprint_components": [
+      "strategy_family",
+      "entry_rules",
+      "exit_rules",
+      "stop_loss",
+      "take_profit",
+      "market_universe",
+      "timeframes"
+    ]
+  },
+  "parameter_ranges": {
+    "sweep_lookback": {"min": 10, "max": 30, "step": 5, "default": 20},
+    "reclaim_max_bars": {"min": 2, "max": 5, "step": 1, "default": 3},
+    "volume_mult": {"min": 1.2, "max": 2.0, "step": 0.1, "default": 1.5}
+  },
+  "optimization_constraints": {
+    "max_parameters_to_optimize": 3,
+    "forbidden_overfitting_practices": [
+      "curve-fitting reclaim window on full sample"
+    ]
+  },
+  "version_history": [
+    {
+      "version": "1.0.0",
+      "changed_at": "2026-12-21T12:05:00Z",
+      "change_summary": "Initial research candidate",
+      "previous_fingerprint": null
+    }
+  ],
+  "validation_status": "RESEARCH_CANDIDATE",
+  "backtest_status": "UNTESTED",
+  "out_of_sample_status": "UNTESTED",
+  "robustness_status": "UNTESTED",
+  "governance_status": "NOT_STARTED",
+  "promotion_status": "NOT_ELIGIBLE",
+  "labels": [
+    "UNTESTED",
+    "RESEARCH_CANDIDATE",
+    "NOT_APPROVED_FOR_LIVE",
+    "NO_PERFORMANCE_CLAIMS",
+    "REQUIRES_AUTHENTIC_MT5"
+  ]
+}

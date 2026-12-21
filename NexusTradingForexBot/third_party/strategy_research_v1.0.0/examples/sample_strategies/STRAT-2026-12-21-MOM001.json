@@ -1,0 +1,276 @@
+{
+  "schema_version": "1.0.0",
+  "strategy_id": "STRAT-2026-12-21-MOM001",
+  "strategy_name": "M5 EMA Momentum Continuation Scalp",
+  "strategy_version": "1.0.0",
+  "research_run_id": "RUN-20261221-SAMPLE",
+  "created_at": "2026-12-21T12:00:00Z",
+  "strategy_family": "momentum_continuation",
+  "strategy_type": "indicator_based",
+  "scalping_classification": "short",
+  "research_hypothesis": "On M5, a fast EMA crossing above a slow EMA while ADX is rising and price is above the 50-EMA context filter produces short-term continuation moves that can be captured with tight ATR-based stops and a 1.5R target before mean-reversion pressure builds.",
+  "novelty_assessment": {
+    "is_novel": true,
+    "similarity_notes": "Classic EMA cross idea with explicit ADX rising filter and strict session + spread constraints for scalping.",
+    "prior_related_strategies": []
+  },
+  "market_universe": ["EURUSD", "GBPUSD", "XAUUSD"],
+  "timeframes": {
+    "entry": ["M5"],
+    "context": ["M15"]
+  },
+  "session_conditions": {
+    "allowed_sessions": ["london", "london_ny_overlap"],
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "regime_requirements": {
+    "required_regimes": ["trending"],
+    "adx_min": 22,
+    "adx_max": null,
+    "atr_percentile_min": 30,
+    "atr_percentile_max": null
+  },
+  "indicators": [
+    {
+      "name": "EMA",
+      "params": {"period": 8},
+      "timeframe": "M5",
+      "source": "close"
+    },
+    {
+      "name": "EMA",
+      "params": {"period": 21},
+      "timeframe": "M5",
+      "source": "close"
+    },
+    {
+      "name": "EMA",
+      "params": {"period": 50},
+      "timeframe": "M15",
+      "source": "close"
+    },
+    {
+      "name": "ADX",
+      "params": {"period": 14},
+      "timeframe": "M5",
+      "source": "close"
+    },
+    {
+      "name": "ATR",
+      "params": {"period": 14},
+      "timeframe": "M5",
+      "source": "close"
+    }
+  ],
+  "entry_rules": [
+    {
+      "id": "ema_cross_up",
+      "operator": "crosses_above",
+      "left": "EMA_8_M5",
+      "right": "EMA_21_M5",
+      "description": "Fast EMA crosses above slow EMA on M5"
+    },
+    {
+      "id": "adx_rising",
+      "operator": "rising",
+      "left": "ADX_14_M5",
+      "right": null,
+      "params": {"lookback": 3},
+      "description": "ADX is rising over last 3 bars"
+    },
+    {
+      "id": "adx_min",
+      "operator": "greater_than",
+      "left": "ADX_14_M5",
+      "right": 22,
+      "description": "ADX above 22"
+    },
+    {
+      "id": "price_above_context",
+      "operator": "price_above",
+      "left": "close",
+      "right": "EMA_50_M15",
+      "description": "Price above M15 50-EMA"
+    },
+    {
+      "id": "spread_ok",
+      "operator": "spread_ok",
+      "left": "current_spread",
+      "right": 1.5,
+      "description": "Spread within limit"
+    }
+  ],
+  "exit_rules": [
+    {
+      "id": "time_exit",
+      "operator": "greater_than",
+      "left": "bars_held",
+      "right": 12,
+      "description": "Maximum 12 M5 bars"
+    },
+    {
+      "id": "opposite_cross",
+      "operator": "crosses_below",
+      "left": "EMA_8_M5",
+      "right": "EMA_21_M5",
+      "description": "Opposite EMA cross"
+    }
+  ],
+  "stop_loss": {
+    "type": "atr_multiple",
+    "value": 1.2,
+    "atr_period": 14,
+    "notes": "1.2 × ATR(14) from entry"
+  },
+  "take_profit": {
+    "type": "risk_reward",
+    "value": 1.5,
+    "risk_reward_ratio": 1.5,
+    "notes": "1.5R fixed target"
+  },
+  "trailing_stop": {
+    "enabled": false
+  },
+  "breakeven_rules": {
+    "enabled": true,
+    "activation_rr": 0.8,
+    "offset_pips": 0.5
+  },
+  "max_holding_duration": {
+    "value": 60,
+    "unit": "minutes"
+  },
+  "max_bars_held": 12,
+  "spread_requirements": {
+    "max_spread_pips": 1.5,
+    "notes": "Skip if spread > 1.5 pips (FX) or equivalent for gold"
+  },
+  "slippage_assumptions": {
+    "assumed_slippage_pips": 0.3,
+    "notes": "Conservative retail slippage assumption"
+  },
+  "commission_requirements": {
+    "per_lot_round_turn": 7.0,
+    "currency": "USD",
+    "notes": "Typical ECN commission"
+  },
+  "tick_data_requirements": {
+    "required": false,
+    "min_tick_quality": "any"
+  },
+  "volume_data_requirements": {
+    "required": false,
+    "type": "tick_volume"
+  },
+  "news_filter": {
+    "enabled": true,
+    "blackout_minutes_before": 15,
+    "blackout_minutes_after": 15,
+    "impact_levels": ["high"]
+  },
+  "instrument_specification_requirements": {},
+  "execution_constraints": {
+    "max_positions_per_instrument": 1,
+    "allow_hedging": false,
+    "order_types": ["market"]
+  },
+  "strategy_risk_interface": {
+    "risk_per_trade_pct": 0.25,
+    "daily_loss_limit_pct": 1.0,
+    "max_drawdown_pct": 5.0,
+    "aggregate_open_risk_pct": 0.75,
+    "max_effective_leverage": 2.0,
+    "max_simultaneous_positions": 3,
+    "max_new_entries_per_eat_day": 10000,
+    "max_entries_per_instrument_per_eat_day": 30,
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "implementation_readiness": {
+    "mql5_ready": true,
+    "python_ready": true,
+    "complexity": "low",
+    "notes": "Standard indicators available in MT5 and pandas_ta"
+  },
+  "backtest_requirements": {
+    "walk_forward": true,
+    "out_of_sample_locked": true,
+    "realistic_costs": true,
+    "min_trades": 50,
+    "regime_analysis": true,
+    "monte_carlo": true,
+    "parameter_sensitivity": true
+  },
+  "authentic_data_requirements": {
+    "require_authentic_mt5": true,
+    "synthetic_forbidden_for_promotion": true,
+    "data_window_notes": "Prefer multi-year M5 data with accurate spreads"
+  },
+  "data_provenance": {
+    "source": "research_sample",
+    "collection_method": "manual_construction",
+    "notes": "Sample package for pipeline testing only"
+  },
+  "research_sources": [
+    {
+      "type": "internal",
+      "citation": "Classic momentum continuation literature adapted for scalping constraints",
+      "url": null,
+      "notes": "No external performance claims"
+    }
+  ],
+  "known_limitations": [
+    "Whipsaws in low-ADX or ranging regimes",
+    "Sensitive to spread widening during news",
+    "Requires reliable M5 data quality"
+  ],
+  "failure_conditions": [
+    "ADX falls below 18 after entry",
+    "Spread exceeds 2.0 pips",
+    "Opposite EMA cross within 2 bars"
+  ],
+  "duplicate_detection_metadata": {
+    "logic_fingerprint_components": [
+      "strategy_family",
+      "entry_rules",
+      "exit_rules",
+      "stop_loss",
+      "take_profit",
+      "market_universe",
+      "timeframes"
+    ]
+  },
+  "parameter_ranges": {
+    "ema_fast": {"min": 5, "max": 12, "step": 1, "default": 8},
+    "ema_slow": {"min": 18, "max": 34, "step": 1, "default": 21},
+    "adx_min": {"min": 18, "max": 28, "step": 1, "default": 22},
+    "atr_stop_mult": {"min": 0.8, "max": 1.8, "step": 0.1, "default": 1.2}
+  },
+  "optimization_constraints": {
+    "max_parameters_to_optimize": 4,
+    "forbidden_overfitting_practices": [
+      "optimizing on full sample without walk-forward",
+      "using future information in indicators"
+    ]
+  },
+  "version_history": [
+    {
+      "version": "1.0.0",
+      "changed_at": "2026-12-21T12:00:00Z",
+      "change_summary": "Initial research candidate",
+      "previous_fingerprint": null
+    }
+  ],
+  "validation_status": "RESEARCH_CANDIDATE",
+  "backtest_status": "UNTESTED",
+  "out_of_sample_status": "UNTESTED",
+  "robustness_status": "UNTESTED",
+  "governance_status": "NOT_STARTED",
+  "promotion_status": "NOT_ELIGIBLE",
+  "labels": [
+    "UNTESTED",
+    "RESEARCH_CANDIDATE",
+    "NOT_APPROVED_FOR_LIVE",
+    "NO_PERFORMANCE_CLAIMS",
+    "REQUIRES_AUTHENTIC_MT5"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "base_dir": ".",
+  "incoming_dir": "data/incoming",
+  "processed_dir": "data/processed",
+  "rejected_dir": "data/rejected",
+  "registry_db": "data/registry/strategies.db",
+  "handoff_research_dir": "data/handoffs/research",
+  "handoff_backtest_dir": "data/handoffs/backtest",
+  "report_dir": "output/daily_reports",
+  "near_duplicate_threshold": 0.85,
+  "risk_mandate": {
+    "risk_per_trade_pct": 0.25,
+    "daily_loss_limit_pct": 1.0,
+    "max_drawdown_pct": 5.0,
+    "aggregate_open_risk_pct": 0.75,
+    "max_effective_leverage": 2.0,
+    "max_simultaneous_positions": 3,
+    "max_new_entries_per_eat_day": 10000,
+    "max_entries_per_instrument_per_eat_day": 30,
+    "timezone": "Africa/Dar_es_Salaam"
+  },
+  "approved_instruments": [
+    "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF",
+    "EURGBP", "EURJPY", "GBPJPY",
+    "XAUUSD", "XAGUSD",
+    "NAS100", "US30", "GER40"
+  ],
+  "entry_timeframes": ["M1", "M5"],
+  "context_timeframes": ["M5", "M15"]
+}
