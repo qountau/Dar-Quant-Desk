@@ -103,7 +103,7 @@ export default function ModeBar() {
     refresh();
   }
 
-  const armed = st?.armed === true || st?.state === "LIVE_ARMED";
+  const armed = st?.state === "LIVE_ARMED";
   const mode = st?.execution_mode ?? "?";
 
   return (
