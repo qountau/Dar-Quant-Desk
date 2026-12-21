@@ -2711,15 +2711,17 @@ class LiveEngine:
         "[MULTI_SYMBOL] context created symbol=..." line per instrument."""
         created: list[str] = []
         try:
+            from nexus_scalp.application.live.feature_contract import symbols_match
             from nexus_scalp.application.live.multi_symbol import (
                 owner_universe,
-                resolve_broker_symbol,
+                probe_broker_spelling,
             )
 
             exec_cfg = getattr(getattr(self, "config", None), "execution", None)
             universe = [str(s) for s in owner_universe(None)]
             for extra in getattr(exec_cfg, "enabled_symbols", None) or []:
-                if str(extra) not in universe:
+                # suffix-fold dedupe: "XAUUSDm" and "XAUUSD" are ONE instrument
+                if not any(symbols_match(str(extra), u) for u in universe):
                     universe.append(str(extra))
             before = list(getattr(exec_cfg, "enabled_symbols", None) or [])
             if sorted(before) != sorted(universe):
@@ -2737,17 +2739,19 @@ class LiveEngine:
                 if policy is not None:
                     policy.enabled_symbols = sorted(universe)
             for _sym in universe:
-                _resolved = resolve_broker_symbol(getattr(self, "adapter", None), str(_sym)) or str(
-                    _sym
-                )
-                self._ctx_for(_resolved)
-                created.append(_resolved)
-                # Boot proof line — emitted for EVERY instrument (even when the
-                # context already exists via alias fold), exactly as the owner
-                # requires in the boot log.
+                # Contexts key CANONICAL names; the broker spelling is recorded
+                # on the scan status and folded in by _ctx_for's alias rule.
+                _broker = probe_broker_spelling(getattr(self, "adapter", None), str(_sym))
+                ctx = self._ctx_for(str(_sym))
+                try:
+                    ctx.scan.broker_symbol = _broker
+                except Exception:
+                    pass
+                created.append(str(_sym))
+                # Boot proof line — exactly ONE per instrument, canonical name.
                 logger.info(
                     "[MULTI_SYMBOL] context created symbol=%s (isolated bars/features/regime/warmup)",
-                    _resolved,
+                    _sym,
                 )
         except Exception as _boot_err:
             logger.error("[MULTI_SYMBOL] eager context boot failed", error=str(_boot_err))
@@ -2778,7 +2782,10 @@ class LiveEngine:
         if ctx is None:
             from nexus_scalp.application.live.symbol_context import SymbolContext
 
-            logger.info(
+            # DEBUG: the boot proof line (canonical, one per instrument) is
+            # emitted by _boot_symbol_contexts — lazy creations only log here
+            # so boot can never double-log the same instrument.
+            logger.debug(
                 "[MULTI_SYMBOL] context created symbol=%s (isolated bars/features/regime/warmup)",
                 key,
             )

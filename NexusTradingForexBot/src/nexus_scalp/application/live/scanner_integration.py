@@ -34,11 +34,16 @@ def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
     # Owner-approved universe ONLY (owner order 2026-12-21): the scanner
     # probes the 9 pairs + XAUUSD resolved to broker spellings — never the
     # broker's full catalogue (Exness lists 64 incl. names that error).
-    from nexus_scalp.application.live.multi_symbol import owner_universe, resolve_broker_symbol
+    from nexus_scalp.application.live.feature_contract import symbols_match
+    from nexus_scalp.application.live.multi_symbol import owner_universe, probe_broker_spelling
 
     allowlist: list[str] = []
     for sym in owner_universe(None):
-        resolved = resolve_broker_symbol(adapter, str(sym)) or str(sym)
+        # Empirically resolve the spelling the terminal serves (EURUSDm-style)
+        # and suffix-fold dedupe so one instrument never appears twice.
+        resolved = probe_broker_spelling(adapter, str(sym))
+        if any(symbols_match(resolved, a) for a in allowlist):
+            continue
         allowlist.append(resolved)
     kwargs.setdefault("allowlist", allowlist)
     kwargs.setdefault("max_instruments", max(len(allowlist), 1))
@@ -76,7 +81,7 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
     # govern SYNCs it up to the approved universe and logs the change.
     approved = [str(s) for s in owner_universe(None)]
     for extra in getattr(exec_cfg, "enabled_symbols", None) or []:
-        if str(extra) not in approved:
+        if not any(symbols_match(str(extra), a) for a in approved):
             approved.append(str(extra))
     # suffix-tolerant fold: broker spelling -> approved canonical (same fold
     # the feature contract uses for model symbols)

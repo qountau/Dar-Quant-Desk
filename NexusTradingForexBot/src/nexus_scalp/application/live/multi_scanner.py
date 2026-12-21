@@ -157,11 +157,14 @@ class MultiInstrumentScanner:
                     st.specs = {}
             st.eligible, st.ineligible_reason = self._structural_eligibility(st)
             if not st.eligible and self.allowlist and name in self.allowlist:
-                # Owner-approved instruments are never dropped for thin specs
-                # (NO_SPECS on an approved pair means the broker info call is
-                # unavailable — the tick feed is the real gate).
-                if st.ineligible_reason == "NO_SPECS":
-                    st.eligible, st.ineligible_reason = True, "specs_unavailable"
+                # Owner-approved instruments are ALWAYS eligible: spec probing
+                # (get_symbol_info) is enrichment only — the tick feed is the
+                # real gate. Thin specs / probing failures never drop a pair
+                # the owner ordered (NO_SPECS, BAD_CONTRACT_SIZE, ... alike).
+                st.eligible, st.ineligible_reason = (
+                    True,
+                    f"specs_probe:{st.ineligible_reason or 'thin'}",
+                )
             if not st.eligible:
                 ineligible[name] = st.ineligible_reason
         catalog_hash = hashlib.sha256("|".join(sorted(self.registry)).encode()).hexdigest()[:16]

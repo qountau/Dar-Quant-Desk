@@ -94,6 +94,33 @@ def resolve_broker_symbol(adapter: Any, canonical: str) -> str | None:
     return None
 
 
+def probe_broker_spelling(adapter: Any, canonical: str) -> str:
+    """Empirically find the broker spelling the terminal actually serves.
+
+    Tries the resolver result first, then common suffix spellings
+    (``EURUSDm`` Exness-style), then the canonical name — the FIRST spelling
+    whose ``get_symbol_info`` succeeds wins. Never guesses: falls back to the
+    resolver result or the canonical name when nothing probes clean."""
+    cands: list[str] = []
+    resolved = resolve_broker_symbol(adapter, str(canonical))
+    if resolved:
+        cands.append(str(resolved))
+    cands.extend([f"{canonical}m", f"{canonical}.", str(canonical)])
+    seen: set[str] = set()
+    probe = getattr(adapter, "get_symbol_info", None)
+    if callable(probe):
+        for cand in cands:
+            if cand in seen:
+                continue
+            seen.add(cand)
+            try:
+                if probe(cand) is not None:
+                    return cand
+            except Exception:
+                continue
+    return cands[0] if cands else str(canonical)
+
+
 def discover_universe(adapter: Any, config: Any | None = None) -> dict[str, Any]:
     """Intersect the owner universe with the broker catalogue.
 

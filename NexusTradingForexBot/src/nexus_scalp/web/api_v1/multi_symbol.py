@@ -39,7 +39,12 @@ def multi_symbol_status(request: Request) -> Any:
                 "this endpoint reads live runtime state only",
             )
         cfg = getattr(getattr(engine, "config", None), "execution", None)
-        approved = [str(s) for s in (getattr(cfg, "enabled_symbols", None) or [])]
+        from nexus_scalp.application.live.feature_contract import symbols_match
+
+        approved: list[str] = []
+        for s in getattr(cfg, "enabled_symbols", None) or []:
+            if not any(symbols_match(str(s), a) for a in approved):
+                approved.append(str(s))
         contexts = getattr(engine, "_symbol_contexts", {}) or {}
         # live universe verification (agent A): owner-approved ∩ broker-served,
         # suffix-tolerant — discovery can only SHRINK, never expand (mandate §4).
@@ -53,6 +58,11 @@ def multi_symbol_status(request: Request) -> Any:
         instruments = []
         for sym in approved:
             ctx = contexts.get(sym)
+            if ctx is None:
+                for k, v in contexts.items():
+                    if symbols_match(str(sym), str(k)):
+                        ctx = v
+                        break
             if ctx is None:
                 instruments.append(
                     {

@@ -410,12 +410,20 @@ def _boot_stub_engine(enabled):
     """Stub engine carrying the REAL _ctx_for/_set_warmup/_boot_symbol_contexts."""
     import types as _t
 
+    from nexus_scalp.application.live.feature_contract import _norm_symbol
     from nexus_scalp.application.live_engine import LiveEngine
 
+    canon: list[str] = []
+    seen: set[str] = set()
+    for s in enabled:
+        nkey = _norm_symbol(str(s))
+        if nkey not in seen:
+            seen.add(nkey)
+            canon.append(str(s))
     stub = SimpleNamespace(
         _primary_symbol="XAUUSDm",
         _symbol_contexts={},
-        adapter=_StubAdapter(list(enabled)),
+        adapter=_StubAdapter(canon),
         config=SimpleNamespace(
             algo=SimpleNamespace(fvg_mitigation_sensitivity=1.0, order_block_lookback_bars=20),
             execution=SimpleNamespace(enabled_symbols=list(enabled)),
@@ -432,32 +440,58 @@ def test_boot_creates_context_for_every_enabled_symbol():
     from unittest import mock
 
     from nexus_scalp.application import live_engine as le_mod
-    from nexus_scalp.application.live.multi_symbol import owner_universe
 
-    enabled = owner_universe(None)  # 9 pairs + XAUUSD
-    stub = _boot_stub_engine(enabled)
+    # Owner fixture demand (2026-12-21): BOTH canonical and broker spellings
+    # present in enabled_symbols — the exact condition that produced 20 lines.
+    mixed = [
+        "XAUUSD",
+        "XAUUSDm",
+        "EURUSD",
+        "EURUSDm",
+        "GBPUSD",
+        "USDJPY",
+        "USDCHF",
+        "AUDUSD",
+        "USDCAD",
+        "NZDUSD",
+        "GBPJPY",
+        "EURJPY",
+    ]
+    stub = _boot_stub_engine(mixed)
     # The module logger is structlog — patch it directly (proof independent
     # of logging plumbing; the same calls print in the real boot log).
     with mock.patch.object(le_mod.logger, "info") as m_info:
         created = stub._boot_symbol_contexts()
-    # One context per INSTRUMENT (broker spelling, suffix-folded).
-    assert len(stub._symbol_contexts) == len(enabled) == 10
-    assert len(created) == 10
-    lines = [str(c) for c in m_info.call_args_list if "[MULTI_SYMBOL] context created" in str(c)]
-    assert len(lines) >= 10, f"expected >=10 boot context lines, got {len(lines)}: {lines}"
+    lines = []
+    for c in m_info.call_args_list:
+        if "[MULTI_SYMBOL] context created" not in str(c):
+            continue
+        try:
+            lines.append(c.args[0] % c.args[1:])  # render %-style like the log
+        except Exception:
+            lines.append(str(c))
+    # EXACTLY one line per instrument (canonical, alias folded).
+    assert len(lines) == 10, f"expected exactly 10 boot context lines, got {len(lines)}: {lines}"
     for want in (
-        "EURUSDm",
-        "GBPUSDm",
-        "USDJPYm",
-        "USDCHFm",
-        "AUDUSDm",
-        "USDCADm",
-        "NZDUSDm",
-        "GBPJPYm",
-        "EURJPYm",
-        "XAUUSDm",
+        "EURUSD",
+        "GBPUSD",
+        "USDJPY",
+        "USDCHF",
+        "AUDUSD",
+        "USDCAD",
+        "NZDUSD",
+        "GBPJPY",
+        "EURJPY",
+        "XAUUSD",
     ):
-        assert any(want in ln for ln in lines), f"missing boot context line for {want}"
+        assert any(f"symbol={want} " in ln for ln in lines), f"missing boot line for {want}"
+    assert len(created) == 10
+    # Alias fold: both spellings of an instrument share ONE context.
+    assert len(stub._symbol_contexts) == 10
+    assert stub._ctx_for("EURUSDm") is stub._ctx_for("EURUSD")
+    assert stub._ctx_for("XAUUSDm") is stub._ctx_for("XAUUSD")
+    # Broker spelling recorded on the scan status (API surface).
+    assert stub._ctx_for("EURUSD").scan.broker_symbol == "EURUSDm"
 
 
 def test_alias_fold_one_context_per_instrument():
