@@ -134,10 +134,19 @@ def check_symbol_contract(
 
 
 def tick_symbol_allowed(engine: Any, tick_symbol: str | None) -> bool:
-    """Per-tick gate: only the model's own symbol may consume its probabilities."""
+    """Per-tick gate: only the model's own symbol may consume its probabilities.
+
+    Fail-closed (mandate "inference NEVER fabricates"): an artifact that does
+    not declare its training symbol is only ever legitimate for the PRIMARY
+    symbol (legacy single-symbol behavior); every other instrument is
+    MODEL_NOT_AVAILABLE and gets the deterministic stage instead — never a
+    cross-pair model's probabilities.
+    """
     serving = getattr(engine, "_serving_model_symbol", None)
     if not serving:
-        return True  # unknown artifact symbol — nothing to contradict
+        return symbols_match(
+            str(getattr(engine, "_primary_symbol", "") or ""), tick_symbol
+        )
     return symbols_match(serving, tick_symbol)
 
 

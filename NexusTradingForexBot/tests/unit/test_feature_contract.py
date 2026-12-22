@@ -174,7 +174,15 @@ def test_tick_symbol_gate():
     assert tick_symbol_allowed(eng, "EURUSDm") is False
     assert tick_symbol_allowed(eng, "XAUUSD") is True
     assert tick_symbol_allowed(eng, "GOLD") is True
-    assert tick_symbol_allowed(SimpleNamespace(), "EURUSD") is True  # unknown passes
+    # FAIL-CLOSED (2026-12-22 audit): an artifact with NO declared training
+    # symbol may only serve the PRIMARY instrument (legacy single-symbol
+    # behavior) — never arbitrary cross-pair symbols.
+    assert (
+        tick_symbol_allowed(SimpleNamespace(_primary_symbol="XAUUSD"), "XAUUSDm") is True
+    )
+    assert (
+        tick_symbol_allowed(SimpleNamespace(_primary_symbol="XAUUSD"), "EURUSD") is False
+    )
 
 
 # ---------------------------------------------------------------------------

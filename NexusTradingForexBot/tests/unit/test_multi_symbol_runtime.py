@@ -782,3 +782,17 @@ def test_freshness_gate_exempts_deterministic_det_proposals():
     out_mod, blocked_mod = LiveFreshnessService.gate_proposal({"overall": "STALE"}, model)
     assert blocked_det is False and out_det.reason_code == "DET_SMC_BUY"
     assert blocked_mod is True and out_mod.reason_code == "BLOCKED_BY_STALE"
+
+
+def test_model_gate_fail_closed_for_unknown_artifact_symbol():
+    """An artifact that does not declare its training symbol must only serve
+    the PRIMARY instrument; the other 9 pairs are MODEL_NOT_AVAILABLE and get
+    the deterministic stage — never a cross-pair model's probabilities."""
+    from nexus_scalp.application.live.feature_contract import tick_symbol_allowed
+
+    eng = SimpleNamespace(_serving_model_symbol=None, _primary_symbol="XAUUSD")
+    assert tick_symbol_allowed(eng, "XAUUSDm") is True       # primary legacy OK
+    assert tick_symbol_allowed(eng, "EURUSDm") is False      # cross-pair blocked
+    eng2 = SimpleNamespace(_serving_model_symbol="XAUUSD", _primary_symbol="XAUUSD")
+    assert tick_symbol_allowed(eng2, "XAUUSD") is True       # declared symbol OK
+    assert tick_symbol_allowed(eng2, "EURUSDm") is False
