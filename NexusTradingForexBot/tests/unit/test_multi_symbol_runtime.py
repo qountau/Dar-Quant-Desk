@@ -812,3 +812,53 @@ def test_paper_adapter_jpy_per_pair_specs():
     assert (si_fx.digits, si_fx.point) == (5, 0.00001)
     si_m = a.get_symbol_info("XAUUSDm")
     assert (si_m.digits, si_m.point, si_m.trade_contract_size) == (2, 0.01, 100.0)
+
+
+def test_warmup_readiness_uses_per_symbol_components():
+    """evaluate_warmup_readiness must sample THIS symbol's bars + feature
+    engine for [FEATURE_STATUS] evidence — never the primary's."""
+    from nexus_scalp.application.live.warmup import WarmupService
+
+    calls = {"primary_feng": 0, "eu_feng": 0}
+
+    class _Feng:
+        def __init__(self, name):
+            self.name = name
+
+        def compute_from_bars(self, bars, tick):
+            calls[self.name] += 1
+            return SimpleNamespace(to_tensor_input=lambda: [1.0] * 50)
+
+    class _Agg:
+        def __init__(self, bars):
+            self._bars = bars
+
+        def get_completed_bars(self):
+            return self._bars
+
+    import datetime as _dt2
+
+    bar = SimpleNamespace(
+        timestamp=_dt2.datetime(2026, 1, 1, tzinfo=_dt2.UTC),
+        close=1.1,
+        tick_volume=1,
+    )
+    eu_ctx = SimpleNamespace(aggregator=_Agg([bar, bar]), feature_engine=_Feng("eu_feng"))
+    stub = SimpleNamespace(
+        H1_REQUIRED_BARS=2,
+        H4_REQUIRED_BARS=3,
+        aggregator=_Agg([bar, bar]),
+        feature_engine=_Feng("primary_feng"),
+        warmup_state="WARMING_UP",
+        _warmup_attempt=0,
+        _inference_enabled=False,
+        effective_feature_dim=50,
+        effective_feature_schema_id="test",
+        _ctx_for=lambda s: eu_ctx,
+        _set_warmup=lambda s, state, inf: None,
+    )
+    ready = WarmupService.evaluate_warmup_readiness(
+        stub, "EURUSDm", [bar, bar], [bar, bar, bar]
+    )
+    assert ready is True
+    assert calls["eu_feng"] == 1 and calls["primary_feng"] == 0

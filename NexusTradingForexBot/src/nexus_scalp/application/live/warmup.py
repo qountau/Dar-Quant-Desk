@@ -66,7 +66,22 @@ class WarmupService:
     def evaluate_warmup_readiness(self, symbol: str, h1_bars: list, h4_bars: list) -> bool:
         """
         Evaluates HTF bar counts and feature vector validation state to determine if warmup is complete.
+
+        PER-PAIR (audit 2026-12-22f): the feature-validation sample comes from
+        THIS symbol's context (bars + feature engine), never the primary's —
+        the readiness counts feed per-symbol [FEATURE_STATUS] evidence.
         """
+        # Per-symbol components (mandate 4.1); legacy single-symbol engines
+        # resolve their own primary context, identical behavior.
+        _agg = getattr(self, "aggregator", None)
+        _feng = getattr(self, "feature_engine", None)
+        try:
+            if hasattr(self, "_ctx_for"):
+                _ctx = self._ctx_for(symbol)
+                _agg = getattr(_ctx, "aggregator", None) or _agg
+                _feng = getattr(_ctx, "feature_engine", None) or _feng
+        except Exception:
+            pass
         h1_status = "READY" if len(h1_bars) >= self.H1_REQUIRED_BARS else "INSUFFICIENT"
         logger.info(
             f"[WARMUP] H1\nrequired_bars={self.H1_REQUIRED_BARS}\navailable_bars={len(h1_bars)}\nstatus={h1_status}"
@@ -77,7 +92,7 @@ class WarmupService:
             f"[WARMUP] H4\nrequired_bars={self.H4_REQUIRED_BARS}\navailable_bars={len(h4_bars)}\nstatus={h4_status}"
         )
 
-        completed_bars = self.aggregator.get_completed_bars()
+        completed_bars = _agg.get_completed_bars() if _agg is not None else []
         htf_fallbacks = 0
         valid_count = 0
         fallback_count = 0
@@ -92,7 +107,7 @@ class WarmupService:
                 ask=last_b.close + 0.20,
                 volume=last_b.tick_volume,
             )
-            sample_fv = self.feature_engine.compute_from_bars(completed_bars, last_tick)
+            sample_fv = _feng.compute_from_bars(completed_bars, last_tick)
 
             # Do not infer fallback state from the numeric value of a feature.
             # Zero is a legitimate H1 momentum value when the last two H1
