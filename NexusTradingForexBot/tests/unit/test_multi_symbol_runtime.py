@@ -796,3 +796,19 @@ def test_model_gate_fail_closed_for_unknown_artifact_symbol():
     eng2 = SimpleNamespace(_serving_model_symbol="XAUUSD", _primary_symbol="XAUUSD")
     assert tick_symbol_allowed(eng2, "XAUUSD") is True       # declared symbol OK
     assert tick_symbol_allowed(eng2, "EURUSDm") is False
+
+
+def test_paper_adapter_jpy_per_pair_specs():
+    """Paper adapter must model JPY-quoted pairs as 3 digits / 0.001 point
+    (PER-PAIR MATH) — previously they got the generic 5-digit FX spec."""
+    from nexus_scalp.adapters.paper.paper_adapter import PaperMT5Adapter
+
+    a = PaperMT5Adapter.__new__(PaperMT5Adapter)
+    si = a.get_symbol_info("USDJPYm")
+    assert (si.digits, si.point, si.trade_contract_size) == (3, 0.001, 100000.0)
+    assert a._quote_digits("EURJPY") == 3
+    assert a._quote_digits("XAUUSDm") == 2 and a._quote_digits("EURUSDm") == 5
+    si_fx = a.get_symbol_info("EURUSDm")
+    assert (si_fx.digits, si_fx.point) == (5, 0.00001)
+    si_m = a.get_symbol_info("XAUUSDm")
+    assert (si_m.digits, si_m.point, si_m.trade_contract_size) == (2, 0.01, 100.0)

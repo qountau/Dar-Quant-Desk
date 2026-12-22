@@ -314,6 +314,11 @@ class PaperMT5Adapter(IMT5Port):
         upper = (symbol or "").upper()
         return any(upper.startswith(prefix) for prefix in _METAL_PREFIXES)
 
+    @staticmethod
+    def _symbol_is_jpy(symbol: str) -> bool:
+        """JPY-quoted pairs: 3 digits / 0.001 point (PER-PAIR MATH)."""
+        return "JPY" in (symbol or "").upper()
+
     def _ensure_symbol(self, symbol: str) -> None:
         """BUGFIX-G29: confirm `symbol` is tracked by the simulated feed.
 
@@ -326,7 +331,9 @@ class PaperMT5Adapter(IMT5Port):
             raise ValueError("resubscribe_symbol requires a non-empty symbol")
 
     def _quote_digits(self, symbol: str) -> int:
-        return 2 if self._symbol_is_metal(symbol) else 5
+        if self._symbol_is_metal(symbol):
+            return 2
+        return 3 if self._symbol_is_jpy(symbol) else 5
 
     # ------------------------------------------------------------------
     # E1/E2: canonical spread-band resolution
@@ -884,12 +891,13 @@ class PaperMT5Adapter(IMT5Port):
         snap.source = "PAPER_SIMULATION"
         digits = self._quote_digits(symbol)
         is_metal = self._symbol_is_metal(symbol)
+        _point = 0.01 if is_metal else (0.001 if self._symbol_is_jpy(symbol) else 0.00001)
         snap.spec = {
             "name": symbol,
             "description": "Paper simulated symbol",
             "digits": digits,
-            "point": 0.01 if is_metal else 0.00001,
-            "trade_tick_size": 0.01 if is_metal else 0.00001,
+            "point": _point,
+            "trade_tick_size": _point,
             "trade_tick_value": 1.0,
             "trade_contract_size": 100.0 if is_metal else 100000.0,
             "volume_min": 0.01,
@@ -1086,8 +1094,9 @@ class PaperMT5Adapter(IMT5Port):
         """
         Returns symbol-appropriate market rules.
 
-        Metals use 2 digits / 0.01 point / 100 contract size; everything else
-        keeps the original 5-digit FX convention.
+        Metals use 2 digits / 0.01 point / 100 contract size; JPY-quoted pairs
+        use 3 digits / 0.001 point; everything else keeps the 5-digit FX
+        convention (PER-PAIR MATH).
         """
         if self._symbol_is_metal(symbol):
             return SymbolInfo(
@@ -1102,6 +1111,20 @@ class PaperMT5Adapter(IMT5Port):
                 stops_level=10,
                 freeze_level=0,
                 trade_contract_size=100.0,
+            )
+        if self._symbol_is_jpy(symbol):
+            return SymbolInfo(
+                symbol=symbol,
+                digits=3,
+                point=0.001,
+                tick_size=0.001,
+                tick_value=1.0,
+                volume_min=0.01,
+                volume_max=100.0,
+                volume_step=0.01,
+                stops_level=10,
+                freeze_level=0,
+                trade_contract_size=100000.0,
             )
         return SymbolInfo(
             symbol=symbol,
