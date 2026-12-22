@@ -150,6 +150,10 @@ class SymbolContext:
     feature_engine: Any
     regime_classifier: Any
     broker_spec: BrokerSpec = field(default_factory=BrokerSpec)
+    #: Raw adapter SymbolInfo for THIS instrument (PER-PAIR MATH): risk
+    #: sizing / position management must use the proposal's own symbol specs
+    #: (digits, contract_size, volume limits), never the primary's.
+    symbol_info: Any = None
     scan: SymbolScanStatus = field(default_factory=lambda: SymbolScanStatus(symbol=""))
     # Warmup / inference gate state — PER SYMBOL (EURUSD must not be "warm"
     # because XAUUSD has H1/H4 history).

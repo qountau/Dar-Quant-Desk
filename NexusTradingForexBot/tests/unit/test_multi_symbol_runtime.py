@@ -669,3 +669,116 @@ def test_reset_tick_baseline_reaccepts_corrected_ticks():
     agg.reset_tick_baseline()  # offset auto-corrected
     agg.process_tick(_t(now - timedelta(minutes=30)))  # accepted after re-baseline
     assert agg._last_accepted_ts is not None
+
+
+# ---------------------------------------------------------------------------
+# D-2026-12-22c: PER-PAIR MATH — per-instrument symbol_info + broker_spec
+# ---------------------------------------------------------------------------
+
+class _Info:
+    def __init__(self, name: str, point: float):
+        self.name = name
+        self.point = point
+        self.digits = 2 if point >= 0.01 else (3 if point >= 0.001 else 5)
+        self.trade_contract_size = 100.0
+        self.volume_min = 0.01
+        self.volume_max = 200.0
+        self.volume_step = 0.01
+
+
+def _mk_stub_engine(per_symbol: dict):
+    """Minimal engine stub bound to the real _ctx_for + per-symbol specs."""
+    import types as _t
+
+    from nexus_scalp.application.live_engine import LiveEngine
+
+    primary = _ctx("XAUUSD")
+    stub = SimpleNamespace(
+        _primary_symbol="XAUUSD",
+        _symbol_contexts={"XAUUSD": primary},
+        _symbol_info=per_symbol.get("XAUUSDm"),
+        config=SimpleNamespace(
+            algo=SimpleNamespace(fvg_mitigation_sensitivity=1.0, order_block_lookback_bars=20)
+        ),
+    )
+    stub._init_regime_classifier = lambda symbol: object()
+    stub._ctx_for = _t.MethodType(LiveEngine._ctx_for, stub)
+    stub._set_warmup = _t.MethodType(LiveEngine._set_warmup, stub)
+
+    class _A:
+        def get_symbol_info(self, s):
+            return per_symbol.get(s)
+
+    stub.adapter = _A()
+    return stub
+
+
+def test_per_pair_broker_spec_and_symbol_info():
+    """Each context carries ITS OWN broker specs (XAUUSD point 0.01 vs EURUSD
+    0.0001) — never the primary's (mandate PER-PAIR MATH)."""
+    per_symbol = {
+        "XAUUSDm": _Info("XAUUSDm", 0.01),
+        "EURUSDm": _Info("EURUSDm", 0.0001),
+    }
+    eng = _mk_stub_engine(per_symbol)
+    ctx_x = eng._ctx_for("XAUUSDm")
+    ctx_e = eng._ctx_for("EURUSDm")
+    assert ctx_x.broker_spec.point == 0.01 and ctx_x.broker_spec.digits == 2
+    assert ctx_e.broker_spec.point == 0.0001 and ctx_e.broker_spec.digits == 5
+    assert ctx_x.symbol_info is per_symbol["XAUUSDm"]
+    assert ctx_e.symbol_info is per_symbol["EURUSDm"]
+
+    from nexus_scalp.application.live.decision_executor import _sym_info_for
+
+    assert _sym_info_for(eng, "XAUUSD") is per_symbol["XAUUSDm"]
+    assert _sym_info_for(eng, "EURUSDm") is per_symbol["EURUSDm"]
+    # Unknown symbol -> legacy primary fallback (single-symbol behavior kept).
+    assert _sym_info_for(eng, "ZZZ") is eng._symbol_info
+
+
+def test_mark_tick_dedup_and_spread_points():
+    """ctx.mark_tick suppresses exact-duplicate quotes and computes
+    spread_pts from the instrument's own point (it had ZERO callers before)."""
+    per_symbol = {"XAUUSDm": _Info("XAUUSDm", 0.01)}
+    eng = _mk_stub_engine(per_symbol)
+    ctx = eng._ctx_for("XAUUSDm")
+    t1 = SimpleNamespace(symbol="XAUUSDm", timestamp=100.0, bid=4000.00, ask=4000.25)
+    t2 = SimpleNamespace(symbol="XAUUSDm", timestamp=100.0, bid=4000.00, ask=4000.25)
+    t3 = SimpleNamespace(symbol="XAUUSDm", timestamp=101.0, bid=4000.10, ask=4000.30)
+    assert ctx.mark_tick(t1) is True
+    assert ctx.mark_tick(t2) is False          # exact duplicate suppressed
+    assert ctx.mark_tick(t3) is True
+    assert ctx.tick_seq == 2
+    assert abs(ctx.scan.spread_pts - 20.0) < 1e-9   # 0.20 / 0.01
+
+
+def test_freshness_gate_exempts_deterministic_det_proposals():
+    """G29 gate must never downgrade DET_SMC_* proposals (recomputed per tick
+    from live bars, no inference chain) while still blocking stale MODEL ones."""
+    import datetime as _dt
+    import uuid
+
+    from nexus_scalp.application.live_freshness import LiveFreshnessService
+    from nexus_scalp.domain.enums import ActionType
+    from nexus_scalp.domain.models import TradeProposal
+
+    def _prop(reason: str) -> TradeProposal:
+        return TradeProposal(
+            request_id=uuid.uuid4().hex,
+            generated_at=_dt.datetime(2026, 1, 1, tzinfo=_dt.UTC),
+            action=ActionType.BUY_MARKET,
+            symbol="EURUSD",
+            confidence=0.6,
+            proposed_entry=1.1000,
+            stop_loss=1.0950,
+            take_profit=1.1100,
+            risk_reward_ratio=2.0,
+            reason_code=reason,
+        )
+
+    det = _prop("DET_SMC_BUY")
+    model = _prop("MODEL_LONG")
+    out_det, blocked_det = LiveFreshnessService.gate_proposal({"overall": "STALE"}, det)
+    out_mod, blocked_mod = LiveFreshnessService.gate_proposal({"overall": "STALE"}, model)
+    assert blocked_det is False and out_det.reason_code == "DET_SMC_BUY"
+    assert blocked_mod is True and out_mod.reason_code == "BLOCKED_BY_STALE"

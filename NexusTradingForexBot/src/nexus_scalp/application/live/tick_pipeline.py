@@ -686,7 +686,7 @@ class TickPipeline:
             symbol=tick.symbol,
             current_tick=tick,
             feature_vector=fv,
-            symbol_info=self.om._symbol_info,
+            symbol_info=getattr(ctx, "symbol_info", None) or self.om._symbol_info,
             account=account,
             probs=probs_for_mgmt,
             regime_state=regime_state,

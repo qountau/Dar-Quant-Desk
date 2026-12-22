@@ -121,6 +121,12 @@ class LiveFreshnessService:
         overall = fresh.get("overall")
         if overall != "STALE":
             return proposal, False
+        # DETERMINISTIC EXCEPTION (mandate §5-6): DET_SMC_* proposals are
+        # recomputed per tick from live bars (the aggregator proves the feed)
+        # and carry NO inference chain — a frozen-intelligence verdict must
+        # never downgrade them. Model-derived proposals keep the gate.
+        if str(getattr(proposal, "reason_code", "") or "").startswith("DET_SMC_"):
+            return proposal, False
         try:
             return (
                 proposal.model_copy(

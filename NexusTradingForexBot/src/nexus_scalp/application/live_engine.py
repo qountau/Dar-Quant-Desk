@@ -2797,12 +2797,23 @@ class LiveEngine:
 
                 for _existing in self._symbol_contexts.values():
                     if symbols_match(key, str(getattr(_existing, "symbol", ""))):
-                        return _existing
+                        ctx = _existing
+                        try:
+                            from nexus_scalp.application.live.multi_symbol import (
+                                probe_broker_spelling as _pb_fold,
+                            )
+
+                            _bs_fold = _pb_fold(getattr(self, "adapter", None), key)
+                            if _bs_fold and not getattr(ctx.scan, "broker_symbol", ""):
+                                ctx.scan.broker_symbol = _bs_fold
+                        except Exception:
+                            pass
+                        break
             except Exception:
                 pass
         if ctx is None:
             from nexus_scalp.application.live.multi_symbol import probe_broker_spelling
-            from nexus_scalp.application.live.symbol_context import SymbolContext
+            from nexus_scalp.application.live.symbol_context import BrokerSpec, SymbolContext
 
             # DEBUG: the boot proof line (canonical, one per instrument) is
             # emitted by _boot_symbol_contexts — lazy creations only log here
@@ -2831,7 +2842,34 @@ class LiveEngine:
                 ctx.scan.broker_symbol = broker_sym
             except Exception:
                 pass
+            # PER-PAIR MATH: this instrument's own broker specs (point,
+            # digits, contract_size, volume limits) — never the primary's.
+            try:
+                _ad = getattr(self, "adapter", None)
+                _gi = getattr(_ad, "get_symbol_info", None)
+                _info = _gi(broker_sym) if callable(_gi) else None
+                if _info is not None:
+                    ctx.broker_spec = BrokerSpec.from_symbol_info(_info)
+                    ctx.symbol_info = _info
+            except Exception:
+                pass
             self._symbol_contexts[key] = ctx
+        # PER-PAIR MATH backfill: reused contexts (incl. the pre-created
+        # primary) get their specs populated once available — bounded, since a
+        # successful fetch sets source="BROKER" and stops the retry.
+        if str(getattr(ctx.broker_spec, "source", "UNSET")) == "UNSET":
+            try:
+                from nexus_scalp.application.live.symbol_context import BrokerSpec
+
+                _ad2 = getattr(self, "adapter", None)
+                _gi2 = getattr(_ad2, "get_symbol_info", None)
+                _bsym = getattr(getattr(ctx, "scan", None), "broker_symbol", "") or symbol
+                _info2 = _gi2(_bsym) if callable(_gi2) else None
+                if _info2 is not None:
+                    ctx.broker_spec = BrokerSpec.from_symbol_info(_info2)
+                    ctx.symbol_info = _info2
+            except Exception:
+                pass
         return ctx
 
     def _set_warmup(self, symbol: str, state: str, inference_enabled: bool) -> None:
@@ -3705,6 +3743,25 @@ class LiveEngine:
             # single-symbol behavior is byte-identical; every other instrument
             # runs on independent state and can never contaminate it.
             self._active_ctx = self._ctx_for(tick.symbol)
+            # PER-PAIR MATH: fill this instrument's broker specs on first tick
+            # (boot-time fetch may have raced terminal connection), and account
+            # every tick per symbol with exact-duplicate suppression (primary-
+            # loop semantics: duplicate quotes never reach the pipeline).
+            _ctxm = self._active_ctx
+            if str(getattr(_ctxm.broker_spec, "source", "UNSET")) == "UNSET":
+                try:
+                    _gi = getattr(self.adapter, "get_symbol_info", None)
+                    _bi = _gi(getattr(_ctxm.scan, "broker_symbol", "") or tick.symbol) if callable(_gi) else None
+                    if _bi is not None:
+                        from nexus_scalp.application.live.symbol_context import BrokerSpec
+
+                        _ctxm.broker_spec = BrokerSpec.from_symbol_info(_bi)
+                        _ctxm.symbol_info = _bi
+                except Exception:
+                    pass
+            if not _ctxm.mark_tick(tick):
+                self._hot_path_circuit.record_success(time.time())
+                return
             # Broker-offset auto-correction watch (owner boot
             # boot_83dccbdd3cff): when the server-UTC offset is re-adopted,
             # every aggregator's accepted-tick baseline is polluted by old-

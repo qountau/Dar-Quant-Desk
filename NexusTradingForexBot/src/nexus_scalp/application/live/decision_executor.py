@@ -173,6 +173,20 @@ def _tr_state_outcome(failed: bool) -> str | None:
     return _TraceState.FAILED if failed else None
 
 
+def _sym_info_for(om: Any, symbol: str) -> Any:
+    """PER-PAIR MATH (mandate): the proposal's OWN instrument specs (digits,
+    contract_size, volume limits) for risk sizing/dispatch — falling back to
+    the primary's only for legacy single-symbol behavior."""
+    try:
+        ctx = om._ctx_for(symbol) if hasattr(om, "_ctx_for") else None
+        info = getattr(ctx, "symbol_info", None) if ctx is not None else None
+        if info is not None:
+            return info
+    except Exception:
+        pass
+    return getattr(om, "_symbol_info", None)
+
+
 def _tr_execution_id(proposal: Any) -> str | None:
     """The proposal's own EXEC id — the trace's canonical decision id."""
     try:
@@ -412,7 +426,7 @@ class DecisionExecutor:
                     decision=close_decision,
                     volume=0.0,
                     current_tick=tick,
-                    symbol_info=self.om._symbol_info,
+                    symbol_info=_sym_info_for(self.om, close_decision.symbol),
                 )
                 logger.info(
                     "[AI_REVERSAL] close-phase done ticket=%s close_ok=%s",
@@ -496,7 +510,7 @@ class DecisionExecutor:
                         reversal_risk_order = self.om.risk_engine.evaluate_proposal(
                             proposal=directional,
                             account=account,
-                            symbol_info=self.om._symbol_info,
+                            symbol_info=_sym_info_for(self.om, directional.symbol),
                             active_positions=freed_positions,
                             current_tick=tick,
                             regime_state=regime_state,
@@ -723,7 +737,8 @@ class DecisionExecutor:
                 ActionType.BUY_STOP,
                 ActionType.SELL_STOP,
             ):
-                if self.om._symbol_info:
+                _entry_sym_info = _sym_info_for(self.om, policy_decision.symbol)
+                if _entry_sym_info:
                     # ==================================================================
                     # AGENT-6 EXECUTION-CONTRACT FIX (2026-09-09):
                     # the primary entry path sized the order via
@@ -749,7 +764,7 @@ class DecisionExecutor:
                     risk_order = self.om.risk_engine.evaluate_proposal(
                         proposal=policy_decision,
                         account=account,
-                        symbol_info=self.om._symbol_info,
+                        symbol_info=_entry_sym_info,
                         active_positions=active_positions,
                         current_tick=tick,
                         regime_state=regime_state,
