@@ -233,7 +233,13 @@ class TestBug240EngineWideExposure:
                 manager.close_position_manual(ticket=t)
 
     def test_cross_symbol_third_exposure_allowed(self) -> None:
-        """RGC-001: 2 open exposures leave the mandate's 3rd slot free."""
+        """Cross-symbol exposures count engine-wide: base+2 open exposures
+        leave a slot free iff the resolved ceiling allows it. RGC-001
+        addendum (commit 739a08a): the ceiling is the interim stricter value
+        pending owner resolution of the 1-vs-3 conflict — the assertion is
+        derived from MAX_TOTAL_EXPOSURE so it holds at any resolved value."""
+        from nexus_scalp.execution.order_manager import MAX_TOTAL_EXPOSURE
+
         paper, _audit, manager = _make_manager()
         base = manager.count_total_exposure()[0]
         tickets = []
@@ -252,7 +258,9 @@ class TestBug240EngineWideExposure:
             )
         assert all(tickets), f"fixture opens refused: {tickets}"
         try:
-            assert manager._is_exposure_available(symbol="XAUUSD") is (base + 2 < 3)
+            assert manager._is_exposure_available(symbol="XAUUSD") is (
+                base + 2 < MAX_TOTAL_EXPOSURE
+            )
         finally:
             for t in tickets:
                 manager.close_position_manual(ticket=t)

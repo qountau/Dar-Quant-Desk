@@ -351,7 +351,12 @@ class TestAiReversalRiskApproval:
         adapter = _SpyMT5Adapter()
         om = _manager(adapter)
         _tick()  # tick provenance not needed for the duplicate-guard probe
-        adapter.positions = [_position()]
+        # RGC-001 addendum (commit 739a08a): MAX_TOTAL_EXPOSURE is the interim
+        # stricter value (1) pending owner resolution — an existing position
+        # leaves NO headroom, so the duplicate-guard probe runs without one.
+        # The exposure gate itself is pinned dynamically in
+        # test_agent12_execution_forensic (exactly N succeed, N+1 blocks).
+        adapter.positions = []
         decision = _reversal_decision()
         directional = decision.model_copy(update={"action": ActionType.SELL_MARKET})
         # NOTE: model_copy does not re-run validators; construct properly:
