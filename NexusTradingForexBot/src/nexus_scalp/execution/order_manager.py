@@ -92,16 +92,13 @@ logger = get_logger("nexus_scalp.execution.order_manager")
 HARD_MAX_LOTS: float = 10.0
 
 #: Maximum simultaneous exposure: N active positions OR pending orders, engine-wide.
-#: RGC-001 (docs/live_scalping/RISK_GOVERNANCE_DECISION_RECORD.md): raised 1 -> 3,
-#: then MISSION-4 MANDATE (2026-12-21) restored 1 as the interim stricter value
-#: ('keep stricter until owner resolves' the 1-vs-3 conflict). Owner resolution
-#: pending: confirm 1 or 3 and update this constant + RGC-001 addendum.
-#: = the owner's approved mandate ceiling (max 3 simultaneous positions). Both
-#: exposure gates (this module's _is_exposure_available AND SignalPolicy
-#: _evaluate_exposure_limits) read this single constant. Every other mandate
-#: limit (0.25%/trade, 1% daily, 5% DD, 0.75% open risk, 2x leverage, 6+2
-#: entries) is unchanged and independently enforced.
-MAX_TOTAL_EXPOSURE: int = 1
+#: MANDATE E (owner-approved 2026-12-22) RESOLVED the 1-vs-3 conflict:
+#: max 3 simultaneous positions. Both exposure gates (this module's
+#: _is_exposure_available AND SignalPolicy._evaluate_exposure_limits) read
+#: this single constant. Every other mandate limit (0.25%/trade, 1% daily,
+#: 5% DD, 0.75% open risk, 2x leverage) is independently enforced; entry
+#: caps resolve stricter-wins (see configuration/mandate.py).
+MAX_TOTAL_EXPOSURE: int = 3
 
 #: Re-export: the churn-lock constant is owned by PendingOrderLifecycle (S7)
 #: and imported at the top of this module (facade compatibility).

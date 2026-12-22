@@ -1,6 +1,7 @@
 """Scanner<->engine interlink tests (FIXTURE engine/adapter — never broker data)."""
 
 import asyncio
+from types import SimpleNamespace
 from typing import ClassVar
 
 from nexus_scalp.application.live import scanner_integration as si
@@ -33,14 +34,6 @@ class FixtureBrokerAdapter:
         return {"equity": 10000.0, "balance": 10000.0}
 
 
-class _ExecCfg:
-    enabled_symbols: ClassVar[list[str]] = ["XAUUSD"]
-
-
-class _Cfg:
-    execution = _ExecCfg()
-
-
 class _Policy:
     enabled_symbols: ClassVar[list[str]] = ["XAUUSD"]
 
@@ -48,8 +41,13 @@ class _Policy:
 class StubEngine:
     def __init__(self, fail_for=None):
         self.adapter = FixtureBrokerAdapter()
-        self.config = _Cfg()
-        self.signal_policy = _Policy()
+        # SECTION 1 (mandate D): empty enabled_symbols = NO operator scope —
+        # the active universe is the broker catalogue (per-instance, so the
+        # govern write-back never leaks across tests).
+        self.config = SimpleNamespace(
+            execution=SimpleNamespace(enabled_symbols=[]), multi_symbol=SimpleNamespace()
+        )
+        self.signal_policy = SimpleNamespace(enabled_symbols=["XAUUSD"])
         self.calls = []
         self.fail_for = fail_for or set()
 

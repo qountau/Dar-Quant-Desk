@@ -39,11 +39,15 @@ APPROVED_METALS_UNIVERSE: tuple[str, ...] = ("XAUUSD",)
 
 
 def owner_universe(config: Any | None = None) -> list[str]:
-    """The owner-approved canonical universe.
+    """Return the EXPLICIT OPERATOR SCOPE for the active universe.
 
-    Order: execution.enabled_symbols when explicitly configured (the owner's
-    live whitelist is authoritative), else the mandate default = 9 Forex
-    pairs + XAUUSD.
+    SECTION 1 (2026-12-22, master mandate D): an empty scope (the default)
+    means NO restriction — the active universe is the BROKER CATALOGUE,
+    filtered only by structural eligibility. A non-empty scope is an
+    explicit, auditable operator restriction applied LOUDLY (every
+    excluded instrument is recorded with reason ``OPERATOR_RESTRICTED``).
+    The historical hardcoded nine-pair fallback is REMOVED: a static list
+    must never be a final authority over the broker catalogue.
     """
     cfg_syms: list[str] = []
     try:
@@ -54,11 +58,7 @@ def owner_universe(config: Any | None = None) -> list[str]:
         ]
     except Exception:
         cfg_syms = []
-    if cfg_syms:
-        # Preserve the owner's configured order but always allow the mandate
-        # metals set if listed; nothing outside the config is auto-added.
-        return cfg_syms
-    return [*_APPROVED_FOREX(), *_APPROVED_METALS()]
+    return cfg_syms
 
 
 def _APPROVED_FOREX() -> tuple[str, ...]:
@@ -124,40 +124,70 @@ def probe_broker_spelling(adapter: Any, canonical: str) -> str:
 
 
 def discover_universe(adapter: Any, config: Any | None = None) -> dict[str, Any]:
-    """Intersect the owner universe with the broker catalogue.
+    """Resolve the ACTIVE universe from the BROKER CATALOGUE (mandate D).
 
-    Returns {"approved": [...], "resolved": {canon: broker_symbol},
-    "missing": [...], "catalog_size": N, "discovery": "REAL|TEST_ADAPTER"}.
-    Broker discovery never expands the universe — it only shrinks it to what
-    the broker actually offers.
+    SECTION 1 (2026-12-22): the universe is dynamically discovered from the
+    broker catalogue — a static list never silently overrides it. An
+    explicit operator scope (``execution.enabled_symbols``; empty = none)
+    restricts LOUDLY (recorded as ``OPERATOR_RESTRICTED``). When the
+    adapter exposes no catalogue lister, the explicit scope IS the
+    candidate set and the result is labelled ``TEST_ADAPTER`` — never
+    presented as discovered.
+
+    Returns {"approved": [canonical...], "resolved": {canon: broker},
+    "missing": [scope entries the broker serves not], "restricted": {...},
+    "catalog_size": N, "discovery": "REAL|TEST_ADAPTER"}.
     """
-    approved = owner_universe(config)
+    scope = owner_universe(config)
+    candidates: list[str] = []
+    discovery = "TEST_ADAPTER"
+    for name in (
+        "_list_broker_symbols",
+        "get_broker_symbols",
+        "list_broker_symbols",
+        "list_symbols",
+    ):
+        fn = getattr(adapter, name, None)
+        if callable(fn):
+            try:
+                candidates = [str(s).strip() for s in (fn() or []) if str(s).strip()]
+                discovery = "REAL"
+                break
+            except Exception:
+                candidates = []
+    if discovery == "TEST_ADAPTER" and scope:
+        # No discovery source — the explicit scope is the candidate set.
+        candidates = list(scope)
     resolved: dict[str, str] = {}
-    missing: list[str] = []
-    for canon in approved:
-        broker = resolve_broker_symbol(adapter, canon)
-        if broker:
-            # Suffix-tolerant identity: EURUSD canon -> EURUSDM broker is fine.
-            resolved[canon] = broker
-        else:
-            missing.append(canon)
-    catalog_size = -1
-    lister = getattr(adapter, "_list_broker_symbols", None) or getattr(
-        adapter, "list_symbols", None
-    )
-    if callable(lister):
-        try:
-            catalog_size = len(list(lister()))
-        except Exception:
-            catalog_size = -1
+    restricted: dict[str, str] = {}
+    for cand in candidates:
+        # Convention (multi_scanner's): resolver(name) -> canonical identity.
+        canon = str(cand)
+        broker = str(cand)
+        resolver = getattr(adapter, "resolve_symbol", None)
+        if callable(resolver):
+            try:
+                r = resolver(cand)
+                if isinstance(r, str) and r:
+                    canon = r
+            except Exception:
+                pass
+        if scope and not any(symbol_matches(cand, s) or symbol_matches(broker, s) for s in scope):
+            restricted[broker] = "OPERATOR_RESTRICTED"  # LOUD, never silent
+            continue
+        resolved.setdefault(canon, broker)
+    missing = [
+        s for s in scope if not any(symbol_matches(s, c) or symbol_matches(s, b) for c, b in resolved.items())
+    ]
+    catalog_size = len(candidates) if discovery == "REAL" else -1
     return {
-        "approved": approved,
+        "approved": list(resolved.keys()),
         "resolved": resolved,
         "missing": missing,
+        "restricted": restricted,
         "catalog_size": catalog_size,
-        "discovery": "REAL" if catalog_size >= 0 else "TEST_ADAPTER",
+        "discovery": discovery,
     }
-
 
 def symbol_matches(a: str | None, b: str | None) -> bool:
     """Re-export of the suffix/alias-tolerant fold (single source of truth)."""

@@ -20,6 +20,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import time
 from collections import deque
 from collections.abc import Callable
@@ -93,8 +94,9 @@ class MultiInstrumentScanner:
         self.registry: dict[str, InstrumentState] = {}
         self._alias_index: dict[str, str] = {}  # alias/canonical -> broker_symbol (no merging)
         self._sem = asyncio.Semaphore(self.concurrency)
-        #: Owner-approved instrument allowlist (broker spellings). When set,
-        #: discovery probes ONLY these — never the broker's full catalogue.
+        #: SECTION 1 (mandate D): EXPLICIT OPERATOR SCOPE (broker spellings).
+        #: Empty/None = no restriction (the default) — the broker catalogue is
+        #: the universe. Non-empty = a LOUD restriction applied in discovery.
         self.allowlist: list[str] | None = list(allowlist) if allowlist else None
 
     # ---- discovery (mission §4: broker catalogue, specs, aliases) ----------
@@ -116,13 +118,28 @@ class MultiInstrumentScanner:
         return name.strip() if isinstance(name, str) and name.strip() else None
 
     def discover(self) -> dict[str, Any]:
-        if self.allowlist:
-            # Owner-approved universe ONLY (owner order 2026-12-21): never
-            # enumerate the broker catalogue, never probe non-approved names.
-            rows = list(self.allowlist)
-        else:
-            rows = self._raw_symbols()
+        """Discover the active universe from the BROKER CATALOGUE.
+
+        SECTION 1 (2026-12-22, master mandate D): discovery always
+        enumerates the broker catalogue. ``allowlist`` is an EXPLICIT
+        OPERATOR SCOPE (empty/None = no restriction, the default): an
+        out-of-scope instrument is excluded LOUDLY with reason
+        ``OPERATOR_RESTRICTED`` + a WARN event — a static list never
+        silently overrides the catalogue. Structural gates stay the
+        legitimate safety/broker restrictions (TRADE_DISABLED,
+        BAD_CONTRACT_SIZE, BAD_DIGITS always exclude); NO_SPECS on an
+        explicitly scoped instrument may be a live probe failure and is
+        kept with an audited ``specs_probe:`` label, never silently
+        dropped.
+        """
+        from nexus_scalp.application.live.feature_contract import symbols_match
+
+        log = logging.getLogger("nexus_scalp.application.live.multi_scanner")
+        rows = self._raw_symbols()
+        scope: list[str] | None = list(self.allowlist) if self.allowlist else None
         added, ineligible = 0, {}
+        restricted = 0
+        probe_failures: list[str] = []
         for row in rows[: self.max_instruments]:
             name = self._row_name(row)
             if not name:
@@ -156,24 +173,49 @@ class MultiInstrumentScanner:
                 except Exception:
                     st.specs = {}
             st.eligible, st.ineligible_reason = self._structural_eligibility(st)
-            if not st.eligible and self.allowlist and name in self.allowlist:
-                # Owner-approved instruments are ALWAYS eligible: spec probing
-                # (get_symbol_info) is enrichment only — the tick feed is the
-                # real gate. Thin specs / probing failures never drop a pair
-                # the owner ordered (NO_SPECS, BAD_CONTRACT_SIZE, ... alike).
-                st.eligible, st.ineligible_reason = (
-                    True,
-                    f"specs_probe:{st.ineligible_reason or 'thin'}",
+            in_scope = scope is None or any(
+                symbols_match(name, s) or symbols_match(st.canonical, s) for s in scope
+            )
+            if scope is not None and not in_scope:
+                # LOUD operator scope — recorded + WARN, never silent.
+                st.eligible, st.ineligible_reason = False, "OPERATOR_RESTRICTED"
+                restricted += 1
+                log.warning(
+                    "scanner.universe.restricted symbol=%s scope_source=execution.enabled_symbols",
+                    name,
                 )
+            elif (
+                not st.eligible
+                and scope is not None
+                and in_scope
+                and st.ineligible_reason == "NO_SPECS"
+            ):
+                # Explicitly scoped + the probe failed — the tick feed is the
+                # real gate; never silently drop a pair the operator scoped.
+                # Unscoped catalogue entries keep NO_SPECS as a structural
+                # gate (the strict "structurally eligible" universe).
+                probe_failures.append(f"{name}:{st.ineligible_reason}")
+                st.eligible, st.ineligible_reason = True, f"specs_probe:{st.ineligible_reason}"
             if not st.eligible:
                 ineligible[name] = st.ineligible_reason
         catalog_hash = hashlib.sha256("|".join(sorted(self.registry)).encode()).hexdigest()[:16]
+        summary = {
+            "eligible_count": sum(1 for st in self.registry.values() if st.eligible),
+            "candidates_count": len(rows),
+            "restricted_count": restricted,
+            "scope_active": bool(scope),
+        }
+        if probe_failures:
+            log.warning("scanner.discovery.probe_failures events=%s", probe_failures)
+        log.info("scanner.discovery.summary %s", summary)
         return {
             "discovered": len(self.registry),
             "new": added,
-            "eligible": sum(1 for st in self.registry.values() if st.eligible),
+            "eligible": summary["eligible_count"],
             "ineligible": ineligible,
             "catalog_hash": catalog_hash,
+            "probe_failure_events": probe_failures,
+            "summary": summary,
         }
 
     def _structural_eligibility(self, st: InstrumentState) -> tuple[bool, str]:

@@ -120,29 +120,49 @@ def test_ctx_for_lazy_creates_and_primary_reuses():
 # ---------------------------------------------------------------------------
 
 
-def test_owner_universe_and_discovery_never_expands():
-    from nexus_scalp.application.live.multi_symbol import (
-        APPROVED_FOREX_UNIVERSE,
-        discover_universe,
-        owner_universe,
-    )
+def test_owner_universe_is_scope_and_discovery_is_catalogue_driven():
+    """MANDATE D (2026-12-22) REVERSED the 2026-12-21 ten-pair static list:
+    the active universe is the BROKER CATALOGUE (structurally eligible),
+    ``execution.enabled_symbols`` is an EXPLICIT OPERATOR SCOPE (empty =
+    no restriction), and a static list must never silently override the
+    catalogue — restrictions are recorded LOUDLY (OPERATOR_RESTRICTED)."""
+    from types import SimpleNamespace
 
-    uni = owner_universe(None)
-    assert uni[:9] == list(APPROVED_FOREX_UNIVERSE)
-    assert "XAUUSD" in uni  # owner: gold INCLUDED and tradable
-    assert len(uni) == 10
+    from nexus_scalp.application.live.multi_symbol import discover_universe, owner_universe
 
-    class _Adapter:
+    # Empty scope = no restriction (the new default; the old 9-pair + gold
+    # hardcoded fallback is REMOVED).
+    assert owner_universe(None) == []
+    assert owner_universe(SimpleNamespace()) == []
+
+    class _Cfg:
+        execution = SimpleNamespace(enabled_symbols=["EURUSD", "XAUUSD"])
+
+    # A configured scope is preserved verbatim as the operator's scope.
+    assert owner_universe(_Cfg()) == ["EURUSD", "XAUUSD"]
+
+    class _Catalog:
+        """Broker catalogue (resolver convention: name -> canonical)."""
+
+        def _list_broker_symbols(self):
+            return ["EURUSDm", "XAUUSD", "GBPUSD", "US30"]
+
         def resolve_symbol(self, s):
-            return {"EURUSD": "EURUSDm", "XAUUSD": "XAUUSD"}.get(s)  # suffix + exact
+            return {"EURUSDm": "EURUSD", "XAUUSD": "XAUUSD"}.get(s, s)
 
-        def get_symbol_info(self, s):
-            return object() if s in ("EURUSD", "XAUUSD") else None
+    # No scope -> the whole broker catalogue is the universe (dynamic).
+    rep = discover_universe(_Catalog(), None)
+    assert rep["discovery"] == "REAL"
+    assert set(rep["approved"]) == {"EURUSD", "XAUUSD", "GBPUSD", "US30"}
+    assert rep["resolved"]["EURUSD"] == "EURUSDm"  # suffix fold kept the pair
+    assert "XAUUSD" in rep["approved"]  # gold INCLUDED and tradable — never excluded
+    assert rep["restricted"] == {}
 
-    rep = discover_universe(_Adapter(), None)
-    assert rep["resolved"] == {"EURUSD": "EURUSDm", "XAUUSD": "XAUUSD"}
-    assert "GBPUSD" in rep["missing"]
-    assert set(rep["approved"]) == set(uni)  # discovery SHRINKS, never expands
+    # Explicit scope -> restriction applies LOUDLY (never silently).
+    rep2 = discover_universe(_Catalog(), _Cfg())
+    assert set(rep2["approved"]) == {"EURUSD", "XAUUSD"}
+    assert rep2["restricted"] == {"GBPUSD": "OPERATOR_RESTRICTED", "US30": "OPERATOR_RESTRICTED"}
+    assert rep2["missing"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -319,17 +339,15 @@ def test_govern_universe_never_expands_beyond_approved():
             return {"discovered": 4, "eligible": 3, "catalog_hash": "test"}
 
     rep = govern_universe(engine, _Scanner())
-    from nexus_scalp.application.live.multi_symbol import owner_universe
-
-    approved_const = [str(s) for s in owner_universe(None)]
     assert "BTCUSD" not in rep["universe_after"]
     assert "BTCUSD" not in pol.enabled_symbols
-    # Trade whitelist = the owner-approved universe (never expanded by
-    # discovery, never shrunk to empty by probe failures).
-    assert set(pol.enabled_symbols) == set(approved_const)
+    # The active universe = operator scope ∩ broker catalogue — never
+    # expanded beyond the scope, and the exclusion is LOUD (recorded).
+    assert set(pol.enabled_symbols) == {"EURUSD", "EURUSDm", "XAUUSD"}
     assert "EURUSD" in rep["admitted_map"]  # suffix fold kept the pair
     assert "XAUUSD" in rep["admitted_map"]
-    assert set(rep["admitted_map"]) <= set(approved_const)
+    assert set(rep["admitted_map"]) <= {"EURUSD", "GBPUSD", "XAUUSD"}
+    assert rep["restricted"].get("BTCUSD") == "OPERATOR_RESTRICTED"  # never silent
 
 
 def test_adaptive_scan_cadence_port():

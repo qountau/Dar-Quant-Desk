@@ -250,17 +250,20 @@ class TestAiReversalRiskApproval:
         adapter = _SpyMT5Adapter()
         om = _manager(adapter, symbol_info=_symbol_info())
         tick = _tick()
-        # SELL flip with an existing BUY position: opposite-direction volume
-        # does not consume the SELL squeeze cap, but max_concurrent_positions=1
-        # (the canonical engine default) rejects the second concurrent position.
-        positions = [_position(volume=2.0, ptype=OrderType.BUY)]
+        # SELL flip with existing BUY positions: opposite-direction volume
+        # does not consume the SELL squeeze cap, but the position-count cap
+        # (max_concurrent_positions = 3, mandate E owner-resolved 2026-12-22)
+        # rejects the NEXT concurrent position when the account is AT the cap.
+        from nexus_scalp.execution.order_manager import MAX_TOTAL_EXPOSURE
+
+        positions = [_position(volume=2.0, ptype=OrderType.BUY) for _ in range(MAX_TOTAL_EXPOSURE)]
         adapter.positions = list(positions)
         DecisionExecutor(om)  # composition check: real executor constructs
         decision = _reversal_decision()
 
         directional = DecisionExecutor._build_directional_reversal_proposal(decision)
         assert directional is not None
-        strict_engine = RiskEngine(RiskConfig(), max_allowed_lots=2.0)  # count cap 1
+        strict_engine = RiskEngine(RiskConfig(), max_allowed_lots=2.0)  # count cap = mandate E
         om.risk_engine = strict_engine
         order = strict_engine.evaluate_proposal(
             proposal=directional,

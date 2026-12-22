@@ -36,8 +36,8 @@ logger = get_logger("nexus_scalp.signals.policy")
 # MODULE B INVARIANTS (mirrored in execution/order_manager.py)
 # =============================================================================
 
-#: Max simultaneous exposure: 1 active position OR 1 pending order, engine-wide.
-MAX_TOTAL_EXPOSURE: int = 1  # Interim (Mission 4 mandate: keep stricter until owner resolves the 1-vs-3 conflict). MUST equal execution/order_manager.MAX_TOTAL_EXPOSURE
+#: Max simultaneous exposure: 3 active positions OR pending orders, engine-wide.
+MAX_TOTAL_EXPOSURE: int = 3  # MANDATE E (owner-approved 2026-12-22): 1-vs-3 conflict resolved -> 3. MUST equal execution/order_manager.MAX_TOTAL_EXPOSURE
 # (single shared gate value; coupling asserted in tests/unit/test_multi_instrument_scanner.py)
 
 #: Pending limit orders are immune to cancel/recreate churn for this long.
@@ -106,7 +106,20 @@ class SignalPolicy:
         self.algo_config = algo_config or AlgoConfig()
         # OPERATOR RULING (2026-09-09): XAUUSD only until multi-symbol is
         # approved. None/empty resolves fail-closed to ["XAUUSD"].
+        # SECTION 1 (2026-12-22): no silent XAUUSD-only reversion. When the
+        # engine has not injected the broker-resolved universe yet, the gate
+        # stays fail-closed to the primary data symbol AND SAYS SO (WARN) —
+        # govern_universe() injects the catalogue universe at boot.
         self.enabled_symbols = [s.upper() for s in (enabled_symbols or ["XAUUSD"])] or ["XAUUSD"]
+        self.universe_source: str = (
+            "broker_resolved" if enabled_symbols else "unresolved_failsafe_default"
+        )
+        if not enabled_symbols:
+            logger.warning(
+                "policy.universe_unresolved symbols=%s — fail-closed default; "
+                "boot must inject the broker-resolved universe via govern_universe()",
+                self.enabled_symbols,
+            )
 
         # BUG-249 & TASK-AUDREV-C3 spread gates. Threshold ownership follows
         # the confidence_threshold pattern: AlgoConfig is the canonical default

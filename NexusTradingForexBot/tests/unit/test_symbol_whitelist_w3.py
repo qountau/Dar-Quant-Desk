@@ -28,8 +28,13 @@ def test_default_policy_is_xauusd_only() -> None:
 
 
 def test_config_default_matches_ruling() -> None:
+    """SUPERSEDED RULING: the 2026-09-09 XAUUSD-only default is REVERSED by
+    master mandate D (2026-12-22) — the default scope is EMPTY (= no
+    restriction = the broker catalogue is the active universe). The policy
+    gate keeps its own fail-closed default (test above); the scope field
+    must never silently re-impose XAUUSD-only."""
     cfg = ExecutionConfig()
-    assert cfg.enabled_symbols == ["XAUUSD"]
+    assert cfg.enabled_symbols == []
 
 
 def test_xauusd_tick_passes_symbol_gate() -> None:

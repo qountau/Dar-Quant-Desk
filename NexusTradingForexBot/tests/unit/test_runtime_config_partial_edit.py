@@ -72,7 +72,9 @@ class TestSingleFieldEdit:
     def test_partial_update_merges_into_the_complete_document(self, tmp_path: Path) -> None:
         store, svc = _store(tmp_path)
         before = store.get_snapshot().to_flat_dict()
-        assert before["risk.max_account_drawdown_pct"] == 2.0  # bootstrap default
+        # mandate E (owner-approved 2026-12-22): the schema default for
+        # max_account_drawdown_pct is 5.0 (was the 2.0 placeholder).
+        assert before["risk.max_account_drawdown_pct"] == 5.0  # bootstrap default
 
         report = store.apply({"risk.max_account_drawdown_pct": 6.25}, source="WEB_UI")
 
@@ -92,7 +94,7 @@ class TestSingleFieldEdit:
         # the authoritative store holds the new value only
         stored = _stored(svc)
         assert stored["risk.max_account_drawdown_pct"] == 6.25
-        assert stored["risk.risk_per_trade_pct"] == 0.5
+        assert stored["risk.risk_per_trade_pct"] == 0.25  # schema default (mandate E)
 
     def test_read_back_returns_the_applied_value(self, tmp_path: Path) -> None:
         # Test 6 — read-after-write through the same store path
@@ -230,7 +232,8 @@ class TestInvalidEdit:
         report = store.apply({"risk.risk_per_trade_pct": 5.0}, source="WEB_UI")
 
         assert report.success is False
-        assert store.get_snapshot().risk.risk_per_trade_pct == 0.5  # bootstrap value kept
+        # untouched value keeps the schema default (mandate E: 0.25)
+        assert store.get_snapshot().risk.risk_per_trade_pct == 0.25  # bootstrap value kept
 
     def test_unknown_key_is_refused(self, tmp_path: Path) -> None:
         store, _svc = _store(tmp_path)
@@ -293,4 +296,5 @@ class TestRestartPersistence:
         assert snap.risk.max_account_drawdown_pct == 6.25
         assert snap.execution.max_slippage_points == 45
         # and the values the operator did NOT touch are the schema defaults
-        assert snap.risk.risk_per_trade_pct == 0.5
+        # (mandate E, owner-approved 2026-12-22: risk_per_trade_pct = 0.25)
+        assert snap.risk.risk_per_trade_pct == 0.25

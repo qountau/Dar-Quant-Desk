@@ -31,22 +31,31 @@ from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
 
 def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
     adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
-    # Owner-approved universe ONLY (owner order 2026-12-21): the scanner
-    # probes the 9 pairs + XAUUSD resolved to broker spellings — never the
-    # broker's full catalogue (Exness lists 64 incl. names that error).
+    # SECTION 1 (2026-12-22, master mandate D): the scanner enumerates the
+    # BROKER CATALOGUE. `execution.enabled_symbols` is an explicit OPERATOR
+    # SCOPE (empty = no restriction, the default); a non-empty scope is
+    # applied LOUDLY in discovery (OPERATOR_RESTRICTED + WARN + report).
+    # The historical hardcoded 9-pair allowlist and the
+    # max_instruments=len(allowlist) cap are REMOVED — the hard cap is
+    # `multi_symbol.max_instruments` (configurable, default 512).
     from nexus_scalp.application.live.feature_contract import symbols_match
     from nexus_scalp.application.live.multi_symbol import owner_universe, probe_broker_spelling
 
-    allowlist: list[str] = []
-    for sym in owner_universe(None):
+    cfg = getattr(engine, "config", None)
+    scope: list[str] = []
+    for sym in owner_universe(cfg):
         # Empirically resolve the spelling the terminal serves (EURUSDm-style)
-        # and suffix-fold dedupe so one instrument never appears twice.
+        # and suffix-fold dedupe so one scope entry never appears twice.
         resolved = probe_broker_spelling(adapter, str(sym))
-        if any(symbols_match(resolved, a) for a in allowlist):
+        if any(symbols_match(resolved, a) for a in scope):
             continue
-        allowlist.append(resolved)
-    kwargs.setdefault("allowlist", allowlist)
-    kwargs.setdefault("max_instruments", max(len(allowlist), 1))
+        scope.append(resolved)
+    kwargs.setdefault("allowlist", scope or None)
+    try:
+        max_instruments = int(getattr(getattr(cfg, "multi_symbol", None), "max_instruments", 512) or 512)
+    except Exception:
+        max_instruments = 512
+    kwargs.setdefault("max_instruments", max_instruments)
     scanner = MultiInstrumentScanner(adapter, **kwargs)
     load = getattr(scanner, "load", None)
     try:
@@ -61,56 +70,64 @@ def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
 
 
 def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, Any]:
-    """Discover broker instruments and admit ONLY owner-approved ones
-    (mandate §4: the execution universe is the owner-approved pair list —
-    discovery SHRINKS it to what the broker serves, never expands it; the
-    MQL5 reference trades only its input pair list the same way).
-    Returns the discovery report plus the universe diff."""
+    """Resolve the ACTIVE universe from the broker catalogue.
+
+    SECTION 1 (2026-12-22, master mandate D): the active universe is the
+    DYNAMIC broker catalogue, filtered only by structural eligibility and
+    the explicit operator scope (``execution.enabled_symbols`` at boot;
+    empty = no restriction). Discovery expands to everything the broker
+    serves — never shrunk to a static list, and gold/XAUUSD is never
+    excluded by historical configuration. Out-of-scope instruments are
+    excluded LOUDLY (``OPERATOR_RESTRICTED`` + report). The resolved
+    universe is written back to ``execution.enabled_symbols`` (the
+    established D-34 ticket-matching contract: canonicals + broker
+    spellings) and injected into the policy symbol gate. Returns the
+    discovery report plus the universe diff.
+    """
 
     from nexus_scalp.application.live.feature_contract import symbols_match
-    from nexus_scalp.application.live.multi_symbol import owner_universe
 
     rep = scanner.discover()
-    broker_spellings = {s for s, st in scanner.registry.items() if st.eligible} | {
-        st.canonical for st in scanner.registry.values() if st.eligible
-    }
     exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
-    # Owner-approved universe is AUTHORITATIVE (owner order 2026-12-21). The
-    # runtime settings snapshot can hold a stale narrower list (the pre-multi-
-    # symbol "XAUUSD only" default) — stale config, not an owner decision, so
-    # govern SYNCs it up to the approved universe and logs the change.
-    approved = [str(s) for s in owner_universe(None)]
-    for extra in getattr(exec_cfg, "enabled_symbols", None) or []:
-        if not any(symbols_match(str(extra), a) for a in approved):
-            approved.append(str(extra))
-    # suffix-tolerant fold: broker spelling -> approved canonical (same fold
-    # the feature contract uses for model symbols)
-    admitted: dict[str, str] = {}
-    for spelling in broker_spellings:
-        for want in approved:
-            if symbols_match(spelling, want):
-                admitted[want] = spelling
-                break
-    universe = sorted(admitted.keys())[: scanner.max_instruments]
+    scope = [str(s) for s in (getattr(exec_cfg, "enabled_symbols", None) or [])]
+    admitted: dict[str, str] = {}  # canonical -> broker spelling
+    restricted: dict[str, str] = {}
+    for name, st in sorted(scanner.registry.items()):
+        if not getattr(st, "eligible", False):
+            continue
+        canon = str(getattr(st, "canonical", "") or name)
+        if scope and not any(symbols_match(canon, s) or symbols_match(name, s) for s in scope):
+            # LOUD operator scope — never silent.
+            restricted[name] = "OPERATOR_RESTRICTED"
+            continue
+        if any(symbols_match(canon, k) or symbols_match(name, v) for k, v in admitted.items()):
+            continue
+        admitted[canon] = name
+    canonicals = sorted(admitted.keys())[: scanner.max_instruments]
+    # Write-back list = canonicals + their broker spellings (the D-34
+    # ticket-matching contract; fold-consistent, one instrument one entry).
+    universe = sorted({*canonicals, *(admitted[c] for c in canonicals)})
     before = list(getattr(exec_cfg, "enabled_symbols", []) or []) if exec_cfg else []
-    # The TRADE whitelist stays the owner-approved universe (never expanded
-    # by discovery, never shrunk to empty by probe failures).
     try:
-        if exec_cfg is not None and sorted(before) != sorted(approved):
-            exec_cfg.enabled_symbols = sorted(approved)
+        if exec_cfg is not None:
+            exec_cfg.enabled_symbols = universe  # resolved ACTIVE universe (D-34 contract)
+            exec_cfg.active_universe = universe
     except Exception:
         pass
     policy = getattr(engine, "signal_policy", None)
     if policy is not None:
-        policy.enabled_symbols = sorted(approved)
+        # The policy symbol gate now admits the broker-resolved universe —
+        # this is where the historical XAUUSD-only reversion is prevented.
+        policy.enabled_symbols = list(universe)
     try:
         audit = getattr(engine, "audit", None)
         log_fn = getattr(audit, "log_event", None) or getattr(audit, "record_event", None)
         if callable(log_fn):
             log_fn(
                 "scanner_universe_governed",
-                f"discovered={rep['discovered']} eligible={rep['eligible']} "
-                f"admitted={sorted(admitted)} missing={sorted(set(approved) - set(universe))}",
+                f"catalogue={rep.get('summary', {}).get('candidates_count', rep.get('discovered', '?'))} "
+                f"eligible={rep.get('summary', {}).get('eligible_count', rep.get('eligible', '?'))} "
+                f"restricted={len(restricted)} active={universe}",
             )
     except Exception:
         pass
@@ -119,7 +136,11 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
         "universe_before": before,
         "universe_after": universe,
         "admitted_map": admitted,
-        "approved_universe": sorted(approved),
+        "approved_universe": canonicals,
+        "active_universe": universe,
+        "scope": scope,
+        "scope_source": "execution.enabled_symbols" if scope else None,
+        "restricted": restricted,
     }
 
 

@@ -246,7 +246,9 @@ class TestEnabledSymbolsRuntimeKey:
     @pytest.mark.parametrize(
         "bad",
         [
-            [],
+            # NOTE (mandate D, 2026-12-22): [] is NO LONGER impossible — an
+            # empty list is the valid "no operator scope" default. The
+            # impossible shapes below stay rejected (fail-closed).
             ["", "XAUUSD"],
             ["XAUUSD", "   "],
             "XAUUSD",  # scalar, not a collection
@@ -256,6 +258,13 @@ class TestEnabledSymbolsRuntimeKey:
     def test_impossible_shapes_rejected(self, bad: object) -> None:
         result = build_runtime_configuration(version=2, updates={"execution.enabled_symbols": bad})
         assert result.snapshot is None
+
+    def test_empty_scope_is_valid_no_restriction(self) -> None:
+        """MANDATE D: an empty enabled_symbols list = NO operator scope."""
+        result = build_runtime_configuration(version=2, updates={"execution.enabled_symbols": []})
+        assert result.errors == []
+        assert result.snapshot is not None
+        assert result.snapshot.execution.enabled_symbols == ()
 
     def test_apply_persists_and_restart_rehydrates(self) -> None:
         class _Row:
@@ -322,9 +331,12 @@ class TestEnabledSymbolsRuntimeKey:
         assert engine.signal_policy.enabled_symbols == ["XAUUSD"]
 
     def test_snapshot_flat_roundtrip_keeps_whitelist(self) -> None:
+        """MANDATE D (2026-12-22) superseded the XAUUSD-only whitelist: the
+        snapshot default is EMPTY (= no operator scope = the broker
+        catalogue is the universe) and must round-trip as such."""
         snap = _store().get_snapshot()
         flat = snapshot_to_flat(snap)
-        assert flat["execution.enabled_symbols"] == ["XAUUSD"]
+        assert flat["execution.enabled_symbols"] == []
 
 
 # ---------------------------------------------------------------------------

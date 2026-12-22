@@ -7,7 +7,7 @@ import torch
 from nexus_scalp.domain.enums import ActionType
 from nexus_scalp.domain.models import TickData
 from nexus_scalp.features.scalp_features import FeatureVector
-from nexus_scalp.signals.policy import SignalPolicy
+from nexus_scalp.signals.policy import MAX_TOTAL_EXPOSURE, SignalPolicy
 
 
 class MockBar:
@@ -152,7 +152,7 @@ def test_evaluate_predictive_limit_returns_none_when_exposure_reached():
     proposal = policy._evaluate_predictive_limit(
         valid_ob=True,
         smc_god_mode_active=False,
-        total_exposure=1,  # MAX_TOTAL_EXPOSURE is 1
+        total_exposure=MAX_TOTAL_EXPOSURE,  # at the ceiling (mandate E: 3)
         order_block_type=1,
         current_tick=tick,
         atr=2.0,

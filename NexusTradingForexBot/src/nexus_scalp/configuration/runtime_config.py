@@ -44,6 +44,7 @@ import threading
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from dataclasses import field as dc_field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -56,6 +57,7 @@ from nexus_scalp.configuration.config import (
     RiskConfig,
     TelegramConfig,
 )
+from nexus_scalp.configuration.mandate import resolve_risk_mandate
 
 logger = logging.getLogger(__name__)
 
@@ -86,25 +88,30 @@ class ExecutionSnapshot:
     magic_number: int = 888101
     max_slippage_points: int = 30
     effective_scope: str = NEXT_ORDER
-    #: OPERATOR RULING (2026-09-09): XAUUSD-only symbol whitelist (policy gate).
-    enabled_symbols: tuple[str, ...] = ("XAUUSD",)
+    #: SECTION 1 (2026-12-22): universe is broker-discovered. Empty = NO
+    #: operator scope (full eligible catalogue). Non-empty = explicit
+    #: operator restriction, applied LOUDLY (never silently).
+    enabled_symbols: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class RiskSnapshot:
-    max_account_drawdown_pct: float = 2.0
-    risk_per_trade_pct: float = 0.5
-    max_concurrent_positions: int = 1
+    # SECTION 1 (2026-12-22): defaults = owner-approved mandate (resolved
+    # stricter-wins vs configs/dar_quant_desk_mandate.yaml; see
+    # configuration/mandate.py + config.MANDATE_PROVENANCE).
+    max_account_drawdown_pct: float = 5.0
+    risk_per_trade_pct: float = 0.25
+    max_concurrent_positions: int = 3
     max_spread_points: int = 60
     enforce_stop_loss: bool = True
     max_margin_usage_pct: float = 10.0
     max_allowed_lots: float = 2.0
-    daily_loss_budget_pct: float = 2.0
-    max_aggregate_open_risk_pct: float = 100.0
-    max_effective_portfolio_leverage: float = 100.0
-    max_entries_per_eat_day: int = 2**31 - 1
-    max_entries_per_symbol_per_eat_day: int = 2**31 - 1
-    risk_day_timezone: str = "UTC"
+    daily_loss_budget_pct: float = 1.0
+    max_aggregate_open_risk_pct: float = 0.75
+    max_effective_portfolio_leverage: float = 2.0
+    max_entries_per_eat_day: int = 6
+    max_entries_per_symbol_per_eat_day: int = 2
+    risk_day_timezone: str = "Africa/Dar_es_Salaam"
     strict_daily_baseline: bool = False
     allow_min_lot_risk_override: bool = True
     effective_scope: str = NEXT_ORDER
@@ -208,6 +215,10 @@ class RuntimeConfiguration:
     source: str
     correlation_id: str
     changed_fields: tuple[str, ...] = ()
+    #: SECTION 1 (2026-12-22, D3): per-value SOURCE of the effective
+    #: configuration — every recorded key maps to where its value came from
+    #: (mandate:*, yaml:*, env:*, code_default, settings_db_or_ui_override).
+    field_provenance: dict[str, str] = dc_field(default_factory=dict)
     execution: ExecutionSnapshot = ExecutionSnapshot()
     risk: RiskSnapshot = RiskSnapshot()
     algo: AlgorithmSnapshot = AlgorithmSnapshot()
@@ -690,12 +701,13 @@ _VALIDATORS: dict[str, Callable[[Any], bool]] = {
     ),
     "algo.ai_flip_exit_enabled": lambda v: isinstance(v, bool),
     "model.feature_schema_version": lambda v: isinstance(v, str) and bool(v.strip()),
-    # AGENT-18 (D4): symbol whitelist — non-empty collection of non-empty
-    # symbol strings (list/tuple). Normalization (uppercase, tuple) happens
-    # in _coerce; here we only fail-closed on impossible shapes.
+    # SECTION 1 (mandate D, 2026-12-22): the symbol list is an EXPLICIT
+    # OPERATOR SCOPE — EMPTY is valid and means NO restriction (the broker
+    # catalogue is the active universe). Non-empty members must be
+    # non-empty strings. Normalization (uppercase, tuple) happens in
+    # _coerce; here we only fail-closed on impossible shapes.
     "execution.enabled_symbols": lambda v: (
         isinstance(v, (list, tuple))
-        and len(v) > 0
         and all(isinstance(s, str) and bool(s.strip()) for s in v)
     ),
 }
@@ -769,6 +781,83 @@ class SnapshotBuildResult:
     sections: list[str]
 
 
+def _field_provenance(cur: dict[str, Any], bootstrap: Any = None) -> dict[str, str]:
+    """SECTION 1 (2026-12-22, D3): record the SOURCE of each effective value.
+
+    ``cur`` holds the EFFECTIVE flat snapshot values (``section.key``).
+    Mechanical precedence per key (honest, never overclaimed):
+    ``env:NSE_*`` (pydantic-settings overlay) > ``yaml:<path>`` >
+    ``mandate:<...>`` (the resolved default's origin) > ``code_default``
+    > ``settings_db_or_ui_override`` (changed vs every known deterministic
+    source; the settings DB and UI share one write path, so they are
+    reported together rather than guessed apart).
+    """
+    import os as _os
+
+    from nexus_scalp.configuration.config import MANDATE_PROVENANCE, AppConfig
+
+    defaults = AppConfig()
+    yaml_data: dict[str, Any] = {}
+    cfg_path = getattr(bootstrap, "_yaml_path", None)
+    if cfg_path and Path(str(cfg_path)).exists():
+        try:
+            import yaml as _yaml
+
+            loaded = _yaml.safe_load(Path(str(cfg_path)).read_text(encoding="utf-8")) or {}
+            if isinstance(loaded, dict):
+                yaml_data = loaded
+        except Exception:
+            yaml_data = {}
+
+    def norm(v: Any) -> str:
+        v = getattr(v, "value", v)
+        if isinstance(v, (list, tuple)):
+            return ",".join(str(x).strip().upper() for x in v if str(x).strip())
+        return str(v)
+
+    def same(a: str, b: str | None) -> bool:
+        if b is None:
+            return False
+        if a == b:
+            return True
+        try:
+            return float(a) == float(b)
+        except (TypeError, ValueError):
+            return False
+
+    prov: dict[str, str] = {}
+    checked: list[str] = [f"risk.{key}" for key in sorted(MANDATE_PROVENANCE)]
+    checked += [
+        "execution.enabled_symbols",
+        "execution.mode",
+        "execution.symbol",
+    ]
+    for key_path in checked:
+        section, key = key_path.split(".", 1)
+        value = norm(cur.get(key_path))
+        default_val = norm(getattr(getattr(defaults, section, None), key, None))
+        ysec = yaml_data.get(section)
+        yaml_val = norm(ysec.get(key)) if isinstance(ysec, dict) and key in ysec else None
+        var = f"NSE_{section.upper()}__{key.upper()}"
+        env_raw = _os.environ.get(var)
+        env_val = norm(env_raw) if env_raw is not None else None
+        if env_val is not None and same(value, env_val):
+            label = f"env:{var}"
+        elif yaml_val is not None and same(value, yaml_val):
+            label = f"yaml:{cfg_path}"
+        elif same(value, default_val):
+            if section == "risk" and key in MANDATE_PROVENANCE:
+                label = f"mandate:{MANDATE_PROVENANCE[key]}"
+            elif key_path == "execution.enabled_symbols" and value == "":
+                label = "code_default(empty_scope=full_broker_catalogue)"
+            else:
+                label = "code_default"
+        else:
+            label = "settings_db_or_ui_override"
+        prov[key_path] = label
+    return prov
+
+
 def build_runtime_configuration(
     *,
     version: int,
@@ -831,6 +920,7 @@ def build_runtime_configuration(
         source=source,
         correlation_id=correlation_id or new_corr_id("cfg"),
         changed_fields=tuple(changed),
+        field_provenance=_field_provenance(cur, bootstrap),
         execution=ExecutionSnapshot(
             symbol=str(cur["execution.symbol"]),
             mode=str(cur["execution.mode"]),
@@ -896,10 +986,31 @@ def build_runtime_configuration(
         ),
         rule_matrix=RuleMatrixSnapshot(),
     )
+    # SECTION 1 (2026-12-22, D3): the effective configuration must carry the
+    # source of every critical value (boot log proof line).
+    logging.getLogger(__name__).info(
+        "runtime_config.provenance risk_per_trade=%s daily_loss=%s dd=%s open_risk=%s "
+        "leverage=%s positions=%s entries_day=%s entries_symbol_day=%s tz=%s "
+        "enabled_symbols=%s mode=%s",
+        snapshot.field_provenance.get("risk.risk_per_trade_pct"),
+        snapshot.field_provenance.get("risk.daily_loss_budget_pct"),
+        snapshot.field_provenance.get("risk.max_account_drawdown_pct"),
+        snapshot.field_provenance.get("risk.max_aggregate_open_risk_pct"),
+        snapshot.field_provenance.get("risk.max_effective_portfolio_leverage"),
+        snapshot.field_provenance.get("risk.max_concurrent_positions"),
+        snapshot.field_provenance.get("risk.max_entries_per_eat_day"),
+        snapshot.field_provenance.get("risk.max_entries_per_symbol_per_eat_day"),
+        snapshot.field_provenance.get("risk.risk_day_timezone"),
+        snapshot.field_provenance.get("execution.enabled_symbols"),
+        snapshot.field_provenance.get("execution.mode"),
+    )
     return SnapshotBuildResult(snapshot, [], changed, sections)
 
 
 def _empty_values() -> dict[str, Any]:
+    # SECTION 1 (2026-12-22): risk + universe defaults = owner-approved
+    # mandate (resolved stricter-wins; see configuration/mandate.py).
+    _eff, _p, _d = resolve_risk_mandate()
     return {
         "execution.symbol": "XAUUSD",
         #: AGENT-18: PAPER (bootstrap-schema parity; never default LIVE).
@@ -907,23 +1018,23 @@ def _empty_values() -> dict[str, Any]:
         "execution.timeframe": "M1",
         "execution.magic_number": 888101,
         "execution.max_slippage_points": 30,
-        #: AGENT-18 (D4): the operator symbol whitelist is runtime-config
-        #: (was: bootstrap-only; UI saves to live.yaml while the snapshot
-        #: kept the stale whitelist until restart — silent divergence).
-        "execution.enabled_symbols": ("XAUUSD",),
-        "risk.max_account_drawdown_pct": 2.0,
-        "risk.risk_per_trade_pct": 0.5,
-        "risk.max_concurrent_positions": 1,
+        #: SECTION 1 (mandate D): empty tuple = NO operator scope = the
+        #: BROKER CATALOGUE is the active universe. Non-empty = explicit
+        #: operator restriction (applied LOUDLY, never silently).
+        "execution.enabled_symbols": (),
+        "risk.max_account_drawdown_pct": float(_eff["max_account_drawdown_pct"]),
+        "risk.risk_per_trade_pct": float(_eff["risk_per_trade_pct"]),
+        "risk.max_concurrent_positions": int(_eff["max_concurrent_positions"]),
         "risk.max_spread_points": 60,
         "risk.enforce_stop_loss": True,
         "risk.max_margin_usage_pct": 10.0,
         "risk.max_allowed_lots": 2.0,
-        "risk.daily_loss_budget_pct": 2.0,
-        "risk.max_aggregate_open_risk_pct": 100.0,
-        "risk.max_effective_portfolio_leverage": 100.0,
-        "risk.max_entries_per_eat_day": 2**31 - 1,
-        "risk.max_entries_per_symbol_per_eat_day": 2**31 - 1,
-        "risk.risk_day_timezone": "UTC",
+        "risk.daily_loss_budget_pct": float(_eff["daily_loss_budget_pct"]),
+        "risk.max_aggregate_open_risk_pct": float(_eff["max_aggregate_open_risk_pct"]),
+        "risk.max_effective_portfolio_leverage": float(_eff["max_effective_portfolio_leverage"]),
+        "risk.max_entries_per_eat_day": int(_eff["max_entries_per_eat_day"]),
+        "risk.max_entries_per_symbol_per_eat_day": int(_eff["max_entries_per_symbol_per_eat_day"]),
+        "risk.risk_day_timezone": str(_eff["risk_day_timezone"]),
         "risk.strict_daily_baseline": False,
         "risk.allow_min_lot_risk_override": True,
         "algo.regime_state_max_age_sec": 300.0,

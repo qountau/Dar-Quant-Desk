@@ -20,6 +20,7 @@ ROLE IN THE RUNTIME CONFIGURATION ARCHITECTURE (see `runtime_config.py`):
   LIVE_IMMEDIATE / NEXT_DECISION).
 """
 
+import os
 import re
 from pathlib import Path
 from typing import Any
@@ -48,6 +49,11 @@ class MultiSymbolConfig(BaseModel):
     #: model (MODEL_NOT_AVAILABLE) — real proposals, never invented
     #: probabilities (mandate §5-6).
     deterministic_signals: bool = True
+    #: Hard cap on the broker-discovered active universe (SECTION 1,
+    #: master mandate D). This is a safety cap on catalogue enumeration,
+    #: NOT a scope: it never silently drops instruments below a configured
+    #: operator scope, and the default leaves the full catalogue free.
+    max_instruments: int = 512
 
 
 class LiveArmConfig(BaseModel):
@@ -62,12 +68,15 @@ class ExecutionConfig(BaseModel):
     timeframe: str = "M1"
     magic_number: int = 888101
     max_slippage_points: int = 30
-    #: OPERATOR RULING (2026-09-09): XAUUSD ONLY for now. The C4 policy unlock
-    #: made ticket-matching symbol-aware; this whitelist is the operator-facing
-    #: gate that decides WHICH symbols may produce candidates at all. The
-    #: engine's data symbol (`symbol`) must stay inside this list. Add symbols
-    #: here (e.g. ["XAUUSD", "EURUSD"]) when multi-symbol trading is approved.
-    enabled_symbols: list[str] = Field(default_factory=lambda: ["XAUUSD"])
+    #: SECTION 1 (2026-12-22): the active universe is DYNAMICALLY DISCOVERED
+    #: from the broker catalogue. This field is an EXPLICIT OPERATOR SCOPE:
+    #: empty (= default) means NO restriction (every eligible discovered
+    #: instrument is active); non-empty restricts LOUDLY (recorded per
+    #: instrument with reason OPERATOR_RESTRICTED + source in the universe
+    #: report and boot log — never silently). The historical XAUUSD-only
+    #: default is gone: a static list must never silently override the
+    #: broker catalogue (master mandate D).
+    enabled_symbols: list[str] = Field(default_factory=list)
     # MULTI-SYMBOL (mandate 2026-12-21): per-symbol isolated contexts + fair
     # scan cadence; deterministic SMC signals for instruments without a model.
     multi_symbol: "MultiSymbolConfig" = Field(default_factory=MultiSymbolConfig)
@@ -95,20 +104,47 @@ class ExecutionConfig(BaseModel):
         return self
 
 
+# SECTION 1 (2026-12-22): risk defaults = the OWNER'S approved mandate,
+# resolved stricter-wins against configs/dar_quant_desk_mandate.yaml with
+# per-field provenance (configuration/mandate.py). These are no longer
+# placeholder values — see mandate.resolve_risk_mandate().
+from nexus_scalp.configuration.mandate import (  # noqa: E402
+    resolve_risk_mandate,
+)
+
+_MANDATE_EFFECTIVE, MANDATE_PROVENANCE, MANDATE_DIVERGENCES = resolve_risk_mandate()
+
+
 class RiskConfig(BaseModel):
-    max_account_drawdown_pct: float = Field(default=2.0, gt=0.0, le=100.0)
-    risk_per_trade_pct: float = Field(default=0.5, gt=0.0, le=100.0)
-    max_concurrent_positions: int = Field(default=1, ge=1)
+    max_account_drawdown_pct: float = Field(
+        default=float(_MANDATE_EFFECTIVE["max_account_drawdown_pct"]), gt=0.0, le=100.0
+    )
+    risk_per_trade_pct: float = Field(
+        default=float(_MANDATE_EFFECTIVE["risk_per_trade_pct"]), gt=0.0, le=100.0
+    )
+    max_concurrent_positions: int = Field(
+        default=int(_MANDATE_EFFECTIVE["max_concurrent_positions"]), ge=1
+    )
     max_spread_points: int = Field(default=60, ge=0)
     enforce_stop_loss: bool = True
     max_margin_usage_pct: float = Field(default=10.0, gt=0.0, le=100.0)
     max_allowed_lots: float = Field(default=2.0, gt=0.0)
-    daily_loss_budget_pct: float = Field(default=2.0, gt=0.0, le=100.0)
-    max_aggregate_open_risk_pct: float = Field(default=100.0, gt=0.0, le=100.0)
-    max_effective_portfolio_leverage: float = Field(default=100.0, gt=0.0)
-    max_entries_per_eat_day: int = Field(default=2**31 - 1, ge=1)
-    max_entries_per_symbol_per_eat_day: int = Field(default=2**31 - 1, ge=1)
-    risk_day_timezone: str = "UTC"
+    daily_loss_budget_pct: float = Field(
+        default=float(_MANDATE_EFFECTIVE["daily_loss_budget_pct"]), gt=0.0, le=100.0
+    )
+    max_aggregate_open_risk_pct: float = Field(
+        default=float(_MANDATE_EFFECTIVE["max_aggregate_open_risk_pct"]), gt=0.0, le=100.0
+    )
+    max_effective_portfolio_leverage: float = Field(
+        default=float(_MANDATE_EFFECTIVE["max_effective_portfolio_leverage"]), gt=0.0
+    )
+    max_entries_per_eat_day: int = Field(
+        default=int(_MANDATE_EFFECTIVE["max_entries_per_eat_day"]), ge=1
+    )
+    max_entries_per_symbol_per_eat_day: int = Field(
+        default=int(_MANDATE_EFFECTIVE["max_entries_per_symbol_per_eat_day"]), ge=1
+    )
+    risk_day_timezone: str = str(_MANDATE_EFFECTIVE["risk_day_timezone"])
     strict_daily_baseline: bool = False
     allow_min_lot_risk_override: bool = True
 
@@ -119,6 +155,44 @@ class RiskConfig(BaseModel):
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise ValueError("risk_day_timezone must name an installed IANA timezone") from exc
         return self
+
+
+# [EXPANDED] SECTION 1 (2026-12-22): Grok (xAI) strategy-research configuration.
+# The live research-agent integration is built in its own section; THIS is the
+# configuration surface: deterministic resolution, honest BLOCKED states, and
+# NO fabricated values when credentials are unavailable (master mandate F).
+class GrokConfig(BaseModel):
+    #: xAI API base (master mandate F; model name is configurable on purpose).
+    api_base_url: str = "https://api.x.ai/v1"
+    responses_path: str = "/v1/responses"
+    model: str = ""
+    #: Where the bearer key is read from. Approved secret management only —
+    #: never source code, never logs. `env:XAI_API_KEY` or `secret_store`.
+    api_key_source: str = "env:XAI_API_KEY"
+    enabled: bool = False
+
+    def resolve_credential(self) -> tuple[str, str]:
+        """Return ``(state, detail)``. States: CONFIGURED, BLOCKED_MISSING_CREDENTIAL,
+        BLOCKED_MISSING_MODEL. Never fabricates a credential or a response."""
+        if not str(self.model or "").strip():
+            return "BLOCKED_MISSING_MODEL", "grok.model is unset (model name is configurable; no assumed default)"
+        src = str(self.api_key_source or "")
+        key = ""
+        if src.startswith("env:"):
+            key = os.environ.get(src[4:], "") or ""
+        elif src == "secret_store":
+            try:
+                from nexus_scalp.settings.secret_store import get_secret
+
+                key = str(get_secret("grok_api_key") or "")
+            except Exception:
+                key = ""
+        if not key.strip():
+            return (
+                "BLOCKED_MISSING_CREDENTIAL",
+                f"no credential via {src or 'api_key_source unset'} — Grok integration stays BLOCKED (never fabricated)",
+            )
+        return "CONFIGURED", f"credential present via {src}"
 
 
 # [EXPANDED] Telegram Notification Subsystem Settings Schema
@@ -353,6 +427,8 @@ class AppConfig(BaseSettings):
 
     execution: ExecutionConfig = ExecutionConfig()
     risk: RiskConfig = RiskConfig()
+    # SECTION 1 (2026-12-22): Grok (xAI) strategy-research configuration.
+    grok: GrokConfig = GrokConfig()
     #: BUG-266 (audit K2): PAPER market-data substrate (SYNTHETIC default /
     #: REPLAY over real recorded data). BOOT-TIME ONLY — deliberately not part
     #: of the runtime-config snapshot (see PaperDataConfig docstring).
@@ -379,6 +455,10 @@ class AppConfig(BaseSettings):
     # disabled by default (fail-closed; see model_lifecycle.learning_config).
     learning: LearningConfig | None = None
 
+    #: SECTION 1 (2026-12-22, D3): which YAML file this config was loaded
+    #: from (private: never part of the settings schema, never persisted).
+    _yaml_path: Path | None = None
+
     @classmethod
     def load_from_yaml(cls, yaml_path: Path) -> "AppConfig":
         """
@@ -390,4 +470,24 @@ class AppConfig(BaseSettings):
         with open(yaml_path, encoding="utf-8") as f:
             raw_data: dict[str, Any] = yaml.safe_load(f) or {}
 
-        return cls(**raw_data)
+        # SECTION 1 (2026-12-22): NSE_-prefixed environment variables MUST
+        # override YAML values (the documented precedence). pydantic-settings
+        # gives explicit init kwargs priority over env, so conflicting YAML
+        # keys are dropped here and let the env source fill them — the value
+        # still flows through the same validators.
+        for env_key in list(os.environ):
+            if not env_key.startswith("NSE_"):
+                continue
+            parts = env_key[4:].lower().split("__")
+            node: dict[str, Any] = raw_data
+            for part in parts[:-1]:
+                nxt = node.get(part)
+                if not isinstance(nxt, dict):
+                    break  # YAML has no such subtree — nothing to drop
+                node = nxt
+            else:
+                node.pop(parts[-1], None)  # let the env source fill this key
+
+        cfg = cls(**raw_data)
+        cfg._yaml_path = Path(yaml_path)
+        return cfg

@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from nexus_scalp.domain.enums import ActionType
 from nexus_scalp.domain.models import TickData
-from nexus_scalp.signals.policy import SignalPolicy
+from nexus_scalp.signals.policy import MAX_TOTAL_EXPOSURE, SignalPolicy
 
 
 @dataclass
@@ -68,7 +68,7 @@ def test_exposure_limits_same_level_reentry_blocked() -> None:
     om = DummyOrderManager(live_tickets=live_tickets)
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=1,
         active_pending_count=0,
         order_manager=om,
@@ -99,7 +99,7 @@ def test_exposure_limits_max_exposure_reached_active_position() -> None:
     om = DummyOrderManager(live_tickets=live_tickets)
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=1,
         active_pending_count=0,
         order_manager=om,
@@ -133,7 +133,7 @@ def test_exposure_limits_pending_order_locked_due_to_time() -> None:
     policy._locked_pending_price = 2000.00
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=0,
         active_pending_count=1,
         order_manager=None,
@@ -169,7 +169,7 @@ def test_exposure_limits_pending_order_locked_due_to_small_price_drift() -> None
     policy._locked_pending_price = 2000.00
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=0,
         active_pending_count=1,
         order_manager=None,
@@ -201,7 +201,7 @@ def test_exposure_limits_pending_order_unlocked_when_time_and_drift_exceeded() -
     policy._locked_pending_price = 1990.00
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=0,
         active_pending_count=1,
         order_manager=None,
@@ -233,7 +233,7 @@ def test_exposure_limits_equilibrium_calculation_with_completed_bars() -> None:
     policy._locked_pending_price = 2000.00  # Eq price is 2000.00, drift = 0.0 < 2.0 ATR
 
     proposal_locked = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=0,
         active_pending_count=1,
         order_manager=None,
@@ -253,7 +253,7 @@ def test_exposure_limits_equilibrium_calculation_with_completed_bars() -> None:
     # Now change locked price to 1990.00 (drift = 10.0 >= 2.0 ATR -> unlocked)
     policy._locked_pending_price = 1990.00
     proposal_unlocked = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=0,
         active_pending_count=1,
         order_manager=None,
@@ -284,7 +284,7 @@ def test_exposure_limits_symbol_and_magic_filtering() -> None:
     om = DummyOrderManager(live_tickets=live_tickets)
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=1,
         active_pending_count=0,
         order_manager=om,
@@ -317,7 +317,7 @@ def test_exposure_limits_explicit_custom_symbol_and_magic() -> None:
     om = DummyOrderManager(live_tickets=live_tickets)
 
     proposal = policy._evaluate_exposure_limits(
-        total_exposure=1,
+        total_exposure=MAX_TOTAL_EXPOSURE,
         active_positions_count=1,
         active_pending_count=0,
         order_manager=om,
