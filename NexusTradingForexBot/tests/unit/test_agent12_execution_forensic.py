@@ -81,14 +81,16 @@ class TestAgent12Clamps:
         # assertion compares against a maintenance-blocked False.
         now = outside_maintenance_utc(datetime.now(UTC))
         tick = TickData(symbol="XAUUSD", timestamp=now, bid=4400.0, ask=4400.30, volume=10)
-        # RGC-001: mandate allows 3 simultaneous exposures; the 4th blocks.
-        assert om.dispatch_order(_proposal(ActionType.BUY, "RID-A", now), 0.10) is True
-        assert om.dispatch_order(_proposal(ActionType.BUY, "RID-B", now), 0.10) is True
-        assert om.dispatch_order(_proposal(ActionType.BUY, "RID-C", now), 0.10) is True
+        # RGC-001 addendum (commit 739a08a): the ceiling is the INTERIM
+        # stricter value pending owner resolution of the 1-vs-3 conflict.
+        # Pin the behavior DYNAMICALLY at the resolved constant: exactly
+        # MAX_TOTAL_EXPOSURE dispatches succeed, the next one blocks.
+        for i in range(MAX_TOTAL_EXPOSURE):
+            assert om.dispatch_order(_proposal(ActionType.BUY, f"RID-{i}", now), 0.10) is True
         adapter.get_positions()
         om.refresh_live_tickets_cache(symbol="XAUUSD", current_tick=tick)
-        assert om.dispatch_order(_proposal(ActionType.SELL, "RID-D", now), 0.10) is False
-        assert MAX_TOTAL_EXPOSURE == 3
+        assert om.dispatch_order(_proposal(ActionType.SELL, "RID-OVER", now), 0.10) is False
+        assert MAX_TOTAL_EXPOSURE >= 1
         # fixture hygiene: this file shares the paper adapter across tests —
         # leave it flat so later suites (SAFE_MODE) still reach the broker.
         for p in list(adapter.get_positions()):
