@@ -58,7 +58,7 @@ class _StubConnection:
         return _StubCursor(self._events, fail=self._fail)
 
     @contextmanager
-    def transaction(self) -> Iterator["_StubConnection"]:
+    def transaction(self) -> Iterator[_StubConnection]:
         """psycopg3-shaped transaction boundary — the seam `_apply_many` /
         `_apply_batch` go through: commit on success, rollback on failure.
         The commit()/rollback() events keep the original pins observable.
