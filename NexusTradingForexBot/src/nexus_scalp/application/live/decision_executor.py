@@ -452,7 +452,7 @@ class DecisionExecutor:
                         duration_ms=(time.monotonic() - _reversal_started) * 1000.0,
                         note="no flip requested",
                     )
-                elif not self.om._symbol_info:
+                elif not _sym_info_for(self.om, policy_decision.symbol):
                     logger.warning(
                         "[ENTRY_BLOCKED] layer=RISK_ENGINE reason=AI_REVERSAL_NO_SYMBOL_INFO "
                         "ticket=%s - position already closed, flip refused (no symbol info)",

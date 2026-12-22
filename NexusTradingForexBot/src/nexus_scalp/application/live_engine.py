@@ -4135,11 +4135,18 @@ class LiveEngine:
                 reason_code=f"HEDGE_TRIGGER_{action.name}_SCORE_{hold_score}",
             )
 
-            if self._symbol_info:
+            # PER-PAIR MATH (audit 2026-12-22b): hedge sizing must use the
+            # tick's OWN instrument specs — never the primary's.
+            _hedge_sym_info = (
+                getattr(self._ctx_for(tick.symbol), "symbol_info", None)
+                if getattr(tick, "symbol", None)
+                else None
+            ) or self._symbol_info
+            if _hedge_sym_info:
                 hedge_order = self.risk_engine.evaluate_proposal(
                     proposal=proposal,
                     account=account,
-                    symbol_info=self._symbol_info,
+                    symbol_info=_hedge_sym_info,
                     active_positions=active_positions,
                     current_tick=tick,
                     regime_state=regime_state,
