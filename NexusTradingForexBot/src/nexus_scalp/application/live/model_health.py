@@ -29,7 +29,7 @@ from nexus_scalp.models.scalp_net import ScalpNet
 from nexus_scalp.observability.logging import get_logger
 
 if TYPE_CHECKING:  # import-cycle breaker: ModelBundle lives on the engine
-    from nexus_scalp.application.live_engine import ModelBundle
+    pass
 
 logger = get_logger("nexus_scalp.application.live.model_health")
 
@@ -141,6 +141,45 @@ class ModelHealth:
                 no_trade_pct=round(dist["no_trade_pct"], 1),
             )
             model_path = Path(self.config.model.model_artifact_path)
+            # SECTION 06 (S6-3): preserve the collapsed bytes BEFORE the
+            # fresh weights replace them (COPY, never move — a crash between
+            # quarantine and persist must leave the old artifact in place).
+            # The quarantine name carries the collapsed artifact's own digest
+            # so forensic diffs stay unambiguous.
+            try:
+                import hashlib as _hashlib
+                import shutil as _shutil
+
+                if model_path.exists():
+                    _old = model_path.read_bytes()
+                    _old_sha = _hashlib.sha256(_old).hexdigest()[:16]
+                    _quarantine = model_path.with_name(
+                        f"{model_path.name}.collapsed-{_old_sha}.pt"
+                    )
+                    if not _quarantine.exists():
+                        _shutil.copyfile(model_path, _quarantine)
+                    logger.warning(
+                        "[MODEL] event=COLLAPSED_ARTIFACT_QUARANTINED "
+                        "artifact=%s (collapsed bytes preserved for forensics; "
+                        "the fresh mint below is refused at the next cold load "
+                        "by the BUG-225 canary until an operator repairs)",
+                        _quarantine.name,
+                    )
+            except Exception as _q_err:
+                logger.error(
+                    "[MODEL] event=COLLAPSE_QUARANTINE_FAILED (recovery proceeds; "
+                    "collapsed bytes will be replaced)",
+                    error=str(_q_err),
+                )
+            # SECTION 06 (S6-6): ModelBundle is TYPE_CHECKING-imported here to
+            # break the engine import cycle — a module-level runtime import
+            # would be circular. This deferred import is safe at call time
+            # (the engine module is fully loaded); without it the whole
+            # recovery died on NameError at the swap step (extraction
+            # regression: the method never actually recovered a collapsed
+            # model).
+            from nexus_scalp.application.live_engine import ModelBundle
+
             fresh = ScalpNet(
                 num_features=self._declared_contract_dim_for_path(model_path) or self.FEATURE_DIM,
                 # BUG-243: declared head, not hardcoded 4.

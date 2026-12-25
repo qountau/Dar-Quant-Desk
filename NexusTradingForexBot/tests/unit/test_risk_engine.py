@@ -64,8 +64,13 @@ def test_xauusd_dynamic_risk_engine_matrix() -> None:
     """
     Comprehensive matrix test matching Step 10 across all specified account sizes.
     Using Risk = 1%, SL distance = 2.0 (Entry = 2000.0, SL = 1998.0), and XAUUSD contract size = 100.
+
+    PHASE-2 (2026-12-24): the micro-account exception rows below pin the
+    MECHANISM and therefore enable allow_min_lot_risk_override explicitly —
+    the mandate-compliant DEFAULT is now False (owner mandate YAML:
+    minimum_lot_must_not_override_risk_limit: true), asserted at the end.
     """
-    config = RiskConfig(risk_per_trade_pct=1.0)
+    config = RiskConfig(risk_per_trade_pct=1.0, allow_min_lot_risk_override=True)
     engine = RiskEngine(config)
 
     symbol_info = SymbolInfo(
@@ -100,6 +105,18 @@ def test_xauusd_dynamic_risk_engine_matrix() -> None:
         (500000.0, 10.0, "SUCCESS"),  # Raw = 5000.0 / 200 = 25.0 -> Capped to 10.0 tier limit
         (1000000.0, 10.0, "SUCCESS"),  # Raw = 10000.0 / 200 = 50.0 -> Capped to 10.0 tier limit
     ]
+
+    # PHASE-2 mandate default (2026-12-24): with the mandate-compliant default
+    # (allow_min_lot_risk_override=False), micro accounts REJECT instead of
+    # min-lotting — the exception can never override the owner risk limit.
+    _mandate_engine = RiskEngine(RiskConfig(risk_per_trade_pct=1.0))
+    _vol, _reason = _mandate_engine.calculate_dynamic_volume(
+        entry=2000.0, sl=1998.0,
+        account=AccountInfo(login=1, trade_mode=0, leverage=100, balance=10.0,
+                             equity=10.0, margin=0.0, margin_free=20.0, currency="USD"),
+        symbol_info=symbol_info, risk_pct=1.0,
+    )
+    assert (_vol, _reason) == (0.0, "INSUFFICIENT_EQUITY_FOR_MIN_LOT")
 
     for equity, expected_vol, expected_reason in matrix:
         account = AccountInfo(
@@ -495,7 +512,9 @@ def test_risk_tier_contract_matches_documented_tables() -> None:
       equity < $10,000   -> max 1.00 lots
       equity >= $10,000  -> max min(10.0, symbol volume_max) lots
     """
-    config = RiskConfig(risk_per_trade_pct=1.0)
+    # PHASE-2 (2026-12-24): micro-exception coverage pins the MECHANISM with an
+    # explicit flag; the mandate-compliant default is False (see matrix test).
+    config = RiskConfig(risk_per_trade_pct=1.0, allow_min_lot_risk_override=True)
     engine = RiskEngine(config)
 
     symbol_info = SymbolInfo(

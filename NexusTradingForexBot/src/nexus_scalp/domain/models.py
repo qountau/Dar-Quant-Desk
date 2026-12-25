@@ -90,6 +90,16 @@ class SymbolInfo(BaseModel):
     trade_contract_size: float = Field(
         ..., gt=0.0, description="Trade contract size (e.g. 100,000 for standard forex lot)"
     )
+    currency_profit: str = Field(
+        default="",
+        description=(
+            "Broker profit currency (SYMBOL_CURRENCY_PROFIT). Empty string = "
+            "not provided (legacy: treated as the account currency). SECTION 08 "
+            "(S08-3): sizing converts profit -> account currency via the "
+            "valuation law; a differing currency without a conversion factor "
+            "fails closed."
+        ),
+    )
 
 
 class AccountInfo(BaseModel):
@@ -202,6 +212,44 @@ class TradeProposal(BaseModel):
     )
     is_ai_reversal: bool = Field(
         default=False, description="True when this proposal requests an AI position reversal"
+    )
+
+    # SECTION 07 (S7-3): signal identity / context fields mandated by the
+    # section contract ("a valid signal includes instrument, asset class,
+    # direction, strategy/version, timeframe, ... timestamp/expiry, supporting
+    # features"). All optional + additive: legacy constructors keep working
+    # and rejections stay reason-first. Populated ONLY with real producer
+    # values (det-SMC candidate identity, declared taxonomy, gate inputs) —
+    # None means UNKNOWN, never a default.
+    asset_class: str | None = Field(
+        default=None,
+        description="Declared instrument taxonomy class (forex/metals/gold/silver/"
+        "indices/energy/commodities/crypto/equities); None = unknown",
+    )
+    strategy_id: str | None = Field(
+        default=None,
+        description="Producing strategy identity (e.g. deterministic_smc_v1, scalp_ml_policy)",
+    )
+    strategy_version: str | None = Field(
+        default=None, description="Producing strategy version (research/governance reference)"
+    )
+    timeframe: str | None = Field(
+        default=None, description="Decision timeframe of the analysis (runtime contract: M1)"
+    )
+    expires_at: datetime | None = Field(
+        default=None,
+        description="UTC expiry of the signal's validity (producer TTL); None = governed by "
+        "the pipeline freshness gate only",
+    )
+    supporting_features: dict[str, Any] | None = Field(
+        default=None,
+        description="The exact gate inputs consumed for this decision (atr/spread/rr/"
+        "htf/smc/regime) or the deterministic strategy's evidence — never synthetic",
+    )
+    det_evidence: dict[str, Any] | None = Field(
+        default=None,
+        description="Deterministic SMC candidate evidence snapshot (SECTION 07 S7-2: was "
+        "a dead assignment on the frozen model)",
     )
 
     @model_validator(mode="after")

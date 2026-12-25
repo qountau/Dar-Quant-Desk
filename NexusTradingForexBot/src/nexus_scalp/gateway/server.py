@@ -9,7 +9,7 @@ exactly (no new protocol):
       where  signature = HMAC-SHA256(secret, f"{timestamp}." + raw_body)
 
 Actions implemented (all that the client sends):
-  PING, GET_ACCOUNT_INFO, GET_SYMBOL_INFO, GET_LAST_TICK,
+  PING, GET_ACCOUNT_INFO, GET_SYMBOL_INFO, GET_SYMBOL_CATALOG, GET_LAST_TICK,
   GET_HISTORICAL_BARS, GET_POSITIONS, SEND_ORDER, EXECUTE_MARKET_ORDER,
   PLACE_PENDING_ORDER, GET_PENDING_ORDERS, CANCEL_PENDING_ORDER,
   MODIFY_POSITION, GET_CLOSED_DEALS_HISTORY, CLOSE_POSITION
@@ -306,6 +306,38 @@ def _handle_action(action: str, payload: dict[str, Any], adapter: Any) -> dict[s
                 "trade_contract_size": _or_none(s.get("trade_contract_size")),
             },
         }
+
+    if action == "GET_SYMBOL_CATALOG":
+        # SECTION 02 (D3): complete broker catalogue for the client-side
+        # scanner/discovery seam. Delegates to the audited adapter's
+        # get_symbol_catalog() (mt5.symbols_get on the native side) — no
+        # parallel implementation. Rows carry the fields the client's
+        # resolution law and symbol mapping need.
+        rows = adapter.get_symbol_catalog()
+        from nexus_scalp.adapters.mt5.providers import symbol_row_name
+
+        symbols: list[dict[str, Any]] = []
+
+        def _field(row: Any, field_name: str) -> Any:
+            if isinstance(row, dict):
+                return row.get(field_name)
+            return getattr(row, field_name, None)
+
+        for row in rows:
+            name = symbol_row_name(row)
+            if not name:
+                continue
+            symbols.append(
+                {
+                    "name": name,
+                    "path": _field(row, "path"),
+                    "description": _field(row, "description"),
+                    "trade_mode": _field(row, "trade_mode"),
+                    "digits": _field(row, "digits"),
+                    "point": _field(row, "point"),
+                }
+            )
+        return {"status": "SUCCESS", "data": {"symbols": symbols}}
 
     if action == "GET_LAST_TICK":
         symbol = str(payload.get("symbol") or "")

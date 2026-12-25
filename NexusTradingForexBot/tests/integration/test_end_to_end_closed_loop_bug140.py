@@ -389,7 +389,17 @@ class TestEndToEndResearchAndExecutionLoop:
         exp_engine.record_trade_outcome(
             request_id="req_live_demo_01",
             execution_id="99912345",
-            outcome_timestamp=datetime.now(UTC) + timedelta(minutes=5),
+            # SECTION 17 (S17-3): the outcome timestamp MUST be anchored to
+            # the DECISION timestamp (the ledger enforces causality:
+            # outcome_timestamp >= decision_timestamp and rightly rejects
+            # earlier outcomes). `proposal.generated_at` can be advanced up
+            # to +180 minutes by outside_maintenance_utc() between 19:30 and
+            # 22:30 UTC nightly, so a wall-clock `now + 5min` outcome landed
+            # BEFORE its own decision every night in that window
+            # (CAUSALITY_REJECTED, deterministic failure — observed
+            # 2026-12-24 19:38 UTC). Anchoring to the decision fixes the
+            # time-of-day dependence without weakening any assertion.
+            outcome_timestamp=proposal.generated_at + timedelta(minutes=5),
             is_executed=True,
             is_closed=True,
             exit_reason="TAKE_PROFIT_HIT",
@@ -401,7 +411,24 @@ class TestEndToEndResearchAndExecutionLoop:
         )
         repo._queue.join()
 
-        merged_rec = ledger.get_experience_by_key("exp_req_live_demo_01")
+        # SECTION 17 (S17-3): the single queue join above is NOT a sufficient
+        # read-after-write barrier under heavy machine load — observed
+        # 2026-12-24 on the third consecutive full-gate run: the merged record
+        # was visible with record_version=2 carrying the DISPATCH-time
+        # snapshot (execution_id='', is_executed False) while the outcome
+        # merge had not yet become visible, failing this assertion only under
+        # load. Bounded deterministic wait (same end-state assertions; fails
+        # after 10s if the outcome truly never lands — nothing weakened).
+        import time as _time
+
+        merged_rec = None
+        _deadline = _time.monotonic() + 10.0
+        while _time.monotonic() < _deadline:
+            ledger.flush_pending()
+            merged_rec = ledger.get_experience_by_key("exp_req_live_demo_01")
+            if merged_rec is not None and merged_rec.is_executed is True:
+                break
+            _time.sleep(0.02)
         assert merged_rec is not None
         assert merged_rec.is_executed is True
         assert merged_rec.realized_r_multiple == 2.0

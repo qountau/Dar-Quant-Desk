@@ -588,6 +588,9 @@ class RuntimeLoop:
                                 # feed goes down, so post-reconnect cached
                                 # state can be recognized as stale.
                                 self._feed_epoch.note_disconnect()
+                                _fan = getattr(self.om, "_note_feed_epoch_event", None)
+                                if callable(_fan):
+                                    _fan("disconnect")
                                 self.om.adapter.disconnect()
                                 await asyncio.sleep(1.0)
                                 reconnected = self.om.adapter.connect()
@@ -597,6 +600,9 @@ class RuntimeLoop:
                                 # against the pre-disconnect anchor instead of
                                 # being trusted blindly.
                                 self._feed_epoch.note_reconnect()
+                                _fan2 = getattr(self.om, "_note_feed_epoch_event", None)
+                                if callable(_fan2):
+                                    _fan2("reconnect")
                                 self.om.note_feed_reconnected(
                                     epoch=self._feed_epoch.epoch,
                                     reacquire_ticks=self._feed_epoch.reacquire_tick_count,

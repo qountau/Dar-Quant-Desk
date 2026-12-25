@@ -101,6 +101,27 @@ INSERT INTO ai_provider_decisions (
 
 _PRUNE = "DELETE FROM ai_provider_decisions WHERE id NOT IN (SELECT id FROM ai_provider_decisions ORDER BY id DESC LIMIT ?)"
 
+#: SECTION 13 (S13-4): persistence-boundary secret scrub. The store docstring
+#: promises "no secrets" but ``record()`` historically persisted the outcome
+#: dict VERBATIM — a future caller or adapter bug carrying a credential-shaped
+#: key or Bearer/xai-/sk- string would durably store it and the dashboard
+#: ``evidence`` passthrough would expose it. This is defense-in-depth AT THE
+#: BOUNDARY; upstream discipline (errors.redact before bodies attach,
+#: fallback_reason built from categories only) remains the first line.
+#: Deliberately NOT the high-entropy catch-all: evidence legitimately carries
+#: sha256 digests / feature hashes, which must never be mangled. Usage
+#: counters (prompt_tokens/completion_tokens/total_tokens/token_bucket) are
+#: usage accounting, not credentials, and are never redacted.
+_SENSITIVE_KEY_FRAGMENTS = (
+    "password", "passwd", "secret", "api_key", "apikey", "authorization",
+    "bearer", "credential", "private_key", "bot_token", "access_id", "auth_token",
+)
+_NON_SECRET_KEY_FRAGMENTS = (
+    "author", "authored_by", "token_bucket", "authority",
+    "prompt_tokens", "completion_tokens", "total_tokens", "token_count",
+)
+_SECRET_VALUE_MARKERS = ("Bearer ", "Bearer%20", "sk-", "xai-", "XAI_API_KEY")
+
 
 class ProviderDecisionStore:
     """Durable record of every final provider decision, on either DB provider."""
@@ -202,6 +223,47 @@ class ProviderDecisionStore:
                 "[AI-PROV] failed to record decision %s: %s", outcome.get("decision_id"), exc
             )
 
+    @staticmethod
+    def _scrub_secrets(value: Any) -> Any:
+        """S13-4: recursive, bounded, boundary-level credential scrub.
+
+        * dict keys carrying a secret fragment are redacted ENTIRELY
+          (benign look-alikes and usage counters excluded);
+        * string values lose credential-shaped token runs after
+          Bearer/sk-/xai- markers (same algorithm as errors.redact, extended
+          with the xai- prefix and the XAI_API_KEY assignment);
+        * everything else — including sha256 digests and normal evidence —
+          passes through byte-identical.
+        """
+        if isinstance(value, dict):
+            out: dict[str, Any] = {}
+            for k, v in value.items():
+                lower = str(k).lower()
+                if any(f in lower for f in _NON_SECRET_KEY_FRAGMENTS):
+                    out[k] = ProviderDecisionStore._scrub_secrets(v)
+                elif any(f in lower for f in _SENSITIVE_KEY_FRAGMENTS):
+                    out[k] = "[REDACTED_SECRET]"
+                else:
+                    out[k] = ProviderDecisionStore._scrub_secrets(v)
+            return out
+        if isinstance(value, (list, tuple)):
+            return [ProviderDecisionStore._scrub_secrets(v) for v in value]
+        if isinstance(value, str) and value:
+            out_s = value
+            for marker in _SECRET_VALUE_MARKERS:
+                idx = out_s.find(marker)
+                while idx != -1:
+                    end = idx + len(marker)
+                    while end < len(out_s) and out_s[end] not in " \t\r\n\",'":
+                        end += 1
+                    if end > idx + len(marker):
+                        out_s = out_s[: idx + len(marker)] + "***REDACTED***" + out_s[end:]
+                        idx = out_s.find(marker, idx + len(marker))
+                    else:
+                        idx = out_s.find(marker, idx + len(marker))
+            return out_s
+        return value
+
     def _row(self, outcome: dict[str, Any]) -> tuple[Any, ...]:
         decision = outcome.get("decision", {}) if isinstance(outcome.get("decision"), dict) else {}
         providers_used = outcome.get("providers_used") or []
@@ -217,7 +279,7 @@ class ProviderDecisionStore:
             outcome.get("active_model"),
             str(outcome.get("final_action", "")),
             1 if outcome.get("fallback_used") else 0,
-            outcome.get("fallback_reason"),
+            self._scrub_secrets(str(outcome.get("fallback_reason") or "")),
             json.dumps(providers_used),
             json.dumps(providers_failed),
             decision.get("p_hold"),
@@ -233,7 +295,7 @@ class ProviderDecisionStore:
             versions.get("policy"),
             versions.get("contract"),
             1 if outcome.get("is_test_data") else 0,
-            json.dumps(outcome, default=str, separators=(",", ":")),
+            json.dumps(self._scrub_secrets(outcome), default=str, separators=(",", ":")),
         )
 
     def _prune_sqlite(self) -> None:

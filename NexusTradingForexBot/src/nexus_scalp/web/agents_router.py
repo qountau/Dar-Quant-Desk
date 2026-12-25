@@ -86,6 +86,17 @@ def install_agents_router(app) -> None:
             ),
         }
 
+    @router.get("/floor/agent-status")
+    def floor_agent_status():
+        """SECTION 11 (S11-2): TRUE per-agent execution evidence derived from
+        the append-only tf_events journal — never hardcoded health. An agent
+        that has never executed reports NEVER_RAN honestly."""
+        from nexus_scalp.agents.operations import agent_execution_status
+        from nexus_scalp.agents.contracts import envelope
+
+        floor = get_floor()
+        return envelope(agent_execution_status(floor.store), source="DB_RECORDED")
+
     @router.get("/floor/overview")
     def floor_overview():
         floor = get_floor()

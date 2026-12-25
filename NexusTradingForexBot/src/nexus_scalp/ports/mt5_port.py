@@ -55,6 +55,19 @@ class IMT5Port(ABC):
         """
         return None
 
+    def get_symbol_catalog(self) -> list[Any]:
+        """Complete broker symbol catalogue (SECTION 02, mandate-D discovery).
+
+        Rows are the broker's own symbol records (``mt5.symbols_get()``
+        objects on the native adapter, name-bearing proxies on other
+        transports). Every adapter that can enumerate MUST return the FULL
+        server catalogue — asset-class filtering is the caller's job. The
+        honest default is an EMPTY list: a port without a catalogue must
+        never fabricate rows, and callers must treat empty as "enumeration
+        unavailable", never as "the broker has no symbols".
+        """
+        return []
+
     @abstractmethod
     def connect(self) -> bool:
         """Establishes connection with terminal or remote gateway."""

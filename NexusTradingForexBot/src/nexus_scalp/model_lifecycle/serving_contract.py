@@ -59,6 +59,28 @@ class IncompatibleArtifactError(RuntimeError):
         self.verdict = verdict
 
 
+#: SECTION 06 (S6-4): declared-asset-class vocabulary. A meta that DECLARES
+#: an asset class must name one of these; a meta that declares none keeps the
+#: legacy semantics (no asset-class constraint at the serving gate).
+DECLARED_ASSET_CLASSES: frozenset[str] = frozenset(
+    {
+        "forex",
+        "metals",
+        "gold",
+        "silver",
+        "indices",
+        "energy",
+        "commodities",
+        "crypto",
+        "equities",
+    }
+)
+
+#: The live feature stream is M1 bars — a model declaring another timeframe
+#: was trained on a different data contract and must not serve this runtime.
+RUNTIME_TIMEFRAME = "M1"
+
+
 def _read_meta(model_path: Path) -> dict[str, Any] | None:
     # The shipped bundles persist their descriptor under several names.
     # ``model.meta.json`` is the provisioning sidecar stamped beside the
@@ -266,6 +288,22 @@ def validate_serving_contract(
     except Exception:
         checks["temporal_contract_ok"] = False
         return _fail("TEMPORAL_CONTRACT_MISMATCH")
+
+    # --- declared serving compatibility (SECTION 06, S6-4) -----------------
+    # WHEN DECLARED, timeframe/asset_class must fit the runtime contract;
+    # legacy metas without these fields keep today's semantics (no check).
+    decl_tf = str(meta.get("timeframe", "") or "")
+    diag["declared_timeframe"] = decl_tf
+    if decl_tf:
+        checks["timeframe_ok"] = decl_tf == RUNTIME_TIMEFRAME
+        if not checks["timeframe_ok"]:
+            return _fail("TIMEFRAME_MISMATCH")
+    decl_asset = str(meta.get("asset_class", "") or "").strip().lower()
+    diag["declared_asset_class"] = decl_asset
+    if decl_asset:
+        checks["asset_class_ok"] = decl_asset in DECLARED_ASSET_CLASSES
+        if not checks["asset_class_ok"]:
+            return _fail("ASSET_CLASS_MISMATCH")
 
     # --- scaler dimension ---------------------------------------------------
     scaler_path = _scaler_path(path)

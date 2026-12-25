@@ -244,7 +244,10 @@ class EntryDecision:
     stop_distance: float | None = None
     tp_distance: float | None = None
     direction: str | None = None
-    risk_fraction: float = 0.005  # default 0.5% risk per trade
+    # SECTION 05 (S5-3): mandate-strict 0.25% (was 0.5% = 2x the resolved
+    # mandate). Metadata for the sample pipeline only — live execution risk
+    # is enforced by RiskEngine / portfolio_guard, not by this field.
+    risk_fraction: float = 0.0025
 
     def to_contract(self) -> dict[str, Any]:
         return {
@@ -257,6 +260,28 @@ class EntryDecision:
             "tp_distance": self.tp_distance,
             "direction": self.direction,
             "risk_fraction": self.risk_fraction,
+            # SECTION 05 (S5-10): declared instrument assumptions — every
+            # hunter entry/exit is computed in PRICE units scaled by ATR, so
+            # the rules transfer across instruments, but the gates below are
+            # the strategy's explicit compatibility envelope.
+            "instrument_assumptions": {
+                "price_units": "absolute prices; stop/tp distances are "
+                "ATR-scaled price distances (never pips/points literals)",
+                "atr_floor": "safe_atr = max(atr, 20*point) — per-instrument "
+                "(S5-2); gold 0.20 preserved exactly",
+                "spread_units": "price difference (ask-bid), full precision "
+                "(S5-1); gates divide by ATR or TP price distance",
+                "regime_gate": "position/MTF/risk gates in 3-state L/M/H "
+                "vocabulary (RegimeState) — never red/green",
+                "session_gate": "dst_aware_v1 wall-clock windows keyed to the "
+                "runtime tz (mandate: Africa/Dar_es_Salaam); det-SMC uses "
+                "fixed-UTC Killzone windows (S5-11 — different feature, "
+                "declared)",
+                "warmup": "requires complete scalp feature vector + 14+ warmup "
+                "record frames before GO",
+                "timeframe": "M1 bars; HTF bias from H1 (60m) / H4 (240m) via "
+                "bar aggregation (floor(t/TF)*TF buckets, closed bars only)",
+            },
         }
 
 
@@ -338,9 +363,11 @@ class StrategyFactory:
             # Directionless setup: never fabricate a side. Persist None so
             # downstream readers can distinguish "unknown" from SELL.
             setup_direction = None
-        stop_dist = setup.factors.get("stop_hunt_depth_atr") or 0.0
-        if stop_dist == 0.0:
-            stop_dist = atr * strat.atr_stop_mult
+        # SECTION 05 (S5-4): stop_hunt_depth_atr is a RATIO (displacement/
+        # ATR) from SetupDetector — convert to a PRICE distance via *atr
+        # (legacy stored the ratio raw: sub-point stops on gold).
+        _sh_ratio = float(setup.factors.get("stop_hunt_depth_atr") or 0.0)
+        stop_dist = _sh_ratio * atr if _sh_ratio > 0.0 else atr * strat.atr_stop_mult
         tp_dist = stop_dist * (strat.atr_tp_mult / strat.atr_stop_mult)
         if tp_dist / max(stop_dist, 1e-9) < strat.rr_floor:
             reasons.append(f"RR_BELOW_FLOOR({tp_dist / max(stop_dist, 1e-9):.2f}<{strat.rr_floor})")

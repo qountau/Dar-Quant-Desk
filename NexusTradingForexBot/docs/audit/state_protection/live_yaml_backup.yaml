@@ -1,0 +1,26 @@
+execution:
+  magic_number: 888101
+  max_slippage_points: 30
+  mode: PAPER
+  symbol: XAUUSD
+  timeframe: M1
+model:
+  confidence_threshold: 0.35
+mt5:
+  password: ''
+risk:
+  allow_min_lot_risk_override: false
+  daily_loss_budget_pct: 1.0
+  enforce_stop_loss: true
+  max_account_drawdown_pct: 5.0
+  max_aggregate_open_risk_pct: 0.75
+  max_allowed_lots: 2.0
+  max_concurrent_positions: 3
+  max_effective_portfolio_leverage: 2.0
+  max_spread_points: 60
+  risk_day_timezone: Africa/Dar_es_Salaam
+  risk_per_trade_pct: 0.25
+telegram:
+  admin_id: ''
+  bot_token: ''
+  enabled: false

@@ -144,6 +144,12 @@ def write_sidecars(model: Path, *, note: str) -> dict[str, str]:
                 "feature_schema_dimension": 70,
                 "model_head_classes": int(_cls.shape[0]),
                 "model_sha256": sha256_file(model),
+                # SECTION 06 (S6-4): declared serving compatibility — the
+                # load seam validates these WHEN PRESENT (legacy metas
+                # without them keep the path-derived fallback).
+                "symbol": "XAUUSD",
+                "asset_class": "gold",
+                "timeframe": "M1",
                 "note": note,
             },
             indent=2,

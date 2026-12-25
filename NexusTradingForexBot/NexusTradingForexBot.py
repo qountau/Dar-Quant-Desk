@@ -691,12 +691,31 @@ def main() -> None:
         try:
             from nexus_scalp.settings import load_settings_service
 
+            _persisted = None
             _row = load_settings_service().db.get("execution.mode")
             if _row is not None and _row.value is not None:
-                _persisted = str(_row.value).strip().upper()
-                if _persisted in {m.value for m in ExecutionMode}:
-                    chosen = ExecutionMode(_persisted)
-                    _mode_origin = "persisted settings DB"
+                _persisted = str(_row.value)
+            # D-O4 (owner order 2026-12-25): the SAME boot-mode decision as
+            # LiveEngine (application/boot_mode.py). A persisted LIVE row is
+            # refused — restart must never silently activate live execution.
+            from nexus_scalp.application.boot_mode import resolve_boot_execution_mode
+
+            _decision = resolve_boot_execution_mode(
+                explicit_override=None,
+                config_mode=config.execution.mode,
+                persisted_value=_persisted,
+            )
+            chosen = _decision.mode
+            _mode_origin = _decision.origin
+            if _decision.persisted_live_refused:
+                logger.error("[MODE] PERSISTED_LIVE_REFUSED %s", _decision.detail)
+                console.print(
+                    Panel(
+                        "[bold red]Persisted LIVE mode REFUSED[/bold red]\n"
+                        f"[dim]{_decision.detail}[/dim]",
+                        border_style="red",
+                    )
+                )
         except Exception as _mode_err:
             logger.warning("[MODE] launcher persisted-mode probe failed (non-fatal): %s", _mode_err)
     config.execution.mode = chosen
@@ -719,7 +738,10 @@ def main() -> None:
         # persisted); re-asking on every boot defeated persistence ("switch
         # to live should save for next time"). A fresh --mode live CLI
         # override still confirms once per session.
-        if _mode_origin == "CLI override" and sys.stdin.isatty():
+        # D-O4: confirm LIVE for EVERY origin that can still produce it (CLI
+        # override or a hand-edited local config) — persisted-LIVE is already
+        # refused above, so it can never reach this point.
+        if _mode_origin in ("CLI override", "config default") and sys.stdin.isatty():
             try:
                 ans = input("Confirm LIVE trading? Type YES to continue: ").strip()
                 if ans != "YES":

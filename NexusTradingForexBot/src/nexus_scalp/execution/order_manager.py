@@ -568,12 +568,17 @@ class OrderLifecycleManager:
         experience_engine: Any = None,
         lifecycle_tracker: Any = None,
         safety_state_provider: Any = None,
+        execution_mode_provider: Any = None,
     ) -> None:
         #: TASK-3: optional immutable position-timeline tracker. When present,
         #: the close path finalizes the position timeline (POSITION_EXITED
         #: event) with the canonical realized PnL / R / exit mechanism so the
         #: lifecycle chain is complete (BUG-086). Never blocks on failure.
         self.lifecycle_tracker = lifecycle_tracker
+        #: S14-1: callable returning the EFFECTIVE runtime execution mode
+        #: (LiveEngine wires `self._configured_execution_mode`). Without it
+        #: manual broker mutations fail closed on non-PAPER adapters.
+        self._execution_mode_provider = execution_mode_provider
         # PERSISTED-SAFETY-STATE WIRING (Agent-15 capital-protection fix,
         # BUG-256): DispatchEngine dispatch_order / execute_order consult
         # ``om._trading_blocked_by_safety_state`` as the fail-closed defense
@@ -967,6 +972,11 @@ class OrderLifecycleManager:
     def _entry_prices(self) -> _TicketStateDictView:
         """Live dict view over TicketState.entry_price (S5)."""
         return _TicketStateDictView(self._states, "entry_price")
+
+    @property
+    def _entry_symbols(self) -> _TicketStateDictView:
+        """SECTION 10 (S10-1): ticket -> broker symbol map (sweep scoping)."""
+        return _TicketStateDictView(self._ticket_state_store(), "entry_symbol")
 
     @property
     def _entry_sls(self) -> _TicketStateDictView:
@@ -1544,8 +1554,100 @@ class OrderLifecycleManager:
     # surface but route it through the manager so every manual mutation
     # carries the same evidence trail as an engine-initiated one.
     # =========================================================================
+    def _manual_mutation_suppressed(self, action: str, ticket: int) -> bool:
+        """SECTION 14 (S14-1): SHADOW/observation-only boundary for MANUAL
+        operator mutations.
+
+        BUG-242 routed operator close/modify through this manager for the
+        audit trail, but the manual methods never inherited the BUG-212
+        SHADOW boundary the decision path has: in SHADOW mode (real broker
+        adapter by contract) a POST to /api/positions/close reached the
+        real broker whenever the local-authorization wrapper was not
+        composed (require_local_authorization=False library default).
+        SHADOW = live data + live prediction + NO execution — including the
+        operator surface.
+
+        Mode resolution order (fail-closed, S14-1):
+          1. wired ``execution_mode_provider`` (LiveEngine supplies the
+             effective runtime mode — the production wiring);
+          2. ``self.config.execution.mode`` when a config was attached;
+          3. UNKNOWN -> consult adapter provenance: PAPER keeps its
+             simulated operator book (allowed); anything else is SUPPRESSED
+             fail-closed ("broker mutations deny-all" without a known
+             non-observation mode).
+        Suppressed loudly with an audit row; the broker adapter is never
+        touched. LIVE/MT5_DEMO operator actions stay legitimate owner
+        surfaces once the mode is known.
+        """
+        mode_val = ""
+        provider = getattr(self, "_execution_mode_provider", None)
+        if callable(provider):
+            try:
+                mode_val = str(provider() or "").strip().upper()
+            except Exception:
+                mode_val = ""
+        if not mode_val:
+            try:
+                mode = getattr(
+                    getattr(getattr(self, "config", None), "execution", None), "mode", None
+                )
+                mode_val = str(getattr(mode, "value", mode) or "").strip().upper()
+            except Exception:
+                mode_val = ""
+        if not mode_val:
+            # Mode unknown: fail closed unless the wrapped adapter IS the
+            # paper simulator (provenance contract, local_authorization.py).
+            provenance = str(
+                getattr(getattr(self, "_raw_adapter", None), "current_account_source", "LIVE")
+                or "LIVE"
+            ).upper()
+            if provenance == "PAPER":
+                return False
+            mode_val = "UNKNOWN_FAIL_CLOSED"
+        from nexus_scalp.domain.enums import ExecutionMode
+
+        observation_only = mode_val in {
+            ExecutionMode.SHADOW.value,
+            ExecutionMode.REPLAY.value,
+            ExecutionMode.BACKTEST.value,
+            "UNKNOWN_FAIL_CLOSED",
+        }
+        if not observation_only:
+            return False
+        from nexus_scalp.observability.logging import get_logger
+
+        get_logger("nexus_scalp.execution.order_manager").info(
+            "[SHADOW_BOUNDARY] event=ORDER_MUTATION_SUPPRESSED "
+            "suppressed_action=MANUAL_%s ticket=%s mode=%s",
+            action,
+            ticket,
+            mode_val,
+        )
+        try:
+            self.audit.log_order(
+                ticket=ticket,
+                order_id=f"manual_{action.lower()}_{ticket}_suppressed",
+                symbol="",
+                action=f"Suppressed manual {action.lower()}",
+                price=0.0,
+                stop_loss=0.0,
+                take_profit=0.0,
+                volume=0.0,
+                reason=f"{mode_val} mode is observation-only: manual {action.lower()} suppressed (S14-1)",
+                latency=0.0,
+                execution_mode=mode_val,
+            )
+        except Exception:
+            pass
+        return True
+
     def close_position_manual(self, ticket: int) -> bool:
         """Operator manual close routed through the manager (INV-004)."""
+        # S14-1: observation-only modes have ZERO order authority, including
+        # from the operator surface — suppressed before any adapter call.
+        if self._manual_mutation_suppressed("CLOSE", ticket):
+            self._forced_exit_mechanisms.pop(ticket, None)
+            return False
         # Evidence state BEFORE the broker call so a successful close is
         # attributed as an operator action, not reconstructed UNKNOWN.
         self._forced_exit_mechanisms[ticket] = ExitMechanism.MANUAL_CLOSE
@@ -1572,6 +1674,9 @@ class OrderLifecycleManager:
 
     def modify_position_manual(self, ticket: int, stop_loss: float, take_profit: float) -> bool:
         """Operator manual SL/TP modify routed through the manager (INV-004)."""
+        # S14-1: same observation-only boundary as manual close.
+        if self._manual_mutation_suppressed("MODIFY", ticket):
+            return False
         success = bool(
             self.mt5_adapter.modify_position(
                 ticket=ticket, stop_loss=stop_loss, take_profit=take_profit
@@ -1775,9 +1880,11 @@ class OrderLifecycleManager:
             return True
         return not any(int(getattr(p, "ticket", 0) or 0) == int(ticket) for p in live)
 
-    def _should_modify_sl(self, ticket: int, new_sl: float) -> bool:
+    def _should_modify_sl(
+        self, ticket: int, new_sl: float, symbol_info: SymbolInfo | None = None
+    ) -> bool:
         """Delegate: SL step gate (owned by ProtectionEngine, S10)."""
-        return self._protection._should_modify_sl(ticket, new_sl)
+        return self._protection._should_modify_sl(ticket, new_sl, symbol_info)
 
     # -----------------------------------------------------------------
     # P0 seam S10: deterministic position protection composition. The
@@ -1879,7 +1986,30 @@ class OrderLifecycleManager:
         return self._protection._maybe_tighten_protective_sl(pos, state, symbol_info)
 
     def _resolve_contract_size(self, symbol_info: SymbolInfo | None) -> float:
-        """Delegate: contract size resolver (owned by ProtectionEngine, S10)."""
+        """Delegate: contract size resolver (owned by ProtectionEngine, S10).
+
+        SECTION 10 (S10-7): when the caller has no SymbolInfo, try the
+        adapter's own symbol snapshot BEFORE the gold 100.0 fallback, and
+        warn loudly if even the broker spec is unavailable (mandate: unknown
+        risk inputs are never silently assumed)."""
+        if symbol_info is not None and symbol_info.trade_contract_size > 0:
+            return float(symbol_info.trade_contract_size)
+        try:
+            _sym = str(getattr(symbol_info, "symbol", "") or "") if symbol_info else ""
+            snap_fn = getattr(self._raw_adapter, "get_symbol_snapshot", None)
+            if snap_fn and _sym:
+                snap = snap_fn(_sym)
+                spec = getattr(snap, "symbol_info", None) or getattr(snap, "spec", None)
+                cs = float(getattr(spec, "trade_contract_size", 0.0) or 0.0) if spec else 0.0
+                if cs > 0.0:
+                    return cs
+        except Exception:
+            pass
+        logger.warning(
+            "[POSITION] contract size UNKNOWN (no SymbolInfo, no broker spec) — "
+            "gold fallback 100.0 applied; USD-denominated protection math for "
+            "this ticket may be wrong by orders of magnitude on non-gold instruments"
+        )
         return self._protection._resolve_contract_size(symbol_info)
 
     def _log_throttled_be_failure(
@@ -2315,11 +2445,15 @@ class OrderLifecycleManager:
         spread: float,
         holding_duration: float,
         min_stop_gap: float,
+        symbol_info: SymbolInfo | None = None,
     ) -> tuple[str, str]:
         """
         60-Scenario Router with strict Profit Shield (Never closes winning trades prematurely).
         """
-        atr_n = max(atr, 0.50)
+        # SECTION 10 (S10-5): instrument-scaled ATR floor (50 broker points;
+        # XAUUSD point 0.01 -> 0.50 EXACTLY, FX majors get their real scale).
+        _pt = float(getattr(symbol_info, "point", 0.0) or 0.0) if symbol_info else 0.0
+        atr_n = max(atr, 50.0 * _pt if _pt > 0.0 else 0.50)
         spread_ratio = spread / atr_n
         net_atr = net_delta / atr_n
 
@@ -2381,7 +2515,12 @@ class OrderLifecycleManager:
             return "PARTIAL_CLOSE", "S32_HIGH_PROFIT_SCALE_OUT"
         elif net_atr >= 0.90 and hold_score >= 65:
             return "NORMAL_TRAIL", "S44_HEALTHY_WINNER_NORMAL_TRAIL"
-        elif net_delta >= (self.be_trigger * 0.4) and hold_score >= 40:
+        # SECTION 10 (S10-5): be_trigger*0.4 (0.40) is XAUUSD-calibrated
+        # price distance; scaled by point (400 points) so FX majors can arm
+        # S47 (gold keeps 0.40 exactly).
+        elif net_delta >= (
+            min(self.be_trigger * 0.4, 400.0 * _pt) if _pt > 0.0 else (self.be_trigger * 0.4)
+        ) and hold_score >= 40:
             return "BREAK_EVEN", "S47_STANDARD_BREAK_EVEN_LOCK"
         elif net_atr >= 0.45:
             return "BREAK_EVEN", "S48_LOW_IMPACT_FAST_BREAK_EVEN"
@@ -2872,7 +3011,14 @@ class OrderLifecycleManager:
         the adaptive evidence scores must observe the live model/regime, not the
         static entry snapshot.
         """
-        atr = max(self._safe_feature_float(feature_vector, "atr_m1", 0.80), 0.50)
+        # SECTION 10 (S10-5): the ATR floor was a fixed 0.50 PRICE units
+        # (XAUUSD scale) — on 5-digit FX it dwarfed the real ATR, making every
+        # ATR-normalized metric (net_atr, scale-out/trail triggers) inert.
+        # Scaled floor: 50 broker points (XAUUSD point 0.01 -> 0.50 EXACTLY);
+        # unknown spec keeps the legacy constant.
+        _pt = float(getattr(symbol_info, "point", 0.0) or 0.0) if symbol_info else 0.0
+        _atr_floor = 50.0 * _pt if _pt > 0.0 else 0.50
+        atr = max(self._safe_feature_float(feature_vector, "atr_m1", 0.80), _atr_floor)
 
         # Refresh the account snapshot so autopsy rows carry accurate post-trade balance,
         # equity and drawdown values.
@@ -2994,6 +3140,7 @@ class OrderLifecycleManager:
                 self._peak_drawdown_usd[ticket] = 0.0
 
                 # Track entry details
+                self._entry_symbols[ticket] = str(getattr(pos, "symbol", "") or "")
                 self._entry_prices[ticket] = pos.price_open
                 self._entry_sls[ticket] = pos.sl
                 self._entry_tps[ticket] = pos.tp
@@ -3012,6 +3159,34 @@ class OrderLifecycleManager:
                 # eventual autopsy row carries entry_reason / confidence / regime.
                 self._bind_pending_entry_context(ticket)
                 self._sl_modified_flags[ticket] = False
+                # SECTION 10 (S10-4): a RESTART must not duplicate the partial
+                # scale-out. `_partial_closed_tickets` is memory-only, so after
+                # a restart the flag is lost and S32_HIGH_PROFIT_SCALE_OUT
+                # would close another partial_tp_ratio of the ALREADY reduced
+                # volume. Broker truth: when the live volume is below the
+                # ledger's OPENED volume, a partial close already happened —
+                # reconstruct the flag (fail-closed on ledger errors: only a
+                # POSITIVE reconstruction sets it; a failed read keeps False,
+                # preserving prior behavior).
+                try:
+                    _opened_row = self.audit.get_ledger_opened(ticket)
+                    _opened_vol = float((_opened_row or {}).get("volume", 0.0) or 0.0)
+                    if _opened_vol > 0.0 and float(pos.volume) < _opened_vol - 1e-9:
+                        self._partial_closed_tickets[ticket] = True
+                        self._last_known_volume[ticket] = float(pos.volume)
+                        logger.info(
+                            "[POSITION] partial-close state reconstructed from ledger after "
+                            "restart (opened_volume=%s live_volume=%s)",
+                            _opened_vol,
+                            pos.volume,
+                            ticket=ticket,
+                        )
+                except Exception as _partial_rec_err:
+                    logger.debug(
+                        "[POSITION] partial-close reconstruction skipped (isolated)",
+                        ticket=ticket,
+                        error=str(_partial_rec_err),
+                    )
                 # PHASE 08: freeze the market conditions observed at the fill so
                 # execution quality and stop-placement quality are measurable.
                 self._entry_atr[ticket] = float(atr)
@@ -3262,7 +3437,17 @@ class OrderLifecycleManager:
         (S6; behavior-preserving method extraction on the same object).
         """
         active_tickets = {pos.ticket for pos in positions} if positions else set()
-        tracked_tickets = set(self._entry_timestamps.keys())
+        # SECTION 10 (S10-1): the manager is shared across ALL symbols while
+        # `positions` is a PER-SYMBOL broker query — a ticket is only a
+        # dead-candidate for THIS symbol's sweep. Without this scope every
+        # open ticket of instrument A was declared dead during instrument B's
+        # manage pass (phantom autopsy / notifier / breaker feed / teardown).
+        # Unknown-symbol records ("") stay candidates (conservative legacy).
+        tracked_tickets = {
+            t
+            for t in self._entry_timestamps.keys()
+            if (self._entry_symbols.get(t, "") or symbol) == symbol
+        }
         dead_tickets = tracked_tickets - active_tickets
 
         if dead_tickets:
@@ -3409,6 +3594,7 @@ class OrderLifecycleManager:
                     spread=spread,
                     holding_duration=holding_duration,
                     min_stop_gap=min_stop_gap,
+                    symbol_info=symbol_info,
                 )
         else:
             legacy_action, legacy_scenario = self._resolve_position_management_scenario(
@@ -3765,7 +3951,9 @@ class OrderLifecycleManager:
             # breakeven lock, even when the rule matrix proposes a wider stop.
             if rule_target_sl > 0.0 and not self.is_sl_improvement(pos, rule_target_sl):
                 rule_target_sl = 0.0
-            if rule_target_sl > 0.0 and self._should_modify_sl(ticket, rule_target_sl):
+            if rule_target_sl > 0.0 and self._should_modify_sl(
+                ticket, rule_target_sl, symbol_info
+            ):
                 if self.adapter.modify_position(
                     ticket=ticket, stop_loss=rule_target_sl, take_profit=pos.tp
                 ):
@@ -3788,18 +3976,48 @@ class OrderLifecycleManager:
                 vol_step = (
                     symbol_info.volume_step if symbol_info and symbol_info.volume_step > 0 else 0.01
                 )
-                partial_volume = round(
-                    round((pos.volume * self.partial_tp_ratio) / vol_step) * vol_step, 2
+                vol_min = (
+                    symbol_info.volume_min if symbol_info and symbol_info.volume_min > 0 else 0.0
                 )
-                if partial_volume < pos.volume:
+                # SECTION 10 (S10-6): floor to the BROKER's own volume step —
+                # the old final round(..., 2) broke step alignment for sub-0.01
+                # steps (e.g. 0.001 crypto) and could produce 0.0, sending a
+                # guaranteed-invalid 0-volume close on every pass. No floor
+                # below volume_min; when a valid partial cannot be expressed,
+                # SKIP (never send a 0-volume or below-min close).
+                import math as _math
+
+                partial_volume = _math.floor(
+                    (pos.volume * self.partial_tp_ratio) / vol_step + 1e-9
+                ) * vol_step
+                partial_volume = round(partial_volume, 8)
+                if (
+                    partial_volume >= max(vol_min, 1e-9)
+                    and partial_volume < pos.volume - 1e-9
+                ):
                     if self.adapter.close_position(ticket=ticket, volume=partial_volume):
                         self._partial_closed_tickets[ticket] = True
+                else:
+                    logger.info(
+                        "[POSITION] PARTIAL_CLOSE skipped: broker-valid partial volume not "
+                        "expressible (volume=%s ratio=%s step=%s min=%s)",
+                        pos.volume,
+                        self.partial_tp_ratio,
+                        vol_step,
+                        vol_min,
+                        ticket=ticket,
+                    )
 
         elif action == "BREAK_EVEN":
+            # SECTION 10 (S10-5): be_lock (0.25) is XAUUSD-calibrated PRICE
+            # units; on FX majors the candidate SL landed thousands of pips
+            # beyond entry, so the guard silently rejected every router
+            # BREAK_EVEN. Scaled via the instrument's point (gold identical).
+            _be_lock = self._protection._effective_be_lock(symbol_info)
             target_sl = (
-                pos.price_open + max(self.be_lock, spread)
+                pos.price_open + max(_be_lock, spread)
                 if pos.type == OrderType.BUY
-                else pos.price_open - max(self.be_lock, spread)
+                else pos.price_open - max(_be_lock, spread)
             )
             # FORENSIC-LANE-BROKER: fixed round(x,2) destroyed FX stops
             # (an EURUSD SL at 1.08500 became 1.09). Align to the symbol's
@@ -3819,7 +4037,7 @@ class OrderLifecycleManager:
             # broker modifications + duplicate notifications).
             if self.get_protection_state(ticket).was_sl_modified:
                 valid_stop = False
-            if valid_stop and self._should_modify_sl(ticket, target_sl):
+            if valid_stop and self._should_modify_sl(ticket, target_sl, symbol_info):
                 success = self.adapter.modify_position(
                     ticket=ticket, stop_loss=target_sl, take_profit=pos.tp
                 )
@@ -3879,7 +4097,7 @@ class OrderLifecycleManager:
             # Monotonic safety floor (BUG-085): never loosen protection even on
             # a rule-driven NORMAL_TRAIL verdict.
             valid_stop = valid_stop and self.is_sl_improvement(pos, target_sl)
-            if valid_stop and self._should_modify_sl(ticket, target_sl):
+            if valid_stop and self._should_modify_sl(ticket, target_sl, symbol_info):
                 old_sl_val = pos.sl
                 success = self.adapter.modify_position(
                     ticket=ticket, stop_loss=target_sl, take_profit=pos.tp
@@ -4411,6 +4629,11 @@ class OrderLifecycleManager:
 
             if pos.volume != old_vol:
                 if pos.volume < old_vol:
+                    # SECTION 10 (S10-4): a broker-side volume reduction IS a
+                    # partial close (manual or external). Mark the ticket so
+                    # the engine's own S32 scale-out cannot stack ANOTHER
+                    # partial close on the remainder.
+                    self._partial_closed_tickets[ticket] = True
                     closed_lots = round(old_vol - pos.volume, 2)
                     price_delta = (
                         (price_current - pos.price_open)
@@ -4590,8 +4813,22 @@ class OrderLifecycleManager:
             # Recovery structures (owned by the ledger; dropped below)
             self._closed_tickets,
             self._exit_pending_final_reason,
+            # SECTION 10 (S10-8): these were never released — unbounded growth
+            # per closed ticket AND stale-state contamination on MT5 ticket-id
+            # reuse (a reused ticket inherited close_requested/was_sl flags).
+            self._order_message_ids,
+            self._entry_setup_snapshots,
         ):
             tracker.pop(ticket, None)
+        # SECTION 10 (S10-8): the protection ledger deliberately sat OUTSIDE the
+        # cleanup bundle with no other drop() caller — entries accumulated for
+        # the process life and a reused ticket id inherited close_requested /
+        # was_sl_modified / peak_win_usd from the dead ticket (protection for
+        # the new position could be silently suppressed). Release it here.
+        try:
+            self._protection_ledger.drop(ticket)
+        except Exception:
+            pass
         # P0 seam S5: one atomic teardown for the whole canonical record —
         # replaces the per-field pops above and eliminates partial-cleanup drift.
         self._states.remove(ticket)

@@ -299,10 +299,18 @@ class TestGrokConfig:
         assert state == "CONFIGURED"
 
     def test_mandate_f_surface_defaults(self) -> None:
+        # Owner directive 2026-12-24: current official Grok docs specify the
+        # global host api.grok.com (OpenAI-compatible base /v1, Responses
+        # endpoint /responses). Expectations updated by explicit owner
+        # instruction; base URL and model remain configurable.
         cfg = GrokConfig()
-        assert cfg.api_base_url == "https://api.x.ai/v1"
-        assert cfg.responses_path == "/v1/responses"
+        assert cfg.api_base_url == "https://api.grok.com/v1"
+        assert cfg.responses_path == "/responses"
         assert cfg.api_key_source == "env:XAI_API_KEY"
+        assert (
+            cfg.api_base_url.rstrip("/") + cfg.responses_path
+            == "https://api.grok.com/v1/responses"
+        )
 
 
 # ---------------------------------------------------------------------------

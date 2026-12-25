@@ -160,6 +160,9 @@ class SetupDetector:
             q = min(1.0, q * 1.15)
         if q < self.min_quality:
             return None
+        # SECTION 05 (S5-12) - DECLARED TIE-BREAK: mixed-sign sweep inputs
+        # resolve to BUY (>=0 wins); a pure-SELL verdict requires BOTH
+        # inputs negative. Pinned in test_section5_feature_formulas.
         direction = "BUY" if sweep >= 0 or bare_sweep >= 0 else "SELL"
         return SetupDetection(
             setup_id=_make_id("LIQUIDITY_SWEEP", row, ts),
@@ -574,6 +577,7 @@ class SetupDetector:
         )
         if q < self.min_quality:
             return None
+        # SECTION 05 (S5-12): zero/positive sweep flag resolves to BUY.
         direction = "BUY" if sweep >= 0 else "SELL"
         return SetupDetection(
             setup_id=_make_id("NY_OPEN_SWEEP", row, ts),

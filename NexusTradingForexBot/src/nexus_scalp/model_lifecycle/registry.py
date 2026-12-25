@@ -302,9 +302,13 @@ class ModelLifecycleRegistry:
         fails closed at boot — the fingerprint on disk will not match any row.
         """
         out: dict[str, Any] = {"ok": True, "reason": "NO_SUPERSESSION_NEEDED"}
-        if not self.audit_repo._is_sqlite:
-            out["reason"] = "NOT_SQLITE"
-            return out
+        # SECTION 06 (S6-5): provider-portable (PG-TRUST-ANCHOR-001 class) —
+        # the old `not _is_sqlite: return NOT_SQLITE` guard made the BUG-271
+        # supersession inert on pooled providers, reintroducing the
+        # boot-refusal loop after a governed retrain. The reads/writes below
+        # go through adapters.database.provider_store (all providers); a
+        # provider that rejects the statement still fails observably via
+        # QUEUE_FAILED, never silently.
         new_fp = str(new_fingerprint or "").strip().lower()
         if not new_fp:
             return {"ok": False, "reason": "EMPTY_FINGERPRINT"}
@@ -459,8 +463,7 @@ class ModelLifecycleRegistry:
     def summary(self) -> dict[str, Any]:
         """Counts by status for the dashboard."""
         out: dict[str, Any] = {"available": False, "by_status": {}}
-        if not self.audit_repo._is_sqlite:
-            return out
+        # SECTION 06 (S6-5): provider-portable summary (was SQLite-only).
         rows = query_rows(
             self.audit_repo,
             "SELECT lifecycle_status, COUNT(*) AS c FROM experience_model_registry "

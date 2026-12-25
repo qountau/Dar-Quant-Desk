@@ -126,6 +126,43 @@ def _declared_digest(
     return None
 
 
+def verify_declarations_binding(model_path: Path | str) -> tuple[bool, str]:
+    """S6-9: when the declaring record binds its DECLARATION fields
+    (optional ``declarations_sha256`` = sha256 of canonical JSON of
+    {symbol, timeframe, asset_class}), verify that binding. Absent field =
+    UNBOUND_DECLARATION (legacy; allowed, but never claimed as verified).
+    Returns (ok, reason). A mismatch is a tamper signal: declarations were
+    edited after the producer signed them."""
+    p = Path(model_path)
+    for name in _INTEGRITY_SOURCES:
+        rec_path = p.parent / name
+        if not rec_path.exists():
+            continue
+        try:
+            record = json.loads(rec_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(record, dict) or not record.get("declarations_sha256"):
+            continue
+        import hashlib as _hl
+
+        decl = {
+            "symbol": record.get("symbol"),
+            "timeframe": record.get("timeframe"),
+            "asset_class": record.get("asset_class"),
+        }
+        canon = json.dumps(decl, sort_keys=True, separators=(",", ":"))
+        actual = _hl.sha256(canon.encode("utf-8")).hexdigest()
+        expected = str(record.get("declarations_sha256")).lower()
+        if actual != expected:
+            return False, (
+                f"declarations_sha256 mismatch in {name}: declaration fields "
+                "edited after producer binding (tamper signal)"
+            )
+        return True, f"declarations bound and verified ({name})"
+    return True, "UNBOUND_DECLARATION (legacy record without declarations_sha256)"
+
+
 def verify_artifact_integrity(
     model_path: Path | str,
     *,

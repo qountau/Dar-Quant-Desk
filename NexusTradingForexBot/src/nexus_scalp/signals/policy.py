@@ -32,6 +32,9 @@ from nexus_scalp.signals.rule_matrix import RuleMatrixEngine
 
 logger = get_logger("nexus_scalp.signals.policy")
 
+#: SECTION 07 (S7-3): declared ML scalp strategy version (governance ref).
+POLICY_STRATEGY_VERSION = "scalp_ml_policy_v1"
+
 # =============================================================================
 # MODULE B INVARIANTS (mirrored in execution/order_manager.py)
 # =============================================================================
@@ -248,9 +251,17 @@ class SignalPolicy:
         force_log: bool = False,
         order_manager: Any = None,
         completed_bars: list[Any] | None = None,
+        broker_spec: Any = None,
     ) -> TradeProposal:
         """
         Evaluates conditions at maximum live speed (50ms hot path) and outputs a sized TradeProposal.
+
+        ``broker_spec`` (SECTION 05, S5-1): the per-instrument contract spec
+        (``symbol_context.BrokerSpec`` — point / digits). Price quantization,
+        pending-entry offsets and spread handling are derived from it so
+        stops/targets/spread respect the instrument's contract specification
+        (5-digit FX, 3-digit JPY, 2-digit gold, crypto). When unset (replay,
+        smoke, tests), the legacy gold-scale constants apply unchanged.
         """
         # =================================================================
         # RUNTIME RESILIENCE (Agent-7 failure injection): a degraded
@@ -294,6 +305,38 @@ class SignalPolicy:
                 decision_stage="INFERENCE_DEGRADED",
                 execution_id=execution_id,
             )
+        # SECTION 05 (S5-1): per-instrument price law. ``digits`` quantizes
+        # every price we emit; ``point`` scales the fixed pending-entry
+        # offsets. Both come from the broker spec — NEVER guessed. With no
+        # spec (replay/smoke/tests) the legacy gold-scale constants remain in
+        # force byte-identically (round(x, 2), 0.15 / 0.12 offsets).
+        _spec_dp: int | None = None
+        _spec_point: float | None = None
+        if broker_spec is not None and str(getattr(broker_spec, "source", "UNSET")) != "UNSET":
+            try:
+                _d = int(getattr(broker_spec, "digits", 0))
+                if 0 <= _d <= 8:
+                    _spec_dp = _d
+            except Exception:
+                _spec_dp = None
+            try:
+                _p = float(getattr(broker_spec, "point", 0.0) or 0.0)
+                if _p > 0.0:
+                    _spec_point = _p
+            except Exception:
+                _spec_point = None
+
+        def _qprice(price: float) -> float:
+            """Quantize a price to the instrument's digits (legacy dp=2)."""
+            return round(price, _spec_dp) if _spec_dp is not None else round(price, 2)
+
+        _off_pullback = 15.0 * _spec_point if _spec_point is not None else 0.15
+        _off_stop = 12.0 * _spec_point if _spec_point is not None else 0.12
+        # S5-2 (policy layer): the ATR floor/fallback below are 50/150
+        # points on 2-digit gold — scale with the instrument point.
+        _min_atr = 50.0 * _spec_point if _spec_point is not None else 0.50
+        _atr_fb = 150.0 * _spec_point if _spec_point is not None else 1.50
+
         guardian_proposal = self._evaluate_guardian_gate(regime_state, current_tick, execution_id)
         if guardian_proposal is not None:
             return guardian_proposal
@@ -351,8 +394,12 @@ class SignalPolicy:
         expected_symbol, expected_magic = self._expected_live_ticket_identity(current_tick)
 
         raw_atr = getattr(feature_vector, "atr_m1", 1.50)
-        atr = max(self._sanitize_float(raw_atr, 1.50), 0.50)
-        current_spread = round(max(0.0, current_tick.ask - current_tick.bid), 2)
+        atr = max(self._sanitize_float(raw_atr, _atr_fb), _min_atr)
+        # SECTION 05 (S5-1): spread stays FULL PRECISION. The old
+        # round(..., 2) mapped every sub-0.005 spread (all 5-digit FX) to
+        # 0.00, silently vacating the spread gates below (a zero spread can
+        # never exceed a ratio cap).
+        current_spread = max(0.0, float(current_tick.ask) - float(current_tick.bid))
 
         regime_type = regime_state.regime_type if regime_state else None
         regime_str = regime_type.value if regime_type else "UNKNOWN"
@@ -663,8 +710,8 @@ class SignalPolicy:
                 structural_level_sl = (
                     max(cand_sl_levels) if cand_sl_levels else (cand_entry_price - atr)
                 )
-                cand_stop_loss = round(
-                    structural_level_sl - (atr * self.algo_config.atr_sl_buffer_multiplier), 2
+                cand_stop_loss = _qprice(
+                    structural_level_sl - (atr * self.algo_config.atr_sl_buffer_multiplier)
                 )
 
                 cand_tp_levels = [
@@ -672,8 +719,8 @@ class SignalPolicy:
                     for v in (swing_high_reconstructed, span_b)
                     if is_numeric(v) and v > cand_entry_price
                 ]
-                cand_take_profit = round(
-                    max(cand_tp_levels) if cand_tp_levels else (cand_entry_price + atr * 2.0), 2
+                cand_take_profit = _qprice(
+                    max(cand_tp_levels) if cand_tp_levels else (cand_entry_price + atr * 2.0)
                 )
             else:
                 cand_sl_levels = [
@@ -684,8 +731,8 @@ class SignalPolicy:
                 structural_level_sl = (
                     min(cand_sl_levels) if cand_sl_levels else (cand_entry_price + atr)
                 )
-                cand_stop_loss = round(
-                    structural_level_sl + (atr * self.algo_config.atr_sl_buffer_multiplier), 2
+                cand_stop_loss = _qprice(
+                    structural_level_sl + (atr * self.algo_config.atr_sl_buffer_multiplier)
                 )
 
                 cand_tp_levels = [
@@ -693,8 +740,8 @@ class SignalPolicy:
                     for v in (swing_low_reconstructed, span_b)
                     if is_numeric(v) and 0.0 < v < cand_entry_price
                 ]
-                cand_take_profit = round(
-                    min(cand_tp_levels) if cand_tp_levels else (cand_entry_price - atr * 2.0), 2
+                cand_take_profit = _qprice(
+                    min(cand_tp_levels) if cand_tp_levels else (cand_entry_price - atr * 2.0)
                 )
 
             # Ensure take_profit satisfies at least the minimum allowed RR to guarantee reward > risk
@@ -709,9 +756,9 @@ class SignalPolicy:
             min_required_tp_dist = risk_amount * active_tp_rr
             if is_buy_cand:
                 if cand_take_profit < cand_entry_price + min_required_tp_dist:
-                    cand_take_profit = round(cand_entry_price + min_required_tp_dist, 2)
+                    cand_take_profit = _qprice(cand_entry_price + min_required_tp_dist)
             elif cand_take_profit > cand_entry_price - min_required_tp_dist:
-                cand_take_profit = round(cand_entry_price - min_required_tp_dist, 2)
+                cand_take_profit = _qprice(cand_entry_price - min_required_tp_dist)
 
             reward_amount = abs(cand_take_profit - cand_entry_price)
             cand_actual_rr = round(reward_amount / risk_amount, 2)
@@ -986,7 +1033,7 @@ class SignalPolicy:
                 # saw (ask-bid, USD). Observability only — never a decision
                 # input (INV-018); the audit row persists it for the
                 # counterfactual engine's spread stratification.
-                "spread_usd": float(current_spread),
+                "spread_usd": float(round(current_spread, 6)),
                 # BUG-249 gate evidence (INV-018): ATR-normalized spread.
                 "spread_atr_ratio": float(round(spread_atr_ratio, 4)),
                 "max_spread_atr_ratio": float(self.max_spread_atr_ratio),
@@ -1141,13 +1188,13 @@ class SignalPolicy:
                 )
             elif stat_arb_bullish and is_range_market:
                 proposed_action = ActionType.BUY_LIMIT
-                target_entry_price = min(tenkan, round(current_tick.ask - 0.15, 2))
+                target_entry_price = min(tenkan, _qprice(current_tick.ask - _off_pullback))
                 reason_code = f"STAT_ARB_MEAN_REVERSION_BUY_LIMIT (Z: {z_score:+.2f})"
             elif feature_vector.fvg_bullish_active or (
                 exec_type == RecommendedExecutionType.PASSIVE_LIMIT and not high_velocity_momentum
             ):
                 proposed_action = ActionType.BUY_LIMIT
-                target_entry_price = min(tenkan, round(current_tick.ask - 0.15, 2))
+                target_entry_price = min(tenkan, _qprice(current_tick.ask - _off_pullback))
                 reason_code = "ICT_FVG_PULLBACK_BUY_LIMIT"
             elif feature_vector.broke_previous_high or high_velocity_momentum:
                 proposed_action = (
@@ -1156,7 +1203,7 @@ class SignalPolicy:
                 target_entry_price = (
                     current_tick.ask
                     if high_velocity_momentum
-                    else round(current_tick.ask + 0.12, 2)
+                    else _qprice(current_tick.ask + _off_stop)
                 )
                 reason_code = (
                     "HFT_VELOCITY_BUY_MARKET"
@@ -1189,13 +1236,13 @@ class SignalPolicy:
                 )
             elif stat_arb_bearish and is_range_market:
                 proposed_action = ActionType.SELL_LIMIT
-                target_entry_price = max(tenkan, round(current_tick.bid + 0.15, 2))
+                target_entry_price = max(tenkan, _qprice(current_tick.bid + _off_pullback))
                 reason_code = f"STAT_ARB_MEAN_REVERSION_SELL_LIMIT (Z: {z_score:+.2f})"
             elif feature_vector.fvg_bearish_active or (
                 exec_type == RecommendedExecutionType.PASSIVE_LIMIT and not high_velocity_momentum
             ):
                 proposed_action = ActionType.SELL_LIMIT
-                target_entry_price = max(tenkan, round(current_tick.bid + 0.15, 2))
+                target_entry_price = max(tenkan, _qprice(current_tick.bid + _off_pullback))
                 reason_code = "ICT_FVG_PULLBACK_SELL_LIMIT"
             elif feature_vector.broke_previous_low or high_velocity_momentum:
                 proposed_action = (
@@ -1204,7 +1251,7 @@ class SignalPolicy:
                 target_entry_price = (
                     current_tick.bid
                     if high_velocity_momentum
-                    else round(current_tick.bid - 0.12, 2)
+                    else _qprice(current_tick.bid - _off_stop)
                 )
                 reason_code = (
                     "HFT_VELOCITY_SELL_MARKET"
@@ -1376,14 +1423,14 @@ class SignalPolicy:
             if "BUY" in proposed_action.value and (
                 stop_loss is None or stop_loss >= target_entry_price
             ):
-                stop_loss = round(
-                    target_entry_price - (atr * self.algo_config.atr_sl_buffer_multiplier), 2
+                stop_loss = _qprice(
+                    target_entry_price - (atr * self.algo_config.atr_sl_buffer_multiplier)
                 )
             elif "SELL" in proposed_action.value and (
                 stop_loss is None or stop_loss <= target_entry_price
             ):
-                stop_loss = round(
-                    target_entry_price + (atr * self.algo_config.atr_sl_buffer_multiplier), 2
+                stop_loss = _qprice(
+                    target_entry_price + (atr * self.algo_config.atr_sl_buffer_multiplier)
                 )
 
             actual_rr = cand_actual_rr
@@ -1400,9 +1447,9 @@ class SignalPolicy:
             min_required_tp_dist = risk_amount * active_tp_rr
             if "BUY" in proposed_action.value:
                 if take_profit < target_entry_price + min_required_tp_dist:
-                    take_profit = round(target_entry_price + min_required_tp_dist, 2)
+                    take_profit = _qprice(target_entry_price + min_required_tp_dist)
             elif take_profit > target_entry_price - min_required_tp_dist:
-                take_profit = round(target_entry_price - min_required_tp_dist, 2)
+                take_profit = _qprice(target_entry_price - min_required_tp_dist)
 
             reward_amount = abs(take_profit - target_entry_price)
             actual_rr = round(reward_amount / risk_amount, 2)
@@ -1424,7 +1471,7 @@ class SignalPolicy:
                 # TASK-AUDREV-C3 gate (b): session-percentile spread gate.
                 decision_stage = "SPREAD_SESSION_PCT_GATE"
                 final_proposal = build_nt(
-                    f"SPREAD_SESSION_PCT_EXCEEDED ({current_spread:.2f} > "
+                    f"SPREAD_SESSION_PCT_EXCEEDED ({current_spread:.6g} > "
                     f"P{self.spread_session_percentile:.0f} {spread_session_pct_value:.2f})",
                     blocked_by_filter="SPREAD_SESSION_PCT",
                 )
@@ -1455,7 +1502,7 @@ class SignalPolicy:
                     "min_rr": float(active_min_rr),
                     "confidence_source": confidence_source,
                     # CHG-0043 decision-evidence spread stamp (see build_nt).
-                    "spread_usd": float(current_spread),
+                    "spread_usd": float(round(current_spread, 6)),
                     # BUG-249 gate evidence (INV-018): ATR-normalized spread.
                     "spread_atr_ratio": float(round(spread_atr_ratio, 4)),
                     "max_spread_atr_ratio": float(self.max_spread_atr_ratio),
@@ -1510,6 +1557,16 @@ class SignalPolicy:
                     smc_score=float(confidence),
                     confidence_before_filters=float(confidence_before_filters),
                     confidence_after_filters=float(confidence),
+                    # SECTION 07 (S7-3): signal identity + the exact gate
+                    # inputs consumed (real values in scope, never synthetic).
+                    **self._signal_identity(current_tick.symbol),
+                    supporting_features={
+                        "atr": float(atr),
+                        "spread_usd": float(current_spread),
+                        "tp_distance_usd": float(tp_distance) if tp_distance > 0.0 else None,
+                        "htf_score": float(trend_strength),
+                        "regime": regime_str,
+                    },
                 )
 
         # PHASE 13 forensic trace: one log line per evaluation carrying the
@@ -1612,7 +1669,7 @@ class SignalPolicy:
                 else ("RANGE/CHOP" if is_range_market else "TRENDING"),
                 z_score=f"{z_score:+.2f}",
                 ofi=f"{ofi:+.2f}",
-                spread=f"${current_spread:.2f}",
+                spread=f"${current_spread:.6g}",
                 gold_move=f"${disp:+.2f}",
                 ai_buy=f"{prob_buy * 100:.1f}%",
                 ai_sell=f"{prob_sell * 100:.1f}%",
@@ -1810,6 +1867,13 @@ class SignalPolicy:
                 smc_score=sweep_conf,
                 confidence_before_filters=sweep_conf,
                 confidence_after_filters=sweep_conf,
+                **self._signal_identity(current_tick.symbol),
+                supporting_features={
+                    "atr": float(atr),
+                    "htf_score": float(trend_strength),
+                    "regime": regime_str,
+                    "decision_path": "TICK_SWEEP",
+                },
             )
         return None
 
@@ -1918,6 +1982,13 @@ class SignalPolicy:
                 smc_score=float(confidence),
                 confidence_before_filters=float(confidence_before_filters),
                 confidence_after_filters=float(confidence),
+                **self._signal_identity(current_tick.symbol),
+                supporting_features={
+                    "atr": float(atr),
+                    "htf_score": float(trend_strength),
+                    "regime": regime_str,
+                    "decision_path": "PREDICTIVE_LIMIT",
+                },
                 # EXPLAINABILITY CONTRACT (2026-09-03, counterfactual
                 # forensic): the predictive-limit path replaces the model
                 # confidence gate with a STRUCTURAL gate. The audit row must
@@ -2290,17 +2361,26 @@ class SignalPolicy:
         current_tick: TickData,
         execution_id: str,
     ) -> TradeProposal | None:
-        """OPERATOR RULING gate (2026-09-09): XAUUSD-only until multi-symbol
-        is approved (user directive in the wave-3 exit-behavior brief).
+        """Active-universe admission gate.
 
-        The C4 unlock made live-ticket matching symbol-aware; this gate is the
-        operator-facing whitelist deciding which tick symbols may reach the
-        candidate path AT ALL. `enabled_symbols` defaults fail-closed to
-        ["XAUUSD"]; re-enable others via execution.enabled_symbols. Additive
-        reason code SYMBOL_NOT_ENABLED (never reuses an existing string).
+        SECTION 07 (S7-1): the 2026-09-09 "XAUUSD-only" operator ruling is
+        SUPERSEDED (master mandate D; `test_symbol_whitelist_w3.py` records
+        the reversal). The authoritative universe is the GOVERNED broker
+        catalogue (`scanner_integration.govern_universe` syncs this list with
+        canonicals + broker spellings); `enabled_symbols` keeps a fail-safe
+        default of ["XAUUSD"] ONLY for an unresolved universe (a bare policy
+        with no discovery behind it).
+
+        Matching is fold-aware (`symbols_match`: case + broker suffix +
+        aliases) — the SAME contract as the model-symbol gate beside it, so
+        an admitted instrument can never lose its compatible model signal to
+        an exact-string mismatch. Rejection keeps the additive reason code
+        SYMBOL_NOT_ENABLED (never reuses an existing string).
         """
-        tick_symbol = str(getattr(current_tick, "symbol", "") or "").upper()
-        if tick_symbol in self.enabled_symbols:
+        from nexus_scalp.application.live.feature_contract import symbols_match
+
+        tick_symbol = str(getattr(current_tick, "symbol", "") or "")
+        if any(symbols_match(tick_symbol, s) for s in self.enabled_symbols):
             return None
         return TradeProposal(
             request_id=str(uuid.uuid4()),
@@ -2331,7 +2411,7 @@ class SignalPolicy:
             confidence_before_filters=0.0,
             confidence_after_filters=0.0,
             risk_checks={
-                "spread_usd": float(round(max(0.0, current_tick.ask - current_tick.bid), 2)),
+                "spread_usd": float(round(max(0.0, current_tick.ask - current_tick.bid), 6)),
                 "geometry_unavailable_before_gate": True,
                 "confidence_source": "PRE_MODEL_SYMBOL_GATE",
                 "enabled_symbols": list(self.enabled_symbols),
@@ -2402,7 +2482,7 @@ class SignalPolicy:
                 risk_checks={
                     # pre-model block: quoting state IS known even though the
                     # model never ran (spread observable without inference).
-                    "spread_usd": float(round(max(0.0, current_tick.ask - current_tick.bid), 2)),
+                    "spread_usd": float(round(max(0.0, current_tick.ask - current_tick.bid), 6)),
                     "geometry_unavailable_before_gate": True,
                     "confidence_source": "PRE_MODEL_GUARDIAN",
                 },
@@ -2548,6 +2628,14 @@ class SignalPolicy:
                 decision_stage="AI_REVERSAL_GATE",
                 confidence_before_filters=confidence,
                 confidence_after_filters=confidence,
+                **self._signal_identity(current_tick.symbol),
+                supporting_features={
+                    "decision_path": "AI_REVERSAL",
+                    "atr": float(atr),
+                    "regime": regime_str,
+                    "prob_buy": float(prob_buy),
+                    "prob_sell": float(prob_sell),
+                },
             )
 
         return None
@@ -2762,6 +2850,23 @@ class SignalPolicy:
     # directional confidence. The gate now measures the leading trained-
     # class probability normalized over BUY+SELL+NO_TRADE. O(1), no I/O.
     # ------------------------------------------------------------------
+    def _signal_identity(self, symbol: str) -> dict[str, Any]:
+        """SECTION 07 (S7-3): real signal identity for ML-path proposals.
+
+        Values are declared code identity + the deterministic symbol taxonomy
+        (None = unknown, never a guessed class). The MODEL artifact identity
+        is not duplicated here — it rides execution_id + experience provenance
+        + EXEC_TRACE (INV-018).
+        """
+        from nexus_scalp.domain.instrument_taxonomy import classify_asset_class
+
+        return {
+            "asset_class": classify_asset_class(symbol),
+            "strategy_id": "scalp_ml_policy",
+            "strategy_version": POLICY_STRATEGY_VERSION,
+            "timeframe": "M1",
+        }
+
     def _calibrated(self, probs: list[float]) -> list[float]:
         """Temperature-scale the head before ANY gate looks at it.
 
@@ -2787,13 +2892,58 @@ class SignalPolicy:
         return [float(value) for value in scaled]
 
     def _calibration_temperature(self) -> float | None:
+        """Cached temperature; re-read after invalidate_calibration_cache().
+
+        SECTION 06 (S6-2): the read binds the fit to the SERVING artifact.
+        A calibration that declares ``artifact_fingerprint`` applies only to
+        that artifact — after a hot-swap/retrain the stale curve is refused
+        (fail-open 'no calibration', logged), never silently re-applied.
+        Legacy artifacts without a binding keep the historical behavior.
+        """
         cached = self._calibration_cache
         if cached is not _CALIBRATION_UNSET:
             return cached if isinstance(cached, float) else None
         artifact = read_artifact(artifacts_root() / "calibration.json")
         temperature: float | None = float(artifact["temperature"]) if artifact else None
+        if artifact and temperature is not None:
+            declared = str(artifact.get("artifact_fingerprint") or "").strip().lower()
+            if declared:
+                serving = self._serving_fingerprint()
+                if serving and declared != serving:
+                    logger.warning(
+                        "[CALIBRATION] event=STALE_CALIBRATION_REFUSED "
+                        "declared=%s serving=%s (fit is for another artifact; "
+                        "applying no calibration)",
+                        declared,
+                        serving,
+                    )
+                    temperature = None
+            else:
+                logger.info(
+                    "[CALIBRATION] event=UNBOUND_CALIBRATION_APPLIED "
+                    "(legacy artifact declares no artifact_fingerprint)"
+                )
         self._calibration_cache = temperature if temperature is not None else None
         return temperature
+
+    def _serving_fingerprint(self) -> str:
+        """Serving artifact fingerprint via the engine identity hook ('' when
+        no hook is bound — unit fixtures run unbound by design)."""
+        fn = getattr(self, "model_identity_fn", None)
+        if not callable(fn):
+            return ""
+        try:
+            ident = fn()
+            return str(ident[2] or "").strip().lower()
+        except Exception:
+            return ""
+
+    def invalidate_calibration_cache(self) -> None:
+        """SECTION 06 (S6-2): drop the cached temperature so the next gate
+        re-reads and re-binds the calibration artifact. The model swap/persist
+        seams (hot-swap, collapse recovery, governed retrain) call this when
+        the serving artifact changes."""
+        self._calibration_cache = _CALIBRATION_UNSET
 
     def _directional_confidence(self, probs: list[float]) -> tuple[float, str]:
         """Return (confidence, source) under trained-class semantics.

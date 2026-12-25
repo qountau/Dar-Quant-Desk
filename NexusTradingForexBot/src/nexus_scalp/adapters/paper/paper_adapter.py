@@ -41,6 +41,7 @@ from nexus_scalp.adapters.mt5.providers import (
     SymbolSnapshot,
     TickHistorySnapshot,
     build_position_snapshot,
+    resolve_symbol_from_catalog,
 )
 from nexus_scalp.adapters.paper.replay_source import ReplayDataUnavailableError
 from nexus_scalp.domain.enums import OrderType
@@ -308,6 +309,16 @@ class PaperMT5Adapter(IMT5Port):
     # ------------------------------------------------------------------
     # Instrument conventions
     # ------------------------------------------------------------------
+
+    @staticmethod
+    @staticmethod
+    def _quote_currency(symbol: str) -> str:
+        """SECTION 08 (S08-3): PAPER quote-currency parse (FX profit currency =
+        quote). Unknown shapes return "" (legacy same-currency semantics)."""
+        core = "".join(ch for ch in str(symbol).upper() if ch.isalpha())
+        if len(core) == 6:
+            return core[3:6]
+        return ""
 
     @staticmethod
     def _symbol_is_metal(symbol: str) -> bool:
@@ -885,6 +896,41 @@ class PaperMT5Adapter(IMT5Port):
         snap.pending_orders_count = 0
         return snap
 
+    def get_symbol_catalog(self) -> list[Any]:
+        """PAPER universe rows (SECTION 02, D3).
+
+        PAPER, NOT A BROKER LISTING: this catalogue contains the symbols this
+        simulation adapter was seeded with and has since served. It is never
+        proof of real market data and never a broker's catalogue.
+        """
+        names: list[str] = [self.symbol, *sorted(self._symbol_prices), *sorted(self._symbol_steps)]
+        rows: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        for name in names:
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            rows.append(
+                {
+                    "name": name,
+                    "description": "PAPER-SIMULATED instrument (not a broker listing)",
+                    "trade_mode": 1,
+                }
+            )
+        return rows
+
+    def _list_broker_symbols(self) -> list[Any]:
+        """Duck-typed alias for the scanner's catalogue probe (SECTION 02, D3)."""
+        return self.get_symbol_catalog()
+
+    def resolve_symbol(self, symbol: str) -> str | None:
+        """PAPER spelling from the simulated universe, else None (D3).
+
+        The shared resolution law — never invents a name outside the
+        simulated catalogue.
+        """
+        return resolve_symbol_from_catalog(self.get_symbol_catalog(), symbol)
+
     def get_symbol_snapshot(self, symbol: str) -> SymbolSnapshot:
         snap = SymbolSnapshot()
         snap.available = True
@@ -1111,6 +1157,7 @@ class PaperMT5Adapter(IMT5Port):
                 stops_level=10,
                 freeze_level=0,
                 trade_contract_size=100.0,
+                currency_profit="USD",
             )
         if self._symbol_is_jpy(symbol):
             return SymbolInfo(
@@ -1125,6 +1172,7 @@ class PaperMT5Adapter(IMT5Port):
                 stops_level=10,
                 freeze_level=0,
                 trade_contract_size=100000.0,
+                currency_profit="JPY",
             )
         return SymbolInfo(
             symbol=symbol,
@@ -1138,6 +1186,7 @@ class PaperMT5Adapter(IMT5Port):
             stops_level=10,
             freeze_level=0,
             trade_contract_size=100000.0,
+            currency_profit=(self._quote_currency(symbol) or ""),
         )
 
     # ------------------------------------------------------------------

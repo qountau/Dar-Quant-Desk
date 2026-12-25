@@ -74,8 +74,12 @@ def expected_calibration_error(
     bins: int = DEFAULT_BINS,
 ) -> float:
     """Top-label ECE: a weighted mean of |accuracy - confidence| per bin."""
-    probs = _normalize(_as_2d(probabilities))
-    truth = np.asarray(labels, dtype=int).reshape(-1)
+    # S6-7: hostile supervision is excluded here too (public entry point).
+    valid_probs, valid_truth = _valid_supervision(probabilities, labels)
+    if valid_probs is None:
+        return 0.0
+    probs = _normalize(valid_probs)
+    truth = valid_truth
     if probs.shape[0] != truth.shape[0] or probs.shape[0] == 0:
         return 0.0
     confidence = probs.max(axis=1)
@@ -117,6 +121,31 @@ def _nll_at(probabilities: np.ndarray, labels: np.ndarray, temperature: float) -
     return float(-np.mean(np.log(picked)))
 
 
+def _valid_supervision(
+    probabilities: Sequence[Sequence[float]] | np.ndarray,
+    labels: Sequence[int] | np.ndarray,
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """SECTION 06 (S6-7, C3-found): hostile supervision must fail SAFE.
+
+    Non-finite probability rows and out-of-range labels are EXCLUDED from any
+    fit/ECE computation; if nothing valid remains (or the shapes are broken),
+    the caller falls back to the identity contract (T=1.0 = "no calibration").
+    A crash here would take the decision path down with it — never allowed.
+    """
+    try:
+        probs = _as_2d(probabilities)
+        truth = np.asarray(labels, dtype=int).reshape(-1)
+    except (TypeError, ValueError):
+        return None, None
+    if probs.ndim != 2 or probs.shape[0] == 0 or probs.shape[0] != truth.shape[0]:
+        return None, None
+    n_classes = int(probs.shape[1])
+    ok = np.isfinite(probs).all(axis=1) & (truth >= 0) & (truth < n_classes)
+    if not bool(ok.any()):
+        return None, None
+    return probs[ok], truth[ok]
+
+
 def fit_temperature(
     probabilities: Sequence[Sequence[float]] | np.ndarray,
     labels: Sequence[int] | np.ndarray,
@@ -124,8 +153,11 @@ def fit_temperature(
     iterations: int = 60,
 ) -> float:
     """Golden-section search for the T minimising held-out NLL."""
-    probs = _normalize(_as_2d(probabilities))
-    truth = np.asarray(labels, dtype=int).reshape(-1)
+    valid_probs, valid_truth = _valid_supervision(probabilities, labels)
+    if valid_probs is None:
+        return 1.0
+    probs = _normalize(valid_probs)
+    truth = valid_truth
     if probs.shape[0] == 0 or probs.shape[0] != truth.shape[0]:
         return 1.0
 
@@ -148,7 +180,13 @@ def fit_temperature(
 
 @dataclass(frozen=True)
 class CalibrationArtifact:
-    """The persisted fit: what the runtime loads and what an auditor diffs."""
+    """The persisted fit: what the runtime loads and what an auditor diffs.
+
+    SECTION 06 (S6-2): ``artifact_fingerprint`` binds this fit to the ONE
+    model artifact it calibrates (sha256[:16], engine parity). Empty string =
+    legacy unbound artifact (applied as before, logged); a non-empty value is
+    enforced at read time — a stale curve is never applied to a new champion.
+    """
 
     temperature: float
     ece_before: float
@@ -156,6 +194,7 @@ class CalibrationArtifact:
     samples: int
     bins: int = DEFAULT_BINS
     generated_at: str = ""
+    artifact_fingerprint: str = ""
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -166,6 +205,7 @@ class CalibrationArtifact:
             "samples": self.samples,
             "bins": self.bins,
             "generated_at": self.generated_at or datetime.now(UTC).isoformat(timespec="seconds"),
+            "artifact_fingerprint": str(self.artifact_fingerprint or ""),
         }
 
 
@@ -173,9 +213,23 @@ def fit_artifact(
     probabilities: Sequence[Sequence[float]] | np.ndarray,
     labels: Sequence[int] | np.ndarray,
     bins: int = DEFAULT_BINS,
+    artifact_fingerprint: str = "",
 ) -> CalibrationArtifact:
-    probs = _normalize(_as_2d(probabilities))
-    truth = np.asarray(labels, dtype=int).reshape(-1)
+    # S6-7: only VALID supervision reaches the fit/ECE; garbage rows are
+    # excluded and `samples` counts what was actually usable (0 = nothing
+    # valid -> temperature 1.0 identity, never a fabricated curve).
+    valid_probs, valid_truth = _valid_supervision(probabilities, labels)
+    if valid_probs is None:
+        return CalibrationArtifact(
+            temperature=1.0,
+            ece_before=0.0,
+            ece_after=0.0,
+            samples=0,
+            bins=bins,
+            artifact_fingerprint=str(artifact_fingerprint or ""),
+        )
+    probs = _normalize(valid_probs)
+    truth = valid_truth
     temperature = fit_temperature(probs, truth)
     before = expected_calibration_error(probs, truth, bins)
     after = expected_calibration_error(apply_temperature(probs, temperature), truth, bins)
@@ -185,6 +239,7 @@ def fit_artifact(
         ece_after=after,
         samples=int(probs.shape[0]),
         bins=bins,
+        artifact_fingerprint=str(artifact_fingerprint or ""),
     )
 
 
@@ -224,6 +279,9 @@ def read_artifact(path: Path | str) -> dict[str, Any] | None:
         "ece_before": float(payload.get("ece_before", 0.0) or 0.0),
         "ece_after": float(payload.get("ece_after", 0.0) or 0.0),
         "samples": int(payload.get("samples", 0) or 0),
+        # SECTION 06 (S6-2): binding fingerprint when the artifact declares
+        # one; "" for legacy unbound artifacts (read side treats "" as unbound).
+        "artifact_fingerprint": str(payload.get("artifact_fingerprint", "") or ""),
     }
 
 

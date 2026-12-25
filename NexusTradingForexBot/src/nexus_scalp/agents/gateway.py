@@ -144,6 +144,23 @@ class TradingFloorGateway:
             )
         return self._adapter, None
 
+    def catalog_symbols(self) -> list[str]:
+        """Broker catalogue names via the port contract (SECTION 03, E9).
+
+        Returns [] when no catalogue is available — the caller must then use
+        a LABELLED fallback list, never present it as discovered.
+        """
+        adapter = self._adapter
+        if adapter is None:
+            return []
+        try:
+            from nexus_scalp.adapters.mt5.providers import symbol_row_name
+
+            rows = adapter.get_symbol_catalog()
+            return [n for n in (symbol_row_name(r) for r in (rows or [])) if n]
+        except Exception:
+            return []
+
     def bars(self, symbol: str, timeframe: str = "M5", count: int = 250) -> list[dict[str, Any]]:
         """Real bars from the adapter as plain dicts. [] when unavailable."""
         adapter, err = self.require()

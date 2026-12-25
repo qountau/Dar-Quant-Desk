@@ -118,10 +118,40 @@ class ProtectionEngine:
         #: ticket, cleared with the ticket's protection state).
         self._last_exit_plan: dict[int, Any] = {}
 
-    def _should_modify_sl(self, ticket: int, new_sl: float) -> bool:
+    def _effective_min_step(self, symbol_info: SymbolInfo | None) -> float:
+        """SECTION 10 (S10-5): the SL-modification step gate must respect the
+        instrument's price scale. `min_step` (0.20) is calibrated to 2-digit
+        XAUUSD; applied to 5-digit EURUSD it demanded a 2,000-pip improvement,
+        silently disabling trailing/tighten. Scaled: min(min_step, 100*point)
+        — XAUUSD (point 0.01) keeps 0.20 EXACTLY; EURUSD (point 0.00001) gets
+        0.001 (10 pips). Unknown spec -> legacy constant."""
+        step = float(self.om.min_step)
+        try:
+            point = float(getattr(symbol_info, "point", 0.0) or 0.0) if symbol_info else 0.0
+        except (TypeError, ValueError):
+            point = 0.0
+        if point > 0.0:
+            step = min(step, 100.0 * point)
+        return step
+
+    def _effective_be_lock(self, symbol_info: SymbolInfo | None) -> float:
+        """SECTION 10 (S10-5): breakeven lock offset, same scaling law as
+        _effective_min_step (gold keeps 0.25 exactly; EURUSD gets 0.001)."""
+        lock = float(self.om.be_lock)
+        try:
+            point = float(getattr(symbol_info, "point", 0.0) or 0.0) if symbol_info else 0.0
+        except (TypeError, ValueError):
+            point = 0.0
+        if point > 0.0:
+            lock = min(lock, 100.0 * point)
+        return lock
+
+    def _should_modify_sl(
+        self, ticket: int, new_sl: float, symbol_info: SymbolInfo | None = None
+    ) -> bool:
         """Determines if the proposed new stop loss step is significantly different from last sent modification."""
         last_sl = self.om._last_modify_sl.get(ticket, 0.0)
-        if abs(new_sl - last_sl) >= self.om.min_step:
+        if abs(new_sl - last_sl) >= self._effective_min_step(symbol_info):
             return True
         return False
 
@@ -618,7 +648,7 @@ class ProtectionEngine:
 
         if not self.om.is_sl_improvement(pos, candidate_sl):
             return False
-        if not self.om._should_modify_sl(pos.ticket, candidate_sl):
+        if not self.om._should_modify_sl(pos.ticket, candidate_sl, symbol_info):
             return False
 
         try:
@@ -993,7 +1023,15 @@ class ProtectionEngine:
             return False
 
         try:
-            distance = max(float(min_stop_gap), round(float(atr) * ATR_TRAILING_MULTIPLIER, 2))
+            # SECTION 10 (S10-5): the distance was rounded to 2 DECIMALS
+            # (XAUUSD convention) — on 5-digit FX the ATR component rounded to
+            # 0.0, collapsing the trail to the raw stop gap (stop-hug) or
+            # disabling it entirely. Round to the instrument's own digits.
+            _digits = self.om._resolve_price_digits(symbol_info)
+            distance = max(
+                float(min_stop_gap),
+                round(float(atr) * ATR_TRAILING_MULTIPLIER, _digits),
+            )
         except (TypeError, ValueError):
             logger.error("ATR trailing skipped: invalid ATR input", ticket=pos.ticket, atr=atr)
             return False
@@ -1015,7 +1053,7 @@ class ProtectionEngine:
             if gap < min_stop_gap:
                 return False
 
-        if not self.om._should_modify_sl(pos.ticket, target_sl):
+        if not self.om._should_modify_sl(pos.ticket, target_sl, symbol_info):
             return False
 
         old_sl = pos.sl

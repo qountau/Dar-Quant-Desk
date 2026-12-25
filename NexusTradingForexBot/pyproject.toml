@@ -133,6 +133,7 @@ ignore = [
 "main.py" = ["E402"]
 "src/nexus_scalp/web/server.py" = ["RUF006", "E402"]
 "src/nexus_scalp/gateway/server.py" = ["PLW0603"]
+"src/nexus_scalp/agents/executor_agent.py" = ["PLW0603"]
 "tests/unit/test_accounting_pnl_regression.py" = ["N801"]
 "tests/*" = [
     "PLR2004",

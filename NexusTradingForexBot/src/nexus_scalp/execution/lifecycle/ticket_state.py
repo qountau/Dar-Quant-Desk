@@ -47,6 +47,11 @@ class TicketState:
     last_price: float = 0.0
     # --- entry baseline (frozen at open) ----------------------------------
     entry_price: float = 0.0
+    #: SECTION 10 (S10-1): broker symbol this ticket belongs to — the
+    #: dead-ticket sweep must never compare tickets across instruments.
+    #: Frozen at bootstrap; "" means unknown (legacy records), treated
+    #: conservatively as the sweeping symbol.
+    entry_symbol: str = ""
     entry_sl: float = 0.0
     entry_tp: float = 0.0
     entry_direction: str = ""

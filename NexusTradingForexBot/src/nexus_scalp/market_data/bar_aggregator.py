@@ -28,6 +28,54 @@ _CANONICAL_TIMEFRAMES: frozenset[str] = frozenset(
 )
 
 
+def _same_instrument(a: str | None, b: str | None) -> bool:
+    """Bar-boundary instrument identity (SECTION 04, S4-1/S4-7).
+
+    The strict string guard rejected every broker suffix variant
+    (``BarAggregator[EURUSD] got 'EURUSDm'`` — owner boot
+    ``boot_83dccbdd3cff`` class) while multi-broker mandate §4 forbids
+    assuming identical symbol spellings between brokers. The identity law is
+    therefore the repo's alias/suffix fold (``feature_contract.symbols_match``
+    internals) with ONE extra strictness for the BAR BOUNDARY: a NUMERIC
+    suffix difference is ambiguous (``US30`` vs ``US300`` are different
+    markets) and is REJECTED. Foreign instruments remain fail-closed.
+    """
+    if a == b:
+        return True
+    # Digit-suffix ambiguity (S4-1): 'US30' vs 'US300' are DIFFERENT markets
+    # even though the alphabetic fold below equates them (_norm_symbol strips
+    # digits). If BOTH spellings carry a trailing digit run and the runs
+    # differ, identity is REJECTED — fail closed on ambiguity.
+    import re as _re
+
+    _da = _re.search(r"(\d+)$", str(a).upper())
+    _db = _re.search(r"(\d+)$", str(b).upper())
+    if _da and _db and _da.group(1) != _db.group(1):
+        return False
+    try:
+        from nexus_scalp.application.live.feature_contract import (
+            _SYMBOL_ALIASES,
+            _norm_symbol,
+        )
+    except Exception:  # never invent identity without the law
+        return False
+    na = _norm_symbol(a)
+    nb = _norm_symbol(b)
+    if not na or not nb:
+        return False
+    na = _SYMBOL_ALIASES.get(na, na)
+    nb = _SYMBOL_ALIASES.get(nb, nb)
+    if na == nb:
+        return True
+    if len(na) != len(nb):
+        shorter, longer = (na, nb) if len(na) < len(nb) else (nb, na)
+        if not longer.startswith(shorter):
+            return False
+        extra = longer[len(shorter) :]
+        return len(extra) <= 3 and extra.isalpha()
+    return False
+
+
 class BarData(BaseModel):
     """
     Immutable representation of an OHLC Bar.
@@ -180,8 +228,12 @@ class BarAggregator:
         # INTEGRITY GUARD 1 — symbol identity (fail closed).
         # A foreign-symbol tick must never contribute to this instrument's
         # bars (wrong-price contamination at 1e4 price-scale distance).
+        # SECTION 04 (S4-1): identity is the INSTRUMENT (alias/suffix fold,
+        # digits ambiguous = reject) — the broker may spell the same market
+        # "EURUSD" or "EURUSDm"; both are this instrument. Foreign symbols
+        # still raise with bar state left untouched.
         # ------------------------------------------------------------------
-        if str(tick.symbol) != self.symbol:
+        if not _same_instrument(str(tick.symbol), self.symbol):
             raise ValueError(
                 f"BarAggregator[{self.symbol}]: tick symbol mismatch "
                 f"(got '{tick.symbol}'); bar state left untouched"
@@ -305,6 +357,25 @@ class BarAggregator:
             self._current_bar_time = None
             self._last_accepted_ts = None
             return None
+
+        # SECTION 04 (S4-7): the reseed boundary carries the SAME identity law
+        # as process_tick — a foreign-instrument bar list must never become
+        # this instrument's history (the exact contamination class the tick
+        # guard exists for). Fail closed on the whole call: a mixed/foreign
+        # list is a caller bug, not something to silently filter.
+        foreign = [str(getattr(b, "symbol", "")) for b in completed_bars if not _same_instrument(str(getattr(b, "symbol", "")), self.symbol)]
+        if foreign:
+            raise ValueError(
+                f"BarAggregator[{self.symbol}]: reseed bar symbol mismatch "
+                f"(got '{foreign[0]}' x{len(foreign)}); history left untouched"
+            )
+        spelled = {str(getattr(b, "symbol", "")) for b in completed_bars}
+        if any(s != self.symbol for s in spelled):
+            logger.info(
+                "Reseed symbol spelling variance (same instrument)",
+                aggregator_symbol=self.symbol,
+                bar_spellings=sorted(spelled),
+            )
 
         # Deterministic dedupe + ascending order (never trust caller order).
         seen: set[datetime] = set()

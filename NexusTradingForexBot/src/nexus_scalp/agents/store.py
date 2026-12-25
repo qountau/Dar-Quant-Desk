@@ -122,6 +122,13 @@ class TradingFloorStore:
 
     def __init__(self, db_path: str | os.PathLike[str] | None = None):
         path = Path(db_path or os.environ.get("NEXUS_TRADING_FLOOR_DB") or _DEFAULT_DB)
+        # SECTION 13 (S13-3): distinguish fresh provisioning from an EXISTING
+        # database. A missing file/parent directory legitimately means "first
+        # run" (fresh-install bootstrap, bug298) — but per §13 it must be
+        # EXPLICIT, never silent: a deleted/lost DB file is indistinguishable
+        # from fresh install at this layer, so the provisioning is logged
+        # loudly and recorded as a durable event.
+        fresh_provision = not path.exists()
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
         self._lock = threading.Lock()
@@ -145,8 +152,19 @@ class TradingFloorStore:
                 except sqlite3.OperationalError:
                     pass  # column already present
             self._conn.commit()
+        if fresh_provision:
+            import logging as _logging
 
-    # ---- generic helpers -------------------------------------------------
+            _logging.getLogger("nexus_scalp.agents.store").warning(
+                "trading-floor DB provisioned NEW (path=%s) — no prior state "
+                "present; a lost/deleted file is indistinguishable from a "
+                "fresh install at this layer (S13-3 explicit signal)",
+                path,
+            )
+            try:
+                self.event("store", "db_provisioned", "NEW", str(path))
+            except Exception:
+                pass
     def execute(self, sql: str, params: tuple | list = ()) -> int:
         with self._lock:
             cur = self._conn.execute(sql, params)

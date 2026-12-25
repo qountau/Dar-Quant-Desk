@@ -22,6 +22,38 @@ from nexus_scalp.agents.contracts import (
     now_iso,
 )
 
+# SECTION 09 (S9-2): broker mutations around the OrderManager are FORBIDDEN
+# for agents (mandate: OrderManager is the single authority for broker
+# mutations). This module's own contract says "real broker execution is out
+# of scope" — the seam below ENFORCES it. With no authorizer installed the
+# broker-mutation branch fails CLOSED (the agent never touches the adapter's
+# write methods). A composition root that genuinely routes this agent through
+# the risk-approved OrderManager pipeline may install a callback with
+# ``set_broker_mutation_authorizer``; it is process-local and never configured
+# from request data. Mirrors gateway/server.set_mutation_authorizer.
+_broker_mutation_authorizer = None
+
+
+def set_broker_mutation_authorizer(authorizer) -> None:
+    """Install the trusted in-process broker-mutation decision callback.
+
+    The callback must return ``True`` only after the OrderManager/risk
+    pipeline has approved the EXACT operation. Passing ``None`` restores
+    fail-closed behavior (default).
+    """
+    global _broker_mutation_authorizer
+    _broker_mutation_authorizer = authorizer
+
+
+def _broker_mutation_authorized(setup: dict, mode: str) -> bool:
+    callback = _broker_mutation_authorizer
+    if callback is None:
+        return False
+    try:
+        return callback(setup, mode) is True
+    except Exception:
+        return False
+
 
 class ExecutorAgent:
     name = "executor"
@@ -136,6 +168,39 @@ class ExecutorAgent:
                 )
                 return error_envelope(
                     "LIVE_NOT_AUTHORIZED", "LIVE armed state invalid (fingerprint) — order blocked"
+                )
+            # SECTION 09 (S9-2): fail-closed broker-mutation gate — an agent
+            # may NEVER call broker mutation methods around OrderManager.
+            # Without an installed authorizer this branch is REJECTED before
+            # any adapter write method is touched.
+            if not _broker_mutation_authorized(setup, mode):
+                oid_r = self.store.execute(
+                    "INSERT INTO tf_orders(ts_utc, decision_id, symbol, side, volume,"
+                    " order_type, price, sl, tp, status, reason, source) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        now_iso(),
+                        decision_id,
+                        sym,
+                        side,
+                        float(volume),
+                        "MARKET",
+                        fill_price,
+                        sl,
+                        tp,
+                        "REJECTED",
+                        "broker mutation requires OrderManager-authorized callback",
+                        SOURCE_PAPER_SIM,
+                    ),
+                )
+                self.store.event(
+                    self.name, "execute", "REJECTED",
+                    "agent broker mutation refused (no OrderManager authorizer)",
+                )
+                return error_envelope(
+                    ErrorCodes.MT5_NOT_CONNECTED,
+                    "broker mutation blocked: agents may not write around OrderManager",
+                    extra={"order_id": oid_r},
                 )
             try:
                 from nexus_scalp.ports.mt5_port import OrderType

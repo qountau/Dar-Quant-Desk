@@ -299,7 +299,12 @@ def test_shadow_boundary_source_contains_no_mutation_downgrade() -> None:
     from nexus_scalp.application.live.decision_executor import DecisionExecutor
     from nexus_scalp.application.live_engine import LiveEngine
 
-    facade_src = inspect.getsource(LiveEngine._process_tick_pipeline)
+    # S4-8 moved the locked body into _process_tick_pipeline_locked; the
+    # delegation invariant is unchanged — inspect the real call site (either
+    # method may carry it across refactors, but exactly one must).
+    facade_src = inspect.getsource(LiveEngine._process_tick_pipeline) + inspect.getsource(
+        LiveEngine._process_tick_pipeline_locked
+    )
     assert "_decision_executor.execute_decision_stage(" in facade_src, (
         "LiveEngine tick pipeline must delegate the decision stage to DecisionExecutor"
     )

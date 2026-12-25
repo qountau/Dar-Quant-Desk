@@ -27,6 +27,7 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from nexus_scalp.configuration.runtime_config import live_yaml_projection_path
 from nexus_scalp.domain.enums import ActionType, ExecutionMode
 from nexus_scalp.domain.models import TickData
 from nexus_scalp.features.scalp_features import FEATURE_NAMES
@@ -3317,7 +3318,7 @@ def create_app(engine_ref: Any = None) -> FastAPI:
                 "runtime_applied": True,
             }
         # Engine offline: fall back to the bootstrap YAML (diagnostic only)
-        live_config_path = Path("configs/live.yaml")
+        live_config_path = live_yaml_projection_path()
         if not live_config_path.exists():
             live_config_path = Path("configs/base.yaml")
         with open(live_config_path, encoding="utf-8") as f:
@@ -3360,7 +3361,7 @@ def create_app(engine_ref: Any = None) -> FastAPI:
             }
         # live.yaml projection (compatibility/export; NOT authoritative)
         try:
-            live_path = Path("configs/live.yaml")
+            live_path = live_yaml_projection_path()
             if not live_path.exists():
                 live_path = Path("configs/base.yaml")
             # BUG-543: do NOT round-trip the file's own raw dict. An earlier
@@ -3393,7 +3394,7 @@ def create_app(engine_ref: Any = None) -> FastAPI:
             # BUG-545: same relative-path atomic write as POST /api/config —
             # the parent directory must exist before the swap, or os.replace
             # raises FileNotFoundError and the projection silently never lands.
-            live_path = Path("configs/live.yaml")
+            live_path = live_yaml_projection_path()
             live_path.parent.mkdir(parents=True, exist_ok=True)
             tmp = live_path.with_suffix(".yaml.tmp")
             with open(tmp, "w", encoding="utf-8") as f:

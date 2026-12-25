@@ -36,6 +36,7 @@ from fastapi import HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+from nexus_scalp.configuration.runtime_config import live_yaml_projection_path
 from nexus_scalp.database.maintenance_gate import engine_start_guard, migration_guard
 from nexus_scalp.observability.logging import get_logger
 from nexus_scalp.observability.task_spawner import spawn_named_task
@@ -360,7 +361,7 @@ def restore_masked_mt5_password(
     inbound = str(mt5.get("password") or "")
     if inbound and "*" not in inbound:
         return raw_data  # operator supplied a real credential — keep it
-    path = yaml_path or Path("configs/live.yaml")
+    path = yaml_path or live_yaml_projection_path()
     stored = ""
     try:
         if path.exists():
@@ -2383,7 +2384,7 @@ def register_diagnostics_state_routes(
             # too — no secret-shaped field ever reaches the browser.
             return mask_config_secrets(raw_data)
         # Engine offline: bootstrap YAML fallback (diagnostic only)
-        live_config_path = Path("configs/live.yaml")
+        live_config_path = live_yaml_projection_path()
         if not live_config_path.exists():
             live_config_path = Path("configs/base.yaml")
 
@@ -2398,7 +2399,7 @@ def register_diagnostics_state_routes(
     # POST /api/config
     @app.post("/api/config")
     def save_config(raw_config: dict[str, Any]) -> dict[str, Any]:
-        live_config_path = Path("configs/live.yaml")
+        live_config_path = live_yaml_projection_path()
 
         try:
             # BUG-080: telegram credentials NEVER persist to live.yaml (plaintext).
@@ -2585,7 +2586,7 @@ def register_diagnostics_state_routes(
         except Exception as exc:
             logger.warning("persistent store unreadable", exc_info=exc)
             last_error = "persistent store unreadable"
-        yaml_path = Path("configs/live.yaml")
+        yaml_path = live_yaml_projection_path()
         return {
             "success": True,
             "persistent_version": persistent_version,

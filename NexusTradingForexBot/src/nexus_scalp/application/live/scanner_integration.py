@@ -22,8 +22,8 @@ management of existing trades.
 
 from __future__ import annotations
 
+import asyncio
 import time
-from datetime import UTC
 from typing import Any
 
 from nexus_scalp.application.live.multi_scanner import MultiInstrumentScanner
@@ -69,7 +69,13 @@ def build_scanner(engine: Any, **kwargs: Any) -> MultiInstrumentScanner:
     return scanner
 
 
-def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, Any]:
+def govern_universe(
+    engine: Any,
+    scanner: MultiInstrumentScanner,
+    *,
+    scope: list[str] | None = None,
+    rep: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     """Resolve the ACTIVE universe from the broker catalogue.
 
     SECTION 1 (2026-12-22, master mandate D): the active universe is the
@@ -83,13 +89,25 @@ def govern_universe(engine: Any, scanner: MultiInstrumentScanner) -> dict[str, A
     established D-34 ticket-matching contract: canonicals + broker
     spellings) and injected into the policy symbol gate. Returns the
     discovery report plus the universe diff.
+
+    SECTION 03 (E1): ``scope`` lets a RE-govern pass the BOOT-TIME operator
+    scope explicitly (``scanner.allowlist``). Without it the scope falls back
+    to ``execution.enabled_symbols`` — correct at boot (they are the same
+    list) but WRONG after a previous govern wrote the full universe back
+    into that field (the universe would then gate itself and silently reject
+    every broker-added symbol). ``rep`` accepts an existing discovery report
+    so a caller that already refreshed the catalogue does not pay for a
+    second full probe.
     """
 
     from nexus_scalp.application.live.feature_contract import symbols_match
 
-    rep = scanner.discover()
+    rep = rep if rep is not None else scanner.discover()
     exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
-    scope = [str(s) for s in (getattr(exec_cfg, "enabled_symbols", None) or [])]
+    if scope is None:
+        scope = [str(s) for s in (getattr(exec_cfg, "enabled_symbols", None) or [])]
+    else:
+        scope = [str(s) for s in scope]
     admitted: dict[str, str] = {}  # canonical -> broker spelling
     restricted: dict[str, str] = {}
     for name, st in sorted(scanner.registry.items()):
@@ -174,7 +192,7 @@ async def scan_and_feed(
     adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
     raw_ticks: dict[str, Any] = {}
 
-    def fetch(sym: str) -> Any:
+    async def fetch(sym: str) -> Any:
         # The real adapters expose get_last_tick (the runtime loop polls with
         # it); the other names are compatibility fallbacks.
         fn = (
@@ -182,12 +200,33 @@ async def scan_and_feed(
             or getattr(adapter, "get_broker_tick", None)
             or getattr(adapter, "get_tick", None)
         )
-        t = fn(sym) if callable(fn) else None
+        if not callable(fn):
+            return None
+        # SECTION 03 (E4): mirror RuntimeLoop._poll_tick's transport policy —
+        # remote HTTP reads are offloaded (a slow gateway call must never
+        # stall the event loop or the primary tick), while native MT5 reads
+        # (shared driver state) and paper reads (execute simulated fills)
+        # stay inline exactly as the loop does it.
+        from nexus_scalp.adapters.mt5.remote_gateway import RemoteMT5GatewayAdapter
+
+        if isinstance(adapter, RemoteMT5GatewayAdapter):
+            t = await asyncio.to_thread(fn, sym)
+        else:
+            t = fn(sym)
         if t is not None:
             raw_ticks[sym] = t
         return t
 
-    report = await scanner.scan_cycle(fetch)
+    # SECTION 03 (E10): per-pass scan budget with fair rotation (0 = full set).
+    exec_cfg = getattr(getattr(engine, "config", None), "execution", None)
+    ms_cfg = getattr(exec_cfg, "multi_symbol", None) or getattr(
+        getattr(engine, "config", None), "multi_symbol", None
+    )
+    try:
+        budget = int(getattr(ms_cfg, "max_symbols_per_pass", 0) or 0)
+    except (TypeError, ValueError):
+        budget = 0
+    report = await scanner.scan_cycle(fetch, budget=budget)
 
     if account is None:
         for getter in ("get_account_snapshot", "get_account_info"):
@@ -229,26 +268,39 @@ async def scan_and_feed(
 
 
 def _make_tick(sym: str, t: dict[str, Any]) -> Any:
+    """Build a REAL ``domain.models.TickData`` from the scanner's last quote.
+
+    SECTION 04 (S4-6): the previous body tried two module paths that no
+    longer exist (``market_data.contracts`` / ``signals.policy``) and fell
+    back to a plain dict that skipped every domain invariant (bid>0, finite
+    prices, UTC timestamp). A dict tick poisons every consumer expecting
+    TickData. Now the one real class is used; an invalid or incomplete
+    quote yields None (skip this symbol — never a fabricated tick).
+    """
     bid, ask = t.get("bid"), t.get("ask")
     if bid is None or ask is None:
         return None
     try:
-        from datetime import datetime
+        from datetime import UTC, datetime
 
-        from nexus_scalp.market_data.contracts import TickData  # type: ignore
+        from nexus_scalp.domain.models import TickData
 
+        ts = t.get("ts")
+        if not isinstance(ts, datetime):
+            try:
+                ts = datetime.fromtimestamp(float(ts), tz=UTC)
+            except Exception:
+                # No usable broker stamp: receipt time is the honest stamp
+                # (same semantic as the adapter's absent-info.time path).
+                ts = datetime.now(UTC)
+        elif ts.tzinfo is None:
+            ts = ts.replace(tzinfo=UTC)
         return TickData(
             symbol=sym,
-            timestamp=t.get("ts") or datetime.now(UTC),
+            timestamp=ts,
             bid=float(bid),
             ask=float(ask),
-            volume=0,
+            volume=float(t.get("volume") or 0.0),
         )
     except Exception:
-        pass
-    try:
-        from nexus_scalp.signals.policy import TickData  # type: ignore
-
-        return TickData(symbol=sym, timestamp=t.get("ts"), bid=float(bid), ask=float(ask), volume=0)
-    except Exception:
-        return {"symbol": sym, "bid": bid, "ask": ask, "timestamp": t.get("ts")}
+        return None

@@ -1,10 +1,14 @@
 execution:
   symbol: "XAUUSD"
-  # OWNER INSTRUCTION (2026-12-21): run LIVE — "i dont want my robot to act in
-  # shadow or paper mode ... i need it to work live". The engine arms without
-  # the old typed-confirmation ceremony when live.auto_arm is true (below).
-  # The RiskEngine mandate limits are UNCHANGED and always enforced.
-  mode: "LIVE"
+  # D-O4 OWNER ORDER (2026-12-25): "The shipped or generated runtime
+  # configuration must never default to LIVE." The 2026-12-21 default-LIVE
+  # instruction (commit a55ede6) is SUPERSEDED: the safe default is PAPER.
+  # To trade LIVE the operator requests it explicitly for that boot
+  # (nexus start --mode live / dashboard action + the existing
+  # confirmation ceremonies in cli/engine_boot.py). live_arming_enabled
+  # remains false and local broker mutations stay deny-all unless
+  # separately authorized. RiskEngine mandate limits UNCHANGED.
+  mode: "PAPER"
   timeframe: "M1"
   magic_number: 999101
   max_slippage_points: 30
@@ -38,7 +42,9 @@ execution:
     # Owner (2026-12-21) removed the arming ceremony. Auto-arm applies to
     # DEMO accounts; a REAL-money account still requires the typed ARMA LIVE
     # confirmation (one line to change if the owner orders otherwise).
-    auto_arm: true
+    # D-O4 (2026-12-25): auto_arm false by default — arming requires the
+    # explicit owner ceremony (was true under the superseded 2026-12-21 order).
+    auto_arm: false
 
 # BUG-266 (audit K2): PAPER market-data substrate. SYNTHETIC (default) is the
 # deterministic AR(1) simulation; REPLAY serves the REAL recorded chronology

@@ -77,6 +77,8 @@ def _frozen_min_rr(algo: AlgoConfig) -> float:
 def _empty_app_config() -> AppConfig:
     return AppConfig(
         execution={"symbol": "XAUUSD", "mode": "PAPER", "timeframe": "M1"},
+        # PHASE-2: values kept LOOSER THAN MANDATE deliberately — they prove
+        # the boot path substitutes to the owner mandate (fail closed).
         risk={"max_account_drawdown_pct": 10.0, "risk_per_trade_pct": 1.0},
         model=ModelConfig(confidence_threshold=0.35),
         telegram={"enabled": False},
@@ -299,7 +301,12 @@ class TestRestartPersistence:
 
         # Full boot rehydrate must succeed against the honest settings DB
         store = RuntimeConfigStore(persistent=persistent, bootstrap=_empty_app_config())
-        assert store.get_snapshot().risk_per_trade_pct == 1.0  # bootstrap default kept
+        # PHASE-2 mandate guard (2026-12-24): the test bootstrap's
+        # risk_per_trade_pct=1.0 is LOOSER than the owner mandate and is
+        # substituted to the mandate value at bootstrap (fail closed,
+        # recorded) — the unknown-owned-keys-ignored point of this test is
+        # unchanged.
+        assert store.get_snapshot().risk_per_trade_pct == 0.25  # mandate enforced
         assert store.get_version() >= 1
 
 
@@ -443,6 +450,8 @@ def _boot_with_algo(algo):
 
     kwargs = dict(
         execution={"symbol": "XAUUSD", "mode": "PAPER", "timeframe": "M1"},
+        # PHASE-2: values kept LOOSER THAN MANDATE deliberately — they prove
+        # the boot path substitutes to the owner mandate (fail closed).
         risk={"max_account_drawdown_pct": 10.0, "risk_per_trade_pct": 1.0},
         model=ModelConfig(confidence_threshold=0.35),
         telegram={"enabled": False},

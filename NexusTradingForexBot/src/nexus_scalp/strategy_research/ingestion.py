@@ -44,7 +44,16 @@ class IngestionPipeline:
             lease_seconds=config.lease_seconds,
             max_attempts=config.max_attempts,
         )
-        self.validator = SchemaValidator(allowed_universe=config.research_universe)
+        # S12-1 (mandate §4): the broker catalogue is the universe
+        # authority when connected; the configured list is the LABELLED
+        # fallback (identical behaviour offline, dynamic when connected).
+        from .universe import resolve_effective_research_universe
+
+        effective_universe, self.universe_source = resolve_effective_research_universe(
+            config.research_universe
+        )
+        self.effective_universe = effective_universe
+        self.validator = SchemaValidator(allowed_universe=effective_universe)
         self.fingerprinter = StrategyFingerprinter()
         self.duplicate_detector = DuplicateDetector(
             self.fingerprinter, near_duplicate_threshold=config.near_duplicate_threshold

@@ -327,9 +327,14 @@ class TestMigratorPreview:
         conn.close()
         dst = DatabaseConfig.for_postgres(domain="audit", host="localhost", database="nse_audit")
         mig = SqliteToPostgresMigrator(src, dst, MigrationOptions(dry_run=True))
-        mig.run()
-        # destination unreachable -> preview mode shouldn't have crashed
-        assert True
+        result = mig.run()
+        # S16-2: dry-run against an unreachable destination must return an
+        # explicit PREVIEW result (never crash, never claim a migration).
+        assert result is not None
+        blob = str(result).lower()
+        assert "dry" in blob or "preview" in blob or "plan" in blob, (
+            f"dry-run must report preview semantics, got: {result!r}"
+        )
 
     def test_migrator_requires_sqlite_source(self):
         pg = DatabaseConfig.for_postgres(domain="audit", host="localhost", database="nse_audit")

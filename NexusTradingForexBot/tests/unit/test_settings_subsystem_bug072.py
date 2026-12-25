@@ -67,12 +67,20 @@ class TestSettingsDatabase:
 
     def test_typed_values_roundtrip(self, db_path: Path) -> None:
         db = SettingsDatabase(db_path)
-        db.set("risk.risk_per_trade_pct", 0.5)
+        # PHASE-2 (2026-12-24): 0.5 was LOOSER than the owner mandate (0.25)
+        # and db.set now REFUSES it (fail closed, ValueError); a stricter
+        # value proves the same typed round-trip mechanics.
+        with pytest.raises(ValueError, match="mandate guard refused"):
+            db.set("risk.risk_per_trade_pct", 0.5)
+        db.set("risk.risk_per_trade_pct", 0.1)
         db.set("risk.max_concurrent_positions", 3)
-        db.set("risk.enforce_stop_loss", False)
-        assert db.get("risk.risk_per_trade_pct").value == 0.5
+        # PHASE-2: disabling the protective stop is refused too (fail closed).
+        with pytest.raises(ValueError, match="mandate guard refused"):
+            db.set("risk.enforce_stop_loss", False)
+        db.set("risk.enforce_stop_loss", True)
+        assert db.get("risk.risk_per_trade_pct").value == 0.1
         assert db.get("risk.max_concurrent_positions").value == 3
-        assert db.get("risk.enforce_stop_loss").value is False
+        assert db.get("risk.enforce_stop_loss").value is True
         db.close()
 
     def test_version_increments(self, db_path: Path) -> None:
@@ -84,10 +92,32 @@ class TestSettingsDatabase:
         assert v2 == v1 + 1
         db.close()
 
-    def test_corrupt_db_reports_degraded_state(self, db_path: Path) -> None:
+    def test_corrupt_db_is_quarantined_and_boot_fails_closed(self, db_path: Path) -> None:
+        """D-O4 (owner order 2026-12-25) superseded the old raise-on-corrupt
+        contract: "a corrupted settings database ... cannot accidentally
+        activate LIVE" and "restart and recovery must preserve safe
+        defaults". The constructor now quarantines the corrupt file and
+        starts a FRESH database (safe defaults apply) instead of crashing
+        the boot; post-construction corruption is still DETECTED by health().
+        """
         db_path.write_bytes(b"this is not a sqlite database at all" * 10)
-        with pytest.raises(sqlite3.DatabaseError):
-            SettingsDatabase(db_path)
+        db = SettingsDatabase(db_path)  # boot SURVIVES, fail closed
+        assert db.get("execution.mode") is None  # fresh DB -> PAPER default rules
+        assert db.health().state == "OK"
+        quarantined = list(db_path.parent.glob(db_path.name + ".corrupt-*"))
+        assert len(quarantined) == 1  # corrupt evidence preserved durably
+        db.close()
+
+    def test_post_construction_corruption_is_detected_by_health(self, db_path: Path) -> None:
+        db = SettingsDatabase(db_path)
+        db.set("telegram.enabled", True)
+        # corrupt the file underneath the live connection
+        db.close()
+        db_path.write_bytes(b"this is not a sqlite database at all" * 10)
+        db2 = SettingsDatabase(db_path)  # quarantined + fresh again
+        assert db2.health().state == "OK"
+        assert list(db_path.parent.glob(db_path.name + ".corrupt-*"))
+        db2.close()
 
     def test_audit_records_every_mutation(self, db_path: Path) -> None:
         db = SettingsDatabase(db_path)

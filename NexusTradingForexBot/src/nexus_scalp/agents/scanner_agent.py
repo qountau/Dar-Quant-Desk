@@ -25,6 +25,9 @@ from nexus_scalp.agents.contracts import (
     now_iso,
 )
 
+#: SECTION 03 (E9): LABELLED FALLBACK ONLY — a static list is never the
+#: universe authority (mandate §4). Used only when the broker catalogue is
+#: unavailable; ``run()`` records which source the watchlist came from.
 DEFAULT_WATCHLIST = ["EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "USDCAD", "XAUUSD"]
 
 
@@ -34,7 +37,17 @@ class MarketScannerAgent:
     def __init__(self, gateway, store, watchlist: list[str] | None = None):
         self.gateway = gateway
         self.store = store
-        self.watchlist = watchlist or list(DEFAULT_WATCHLIST)
+        if watchlist is not None:
+            self.watchlist = list(watchlist)
+            self.watchlist_source = "EXPLICIT"
+        else:
+            catalog: list[str] = []
+            try:
+                catalog = list(gateway.catalog_symbols() or [])
+            except Exception:
+                catalog = []
+            self.watchlist = catalog or list(DEFAULT_WATCHLIST)
+            self.watchlist_source = "BROKER_CATALOGUE" if catalog else "FALLBACK_STATIC"
 
     def run(self, timeframe: str = "M5", bars_count: int = 250) -> dict[str, Any]:
         st = self.gateway.status
@@ -92,6 +105,7 @@ class MarketScannerAgent:
             {
                 "opportunities": results,
                 "watchlist": self.watchlist,
+                "watchlist_source": self.watchlist_source,
                 "scanned": len(results),
                 "errors": errors,
             },

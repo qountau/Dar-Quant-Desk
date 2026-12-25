@@ -186,7 +186,17 @@ class InferenceService:
 
         # Liquidity 10D (indices 60..69): real, causal, causality-checked.
         liq10: list[float] | None = None
-        gov = getattr(self, "liquidity_governor", None)
+        # SECTION 04 (S4-2): the liquidity block comes from THIS symbol's
+        # governor (fv.symbol) — one instrument's warm snapshot must never
+        # fill another instrument's 60..69 block.
+        gov = None
+        try:
+            _ictx = self._ctx_for(getattr(fv, "symbol", ""))
+            gov = getattr(_ictx, "liquidity_governor", None)
+        except Exception:
+            gov = None
+        if gov is None:
+            gov = getattr(self, "liquidity_governor", None)
         if gov is not None:
             snap = getattr(gov, "last_snapshot", None)
             causal = getattr(gov, "causal_state", lambda: "INVALID")()

@@ -82,7 +82,11 @@ def evaluate_entry(
     reasons: list[str] = []
     if not e.account_id or not e.new_symbol:
         reasons.append("account_or_symbol_unknown")
-    if not math.isfinite(e.equity) or e.equity <= 0:
+    if (
+        not isinstance(e.equity, (int, float))
+        or not math.isfinite(e.equity)
+        or e.equity <= 0
+    ):
         reasons.append("invalid_equity")
     if e.baseline_equity is None or not math.isfinite(e.baseline_equity) or e.baseline_equity <= 0:
         reasons.append("daily_equity_baseline_unavailable")
@@ -157,7 +161,11 @@ def evaluate_entry(
         aggregate_risk_pct = None
     else:
         aggregate_risk = sum(float(v) for v in risks) + e.proposed_risk_account_currency
-        aggregate_risk_pct = aggregate_risk / e.equity * 100 if e.equity > 0 else None
+        aggregate_risk_pct = (
+            aggregate_risk / e.equity * 100
+            if isinstance(e.equity, (int, float)) and e.equity > 0
+            else None
+        )
         if aggregate_risk_pct is not None and aggregate_risk_pct > e.limit_aggregate_risk_pct:
             reasons.append("aggregate_open_risk_limit_exceeded")
 
@@ -171,14 +179,31 @@ def evaluate_entry(
         leverage = None
     else:
         gross = sum(float(v) for v in notionals) + e.proposed_gross_notional_account_currency
-        leverage = gross / e.equity if e.equity > 0 else None
+        leverage = (
+            gross / e.equity
+            if isinstance(e.equity, (int, float)) and e.equity > 0
+            else None
+        )
         if leverage is not None and leverage > e.limit_gross_leverage:
             reasons.append("gross_effective_leverage_limit_exceeded")
 
     currency_exposure: dict[str, float] = {}
     exposure_invalid = False
-    exposure_rows = [row for p in e.positions for row in p.currency_exposure.items()]
-    exposure_rows.extend(e.proposed_currency_exposure.items())
+    # SECTION 08 (S08-6): malformed evidence containers (None / non-mapping)
+    # must DENY via the existing `currency_exposure_unknown` reason, never
+    # crash the gate (mandate: unknown risk inputs -> fail closed).
+    exposure_rows: list[tuple[object, object]] = []
+    for p in e.positions:
+        rows = getattr(p, "currency_exposure", None)
+        if not isinstance(rows, dict):
+            exposure_invalid = True
+            continue
+        exposure_rows.extend(rows.items())
+    proposed_rows = e.proposed_currency_exposure
+    if not isinstance(proposed_rows, dict):
+        exposure_invalid = True
+    else:
+        exposure_rows.extend(proposed_rows.items())
     for currency, raw_amount in exposure_rows:
         try:
             amount = float(raw_amount)
@@ -202,6 +227,7 @@ def evaluate_entry(
         reasons.append("currency_concentration_limit_invalid")
     elif (
         concentration_cap is not None
+        and isinstance(e.equity, (int, float))
         and math.isfinite(e.equity)
         and e.equity > 0
         and any(abs(amount) / e.equity > concentration_cap for amount in currency_exposure.values())

@@ -319,7 +319,19 @@ class TickPipeline:
         # Update synchronization properties for the Web backend
         self.om._last_tick = tick
         self.om._last_fv = fv
-        self.om._last_regime_state = regime_state
+        # SECTION 04 (S4-3): regime state is PER SYMBOL — one instrument's
+        # regime must never leak into another instrument's bar-close/MSLIE/
+        # radar state. The engine attr mirrors the PRIMARY context only
+        # (legacy single-symbol readers stay truthful).
+        _ctx_r_fn = getattr(self.om, "_ctx_for", None)
+        _rctx = _ctx_r_fn(tick.symbol) if callable(_ctx_r_fn) else None
+        if _rctx is not None:
+            _rctx.last_regime_state = regime_state
+            _pctx = (getattr(self.om, "_symbol_contexts", None) or {}).get(
+                str(getattr(self.om, "_primary_symbol", ""))
+            )
+            if _pctx is not None and _rctx is _pctx:
+                self.om._last_regime_state = regime_state
         self.om._last_probs = probs
         self.om._last_proposal = proposal
 
@@ -542,14 +554,20 @@ class TickPipeline:
         # unchanged (the inputs literally cannot change between bars);
         # INV-020 (information-only, failure-isolated) still holds.
         if completed_bars:
+            # SECTION 04 (S4-2): the governor is PER INSTRUMENT — this
+            # instrument's bars warm THIS instrument's snapshot; one symbol's
+            # warm/STALE state never gates another's inference.
+            _govm = getattr(ctx, "liquidity_governor", None) or getattr(
+                self.om, "liquidity_governor", None
+            )
             _liq_new_bar = is_new_bar or (
-                self.om.liquidity_governor is not None
-                and self.om.liquidity_governor.last_snapshot is None
+                _govm is not None and _govm.last_snapshot is None
             )
             if _liq_new_bar:
                 self.om._warm_liquidity_from_bars(
                     completed_bars,
                     atr=float(getattr(fv, "atr_m1", 0.0) or 0.0),
+                    ctx=ctx,
                 )
             else:
                 # BUG-253 safety net: if the retained snapshot aged into STALE
@@ -557,18 +575,17 @@ class TickPipeline:
                 # compute on a bounded 15s cadence — NEVER per tick (compute
                 # is ~1.6-2.3s on the full 20k window; per-tick retry would
                 # stall the loop, the exact BUG-169 regression class).
-                _gov_stale = (
-                    self.om.liquidity_governor is not None
-                    and self.om.liquidity_governor.causal_state() == "STALE"
-                )
+                _gov_stale = _govm is not None and _govm.causal_state() == "STALE"
                 if (
                     _gov_stale
-                    and (time.time() - getattr(self.om, "_liq_stale_retry_at", 0.0)) >= 15.0
+                    and (time.time() - float(getattr(ctx, "_liq_stale_retry_at", 0.0) or 0.0))
+                    >= 15.0
                 ):
-                    self.om._liq_stale_retry_at = time.time()
+                    ctx._liq_stale_retry_at = time.time()
                     self.om._warm_liquidity_from_bars(
                         completed_bars,
                         atr=float(getattr(fv, "atr_m1", 0.0) or 0.0),
+                        ctx=ctx,
                     )
 
         if is_new_bar and completed_bars:
@@ -654,7 +671,11 @@ class TickPipeline:
         # contracts are unaffected (assembly never touches the governor).
         _liq_ok = True
         if int(getattr(self.om, "effective_feature_dim", 50) or 50) == 70:
-            _gov = getattr(self.om, "liquidity_governor", None)
+            # SECTION 04 (S4-2): the causal gate reads THIS instrument's
+            # governor — never another symbol's snapshot state.
+            _gov = getattr(ctx, "liquidity_governor", None) or getattr(
+                self.om, "liquidity_governor", None
+            )
             _liq_ok = _gov is not None and _gov.causal_state() == "VALID"
         # SYMBOL CONTRACT (accountability mission 2026-12-21): a model serves
         # ITS OWN symbol only — cross-symbol probabilities are fabricated
@@ -662,10 +683,18 @@ class TickPipeline:
         from nexus_scalp.application.live.feature_contract import tick_symbol_allowed
 
         _sym_ok = tick_symbol_allowed(self.om, tick.symbol)
+        # SECTION 06 (S6-1): per-instrument model-status truth (was a dead
+        # default). Vocabulary: MODEL_AVAILABLE (served), MODEL_NOT_AVAILABLE
+        # (no model serves this symbol / inference not enabled), MODEL_DEGRADED
+        # (serving model raised on this tick).
+        if not _sym_ok or not ctx.inference_enabled:
+            ctx.scan.model_status = "MODEL_NOT_AVAILABLE"
         if ctx.inference_enabled and ctx.warmup_state == "READY" and _liq_ok and _sym_ok:
             try:
                 probs_for_mgmt = self.om._infer_probabilities(fv=fv)
+                ctx.scan.model_status = "MODEL_AVAILABLE"
             except Exception as infer_err:
+                ctx.scan.model_status = "MODEL_DEGRADED"
                 logger.error(
                     "[INFERENCE] in-trade inference failed (isolated, positions still managed)",
                     error=str(infer_err),
@@ -754,7 +783,16 @@ class TickPipeline:
                     )
                 self.om._last_tick = tick
                 self.om._last_fv = fv
-                self.om._last_regime_state = regime_state
+                # SECTION 04 (S4-3): per-symbol regime state (mirror = primary).
+                _ctx_r_fn2 = getattr(self.om, "_ctx_for", None)
+                _rctx2 = _ctx_r_fn2(tick.symbol) if callable(_ctx_r_fn2) else None
+                if _rctx2 is not None:
+                    _rctx2.last_regime_state = regime_state
+                    _pctx2 = (getattr(self.om, "_symbol_contexts", None) or {}).get(
+                        str(getattr(self.om, "_primary_symbol", ""))
+                    )
+                    if _pctx2 is not None and _rctx2 is _pctx2:
+                        self.om._last_regime_state = regime_state
                 self.om._last_proposal = proposal
                 return False, fv, proposal, None, regime_state, active_positions, current_pos_count
         # Inference (already computed for position management above; reuse it so the
@@ -776,7 +814,9 @@ class TickPipeline:
         ):
             try:
                 probs = self.om._infer_probabilities(fv=fv)
+                ctx.scan.model_status = "MODEL_AVAILABLE"
             except Exception as infer_err:
+                ctx.scan.model_status = "MODEL_DEGRADED"
                 # DECISION-TRACE: terminal ERROR — this exception leaves the
                 # pipeline (hot-path circuit breaker), so the trace path
                 # genuinely ends here. Re-raise preserves fail-loud.
@@ -810,6 +850,8 @@ class TickPipeline:
             survival_mode=self.om._survival_mode_active,
             force_log=force_log,
             order_manager=self.om.order_manager,
+            # SECTION 05 (S5-1): per-instrument price law (digits/point).
+            broker_spec=getattr(ctx, "broker_spec", None),
         )
         # DETERMINISTIC STRATEGY INTELLIGENCE (mandate §5-6; MQL5 reference
         # port v1). Where NO compatible model serves this instrument
@@ -836,22 +878,15 @@ class TickPipeline:
                 )
                 self.om._last_det_record = _det_rec
                 if _det_cand is not None:
-                    proposal = TradeProposal(
-                        request_id=f"det_{int(time.time() * 1000)}_{tick.symbol}",
-                        symbol=tick.symbol,
-                        generated_at=datetime.now(UTC),
-                        action=ActionType.BUY if _det_cand.direction > 0 else ActionType.SELL,
-                        confidence=_det_cand.confidence,
-                        proposed_entry=_det_cand.entry,
-                        stop_loss=_det_cand.stop_loss,
-                        take_profit=_det_cand.take_profit_2,
-                        risk_reward_ratio=float(_det_cand.evidence.get("rr", 0.0) or 0.0),
-                        reason_code=f"DET_SMC_{'BUY' if _det_cand.direction > 0 else 'SELL'}",
+                    # SECTION 07 (S7-2/S7-3): single construction site — the
+                    # candidate's evidence/identity land on the proposal at
+                    # construction (the old post-hoc assignment on the frozen
+                    # model always raised and was silently dropped).
+                    from nexus_scalp.signals.deterministic_smc import (
+                        det_candidate_to_proposal,
                     )
-                    try:
-                        proposal.det_evidence = _det_cand.snapshot()
-                    except Exception:
-                        pass
+
+                    proposal = det_candidate_to_proposal(_det_cand, tick)
                     self.om.audit.log_signal(proposal)
         except Exception as det_err:
             logger.warning("[DET_SMC] strategy stage failed (isolated) error=%s", det_err)

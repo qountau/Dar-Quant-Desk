@@ -374,12 +374,17 @@ def test_config_defaults_live_universe_and_risk_mandate():
     from nexus_scalp.configuration.config import AppConfig
 
     cfg = AppConfig.load_from_yaml(REPO / "configs" / "base.yaml")
-    assert str(cfg.execution.mode.value) == "LIVE"  # owner: work live
+    # D-O4 owner order 2026-12-25 supersedes the earlier "work live" note:
+    # "The shipped or generated runtime configuration must never default to
+    # LIVE" — the shipped base default is PAPER; LIVE is explicit + armed only.
+    assert str(cfg.execution.mode.value) == "PAPER"  # owner: safe default (D-O4)
     assert "XAUUSD" in cfg.execution.enabled_symbols  # gold tradable
     assert len(cfg.execution.enabled_symbols) == 10
     assert cfg.execution.multi_symbol.enabled is True
     assert cfg.execution.multi_symbol.deterministic_signals is True
-    assert cfg.execution.live.auto_arm is True  # owner: no arming ceremony
+    # D-O4 owner order 2026-12-25 supersedes the 2026-12-21 "no arming
+    # ceremony" note: the shipped default must be UNARMED (auto_arm false).
+    assert cfg.execution.live.auto_arm is False  # owner: unarmed default (D-O4)
     # Risk reconciliation: mandate-stricter adopted, repo-stricter kept.
     assert cfg.risk.risk_per_trade_pct == 0.25  # mandate 0.25 < old 0.5
     assert cfg.risk.max_account_drawdown_pct == 2.0  # repo stricter than mandate 5
@@ -550,10 +555,12 @@ def test_scan_and_feed_uses_real_adapter_method_and_feeds_all():
         def __init__(self):
             self.registry = {s: _St(s) for s in enabled}
 
-        async def scan_cycle(self, tick_fetcher):
+        async def scan_cycle(self, tick_fetcher, *, budget=None):  # harness: real signature (SECTION 03)
             # fixture scan: fetch every eligible symbol (real fetch closure)
             for s in list(self.registry):
                 t = tick_fetcher(s)
+                if asyncio.iscoroutine(t):
+                    t = await t
                 if t is not None:
                     self.registry[s].last_tick = {
                         "bid": t.bid,
@@ -610,9 +617,11 @@ def test_three_instrument_same_runtime_e2e():
         def __init__(self):
             self.registry = {s: _St(s) for s in enabled}
 
-        async def scan_cycle(self, tick_fetcher):
+        async def scan_cycle(self, tick_fetcher, *, budget=None):  # harness: real signature (SECTION 03)
             for s in list(self.registry):
                 t = tick_fetcher(s)
+                if asyncio.iscoroutine(t):
+                    t = await t
                 if t is not None:
                     self.registry[s].last_tick = {"bid": t.bid, "ask": t.ask, "ts": 0.0}
             return {"queue_depth": len(self.registry)}

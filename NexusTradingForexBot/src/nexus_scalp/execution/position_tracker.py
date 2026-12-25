@@ -140,7 +140,11 @@ class PositionTrackingLedger:
         profit_jump = abs(profit_price_delta - last_profit)
         net_jump = abs(net_price_delta - last_net)
 
-        atr_n = max(atr, 0.50)
+        # SECTION 10 (S10-5): pure division-safety floor. The old fixed
+        # 0.50 PRICE-unit floor made desync detection inert on FX majors
+        # (real ATR ~0.001). `atr` arrives already instrument-floored by the
+        # manage loop; here only a numeric epsilon is guaranteed.
+        atr_n = max(float(atr), 1e-9)
         jump_z = price_jump / atr_n
         profit_z = profit_jump / atr_n
         net_z = net_jump / atr_n
@@ -357,9 +361,12 @@ class PositionTrackingLedger:
         """Release every per-ticket tracking entry (part of the manager's
         atomic _cleanup_ticket_state bundle)."""
         for d in (
-            # NOTE: _last_tick_for_ticket intentionally NOT dropped — the
-            # original cleanup bundle never released it (preserved leak,
-            # behavior parity over tidiness).
+            # SECTION 10 (S10-8): _last_tick_for_ticket IS released now — the
+            # historical "preserved leak" kept one tick object per closed
+            # ticket for the process life; the only in-lifecycle reader
+            # (giveback breach check) runs while the ticket is LIVE, and the
+            # teardown happens after the closing autopsy, so parity is kept.
+            self._last_tick_for_ticket,
             self._last_tick_timestamps,
             self._time_in_profit_sec,
             self._time_in_drawdown_sec,

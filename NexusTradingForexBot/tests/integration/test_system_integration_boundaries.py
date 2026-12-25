@@ -217,7 +217,12 @@ class TestSettingsPrecedenceOverLauncherFlag:
         monkeypatch.setenv("NEXUS_SETTINGS_DB", str(tmp_path / "app_settings.db"))
         svc = load_settings_service()
         svc.db.set("execution.mode", "PAPER", source="PROBE", actor="integration-probe")
-        svc.db.set("risk.risk_per_trade_pct", 0.33, source="PROBE", actor="integration-probe")
+        # PHASE-2 (2026-12-24): 0.33 was LOOSER than the owner mandate (0.25)
+        # and is now refused at the settings write (fail closed); a stricter
+        # value proves the same settings-over-base precedence mechanics.
+        with pytest.raises(ValueError, match="mandate guard refused"):
+            svc.db.set("risk.risk_per_trade_pct", 0.33, source="PROBE", actor="integration-probe")
+        svc.db.set("risk.risk_per_trade_pct", 0.2, source="PROBE", actor="integration-probe")
 
         base = AppConfig.load_from_yaml(REPO_ROOT / "configs" / "live.yaml")
         store = RuntimeConfigStore(persistent=PersistentConfigStore(svc), bootstrap=base)
@@ -225,6 +230,6 @@ class TestSettingsPrecedenceOverLauncherFlag:
         assert applied.execution.mode.value == "PAPER", (
             "settings store did not override base config execution.mode"
         )
-        assert abs(applied.risk.risk_per_trade_pct - 0.33) < 1e-9, (
+        assert abs(applied.risk.risk_per_trade_pct - 0.2) < 1e-9, (
             "settings store did not override base config risk.risk_per_trade_pct"
         )

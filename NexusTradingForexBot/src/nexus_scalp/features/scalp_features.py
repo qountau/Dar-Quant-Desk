@@ -99,6 +99,11 @@ def aggregate_bars(m1_bars: list[BarData], period_minutes: int) -> list[BarData]
 
     if current_bucket_start is not None:
         tf_label = f"M{period_minutes}" if period_minutes < 60 else f"H{period_minutes // 60}"
+        # SECTION 04 (S4-11): the TRAILING bucket is the bucket the most
+        # recent M1 bar belongs to — it is still FORMING on this timeframe
+        # and must not claim completeness. Metadata only: every consumer of
+        # this function (HTF features, _FastHTFState closed-bucket law)
+        # filters closedness by timestamp, not by this flag.
         aggregated.append(
             BarData(
                 symbol=m1_bars[-1].symbol,
@@ -109,7 +114,7 @@ def aggregate_bars(m1_bars: list[BarData], period_minutes: int) -> list[BarData]
                 low=l,
                 close=c,
                 tick_volume=vol,
-                is_complete=True,
+                is_complete=False,
             )
         )
 
@@ -199,9 +204,16 @@ FEATURE_NAMES: tuple[str, ...] = (
     "norm_rsi",  # feat_34
     "dist_to_ema_21",  # feat_35
     "dist_to_ema_50",  # feat_36
-    "cross_asset_z_score",  # feat_37
-    "norm_dist_to_tenkan",  # feat_38
-    "norm_dist_to_kijun",  # feat_39
+    # S5-6: NAME-KEPT MISNOMER — computed as a UNIVARIATE self z-score of
+    # the mid price over 20 bars (no cross-asset input). Decision-relevant
+    # (policy stat-arb gates); formula contract pinned in tests.
+    "cross_asset_z_score",  # feat_37 (self z-score; see S5-6)
+    # S5-5: feat_38/39 are an EXACT negated pair despite distinct names —
+    # to_tensor_input computes (tenkan-kijun)/(2*ATR) and its negation.
+    # Frozen 50D contract: names/values unchanged; the redundancy is
+    # declared (models see both columns; no silent semantics change).
+    "norm_dist_to_tenkan",  # feat_38 == -feat_39 (declared, S5-5)
+    "norm_dist_to_kijun",  # feat_39 == -feat_38 (declared, S5-5)
     "htf_h4_trend",  # feat_40 [NEW]
     "htf_h1_momentum",  # feat_41 [NEW]
     "htf_m30_structure",  # feat_42 [NEW]
@@ -242,6 +254,11 @@ class FeatureVector(BaseModel):
 
     symbol: str
     timestamp_utc: str
+
+    #: SECTION 05 (S5-2): instrument point size for the unit floors used in
+    #: ATR/range normalization (0.0 = legacy gold-scale constants). Set by
+    #: ScalpFeatureEngine from the broker spec; never guessed.
+    price_point: float = 0.0
 
     # 1. Gold Micro Metrics & Volatility
     live_tick_displacement: float = Field(
@@ -343,6 +360,8 @@ class FeatureVector(BaseModel):
         ..., description="Distance to nearest significant resistance level"
     )
     trend_strength: float = Field(..., description="Aggregated trend direction across timeframes")
+    # S5-8: auxiliary metadata (computed, NOT a 50D input; no signal
+    # consumer found — snapshot/diagnostic only). Kept: cheap + informative.
     consolidation_ratio: float = Field(
         ..., description="Large window consolidation compression factor"
     )
@@ -351,7 +370,11 @@ class FeatureVector(BaseModel):
 
     # 10. Institutional OB Validation SMC Features
     feat_ob_valid_bos: float = Field(
-        0.0, description="Binary flag (1/0) indicating OB created a confirmed BOS"
+        0.0,
+        description=(
+            "TRINARY (S5-7): 1=OB created a confirmed BOS, "
+            "0.5=valid OB but no displacement (fire_cooling), 0=none"
+        ),
     )
     feat_ob_equilibrium_ratio: float = Field(
         0.0, description="Position of OB relative to 50% impulse level"
@@ -369,7 +392,10 @@ class FeatureVector(BaseModel):
         Applies rigorous ATR-based normalization, sanitization, and clamps values to [-3.0, +3.0].
         Strictly enforces the FEATURE_NAMES contract.
         """
-        safe_atr = max(self.atr_m1, 0.20)
+        safe_atr = max(
+            self.atr_m1,
+            (20.0 * self.price_point) if self.price_point > 0 else 0.20,
+        )
 
         norm_displacement = self.live_tick_displacement / safe_atr
         norm_rsi = (self.rsi_14 - 50.0) / 16.66
@@ -489,12 +515,22 @@ class ScalpFeatureEngine:
         symbol: str = "XAUUSD",
         fvg_mitigation_sensitivity: float = 0.5,
         order_block_lookback_bars: int = 30,
+        price_point: float | None = None,
     ) -> None:
         self.symbol = symbol
         # Live-tunable SMC parameters (hot reload): synchronized from the
         # runtime configuration snapshot by the engine each tick.
         self._fvg_mitigation_sensitivity = float(fvg_mitigation_sensitivity)
         self._order_block_lookback_bars = int(order_block_lookback_bars)
+        # SECTION 05 (S5-2): per-instrument point size. The historical unit
+        # floors (ATR >= 0.20, range >= 0.01, ATR fallback 1.50) are
+        # gold-scale constants: 0.20 = 20 points and 0.01 = 1 point on a
+        # 2-digit XAUUSD, but on 5-digit FX they are 20,000 / 1,000 points
+        # and collapse every ATR-normalized feature toward zero. When the
+        # broker point is known the floors scale with it (gold outputs are
+        # byte-identical); when it is not (dataset fixtures, legacy callers)
+        # the original constants apply unchanged.
+        self._price_point = float(price_point) if price_point else None
         # PERF (TASK-PERF-A16-HOTPATH): per-tick HTF memoization cache. The
         # M15/M30/H1/H4 series are PURE functions of the completed-bar list
         # (aggregate_bars has no other inputs), and that list can only change
@@ -508,6 +544,29 @@ class ScalpFeatureEngine:
         self._htf_cache_key: tuple[int, object, object] | None = None
         self._htf_cache_value: dict[int, list[BarData]] | None = None
 
+    def set_price_point(self, point: float | None) -> None:
+        """Set the instrument point size (S5-2) — idempotent, None clears."""
+        try:
+            p = float(point or 0.0)
+            self._price_point = p if p > 0.0 else None
+        except Exception:
+            self._price_point = None
+
+    @property
+    def _min_atr_floor(self) -> float:
+        """ATR normalization floor: 20 points (0.20 on 2-digit gold)."""
+        return 20.0 * self._price_point if self._price_point else 0.20
+
+    @property
+    def _min_range_floor(self) -> float:
+        """Minimum bar range used as a divisor: 1 point (0.01 on gold)."""
+        return self._price_point if self._price_point else 0.01
+
+    @property
+    def _atr_fallback(self) -> float:
+        """Neutral ATR placeholder (cold start / NaN recovery): 150 points."""
+        return 150.0 * self._price_point if self._price_point else 1.50
+
     def validate_and_fallback(
         self,
         fv: FeatureVector,
@@ -520,7 +579,7 @@ class ScalpFeatureEngine:
         """
         update_dict = {}
         if math.isnan(fv.atr_m1) or math.isinf(fv.atr_m1):
-            update_dict["atr_m1"] = 1.50
+            update_dict["atr_m1"] = self._atr_fallback
 
         if update_dict:
             return fv.model_copy(update=update_dict)
@@ -583,11 +642,13 @@ class ScalpFeatureEngine:
                 np.abs(lows[-14:] - closes[-15:-1]),
             ),
         )
-        atr_m1 = float(np.mean(tr)) if len(tr) > 0 else 1.50
-        safe_atr = max(atr_m1, 0.20)
+        atr_m1 = (
+            float(np.mean(tr)) if len(tr) > 0 else self._atr_fallback
+        )
+        safe_atr = max(atr_m1, self._min_atr_floor)
 
         # 2. Group 1: Price Action & Classical Candlestick Anatomy
-        bar_range = max(highs[-1] - lows[-1], 0.01)
+        bar_range = max(highs[-1] - lows[-1], self._min_range_floor)
         body_top = max(opens[-1], closes[-1])
         body_bottom = min(opens[-1], closes[-1])
         body_size = body_top - body_bottom
@@ -689,7 +750,7 @@ class ScalpFeatureEngine:
         vol_std_20 = np.std(volumes[-21:-1]) + 1e-8
         lag_1_volume_z = float((volumes[-2] - vol_mean_20) / vol_std_20)
 
-        bar_range_lag1 = max(highs[-2] - lows[-2], 0.01)
+        bar_range_lag1 = max(highs[-2] - lows[-2], self._min_range_floor)
         lag_1_clv = float(((closes[-2] - lows[-2]) - (highs[-2] - closes[-2])) / bar_range_lag1)
 
         # 6. Group 5: ICT Signals & Microstructure
@@ -990,6 +1051,7 @@ class ScalpFeatureEngine:
         return FeatureVector(
             symbol=self.symbol,
             timestamp_utc=current_tick.timestamp.isoformat(),
+            price_point=float(self._price_point or 0.0),
             live_tick_displacement=live_tick_displacement,
             log_return_m1=log_ret_m1,
             atr_m1=atr_m1,
@@ -1064,9 +1126,10 @@ class ScalpFeatureEngine:
         return FeatureVector(
             symbol=self.symbol,
             timestamp_utc=tick.timestamp.isoformat(),
+            price_point=float(self._price_point or 0.0),
             live_tick_displacement=0.0,
             log_return_m1=0.0,
-            atr_m1=1.50,
+            atr_m1=self._atr_fallback,
             upper_wick_ratio=0.0,
             lower_wick_ratio=0.0,
             body_to_range_ratio=1.0,

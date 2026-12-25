@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import tempfile
 from datetime import UTC
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -29,6 +30,26 @@ def client_with_engine():
     from nexus_scalp.web.server import create_app
 
     tmpdir = tempfile.mkdtemp()
+
+    # SECTION 17 (S17-2): this fixture previously wrote runtime-config rows
+    # (risk.*, execution.*, model.*) through the REAL per-user settings DB —
+    # proven 2026-12-24: ~/.nexusscalpengine/databases/app_settings.db held
+    # test-actor rows VIOLATING the owner risk mandate (aggregate risk 100%,
+    # leverage 100x, risk/trade 1%, UTC day) which LiveEngine rehydrates at
+    # boot (live_engine.py runtime_config.rehydrate). Isolate the settings DB
+    # per test so no run can leak configuration into the shared user state.
+    from unittest.mock import patch
+
+    import nexus_scalp.settings.paths as settings_paths
+    import nexus_scalp.settings.service as settings_service
+
+    _fake_settings = lambda: Path(tmpdir) / "app_settings.db"  # noqa: E731
+    _patchers = [
+        patch.object(settings_paths, "settings_db_path", _fake_settings),
+        patch.object(settings_service, "settings_db_path", _fake_settings),
+    ]
+    for _p in _patchers:
+        _p.start()
 
     class MockPort:
         def __init__(self) -> None:
@@ -127,12 +148,23 @@ def client_with_engine():
     engine.server_state = app.state.server_state
     client = authenticated_test_client(app)
 
-    # Point live.yaml at a temp path so tests never touch the repo file
-    import nexus_scalp.web.server as server_module
+    # SECTION 17 / S17-5 (2026-12-24): the previous "isolation" here saved
+    # server_module.Path but NEVER replaced it — a no-op — so every run of
+    # this suite REWROTE the operator's real configs/live.yaml boot profile
+    # with test values. The live.yaml projection path is now one resolver
+    # (runtime_config.live_yaml_projection_path, env NEXUS_LIVE_YAML) and
+    # this fixture points it into the tmp dir for the whole test.
+    import os as _os
 
-    original = server_module.Path
+    _prev_live_yaml = _os.environ.get("NEXUS_LIVE_YAML")
+    _os.environ["NEXUS_LIVE_YAML"] = str(Path(tmpdir) / "live.yaml")
     yield client, engine, tmpdir
-    server_module.Path = original
+    if _prev_live_yaml is None:
+        _os.environ.pop("NEXUS_LIVE_YAML", None)
+    else:
+        _os.environ["NEXUS_LIVE_YAML"] = _prev_live_yaml
+    for _p in _patchers:
+        _p.stop()
 
 
 class TestAlgoTunerApiHotReload:
@@ -208,6 +240,9 @@ class TestConfigApiHotReload:
                 },
                 "risk": {
                     "max_account_drawdown_pct": 5.0,
+                    # PHASE-2 mandate guard (2026-12-24): 0.75 is LOOSER than
+                    # the owner mandate (0.25) — the web tuner can NO LONGER
+                    # override owner risk limits; the request is refused whole.
                     "risk_per_trade_pct": 0.75,
                     "max_concurrent_positions": 2,
                     "max_spread_points": 40,
@@ -220,11 +255,41 @@ class TestConfigApiHotReload:
             },
         )
         body = r.json()
-        assert body["success"] is True
-        assert body["runtime_applied"] is True
+        assert body["success"] is False  # mandate-unsafe request refused (fail closed)
+        assert body["runtime_applied"] is False
+        assert "mandate guard refused" in str(body.get("reason", ""))
+        snap = engine.runtime_config.get_snapshot()
+        assert snap.risk_per_trade_pct == 0.25  # owner mandate remains effective
+
+        # a mandate-SAFE request applies normally (stricter risk is allowed):
+        r2 = client.post(
+            "/api/config",
+            json={
+                "execution": {
+                    "symbol": "XAUUSD",
+                    "timeframe": "M1",
+                    "magic_number": 888101,
+                    "max_slippage_points": 25,
+                },
+                "risk": {
+                    "max_account_drawdown_pct": 5.0,
+                    "risk_per_trade_pct": 0.2,  # stricter than 0.25 -> accepted
+                    "max_concurrent_positions": 2,
+                    "max_spread_points": 40,
+                    "max_allowed_lots": 3.0,
+                    "enforce_stop_loss": True,
+                },
+                "model": {"confidence_threshold": 0.40},
+                "telegram": {"enabled": False},
+                "mt5": {},
+            },
+        )
+        body2 = r2.json()
+        assert body2["success"] is True
+        assert body2["runtime_applied"] is True
 
         snap = engine.runtime_config.get_snapshot()
-        assert snap.risk_per_trade_pct == 0.75
+        assert snap.risk_per_trade_pct == 0.2
         assert snap.max_spread_points == 40
         assert snap.max_concurrent_positions == 2
         assert snap.max_allowed_lots == 3.0
@@ -232,7 +297,7 @@ class TestConfigApiHotReload:
 
         # risk engine holds the new config
         assert engine.risk_engine.config.max_spread_points == 40
-        assert engine.risk_engine.config.risk_per_trade_pct == 0.75
+        assert engine.risk_engine.config.risk_per_trade_pct == 0.2
 
     def test_effective_config_endpoint_reports_mismatch(self, client_with_engine) -> None:
         client, _engine, _ = client_with_engine

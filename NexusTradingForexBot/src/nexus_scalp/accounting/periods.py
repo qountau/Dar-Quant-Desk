@@ -35,6 +35,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from typing import Any
 
 #: SQLite text timestamp format used across the audit schema.
 SQL_TS_FORMAT = "%Y-%m-%d %H:%M:%S"
@@ -115,18 +116,66 @@ def _floor_day(moment: datetime) -> datetime:
     return moment.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
-def period_bounds(kind: PeriodKind, at: datetime | None = None) -> PeriodBounds:
+def period_bounds(
+    kind: PeriodKind, at: datetime | None = None, *, tz: Any = None
+) -> PeriodBounds:
     """
     Resolves the canonical bounds of the period CONTAINING `at`.
 
     Args:
         kind: Granularity to resolve.
         at: Any instant inside the desired period (defaults to now, UTC).
+        tz: OPTIONAL IANA timezone (name or ZoneInfo). SECTION 15 (S15-1):
+            when provided, the period is floored on THAT timezone's calendar
+            (e.g. "Africa/Dar_es_Salaam" for the mandate's EAT daily report)
+            and the returned half-open interval is converted back to aware
+            UTC; the key carries the LOCAL calendar date. Default None keeps
+            the canonical UTC bucketing byte-identical (BUG-070 contract,
+            pinned by test_accounting_timezone.py).
 
     Returns:
         The half-open `[start, end)` interval and its stable key.
     """
     moment = ensure_utc(at) if at is not None else utc_now()
+
+    if tz is not None:
+        from zoneinfo import ZoneInfo
+
+        zone = ZoneInfo(tz) if isinstance(tz, str) else tz
+        local = moment.astimezone(zone)
+        if kind is PeriodKind.DAY:
+            lstart = local.replace(hour=0, minute=0, second=0, microsecond=0)
+            lend = lstart + timedelta(days=1)
+            return PeriodBounds(
+                kind,
+                lstart.strftime("%Y-%m-%d"),
+                lstart.astimezone(UTC),
+                lend.astimezone(UTC),
+            )
+        if kind is PeriodKind.WEEK:
+            lstart = local.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(
+                days=local.weekday()
+            )
+            lend = lstart + timedelta(days=7)
+            iso = lstart.isocalendar()
+            return PeriodBounds(
+                kind, f"{iso.year}-W{iso.week:02d}", lstart.astimezone(UTC), lend.astimezone(UTC)
+            )
+        if kind is PeriodKind.MONTH:
+            lstart = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+            lend = (
+                lstart.replace(year=lstart.year + 1, month=1)
+                if lstart.month == 12
+                else lstart.replace(month=lstart.month + 1)
+            )
+            return PeriodBounds(
+                kind, lstart.strftime("%Y-%m"), lstart.astimezone(UTC), lend.astimezone(UTC)
+            )
+        lstart = local.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
+        lend = lstart.replace(year=lstart.year + 1)
+        return PeriodBounds(
+            kind, lstart.strftime("%Y"), lstart.astimezone(UTC), lend.astimezone(UTC)
+        )
 
     if kind is PeriodKind.DAY:
         start = _floor_day(moment)

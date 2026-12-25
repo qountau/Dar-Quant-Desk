@@ -176,10 +176,45 @@ def _shared_engine_client(tmp_path_factory: pytest.TempPathFactory):  # type: ig
     config POST may 422 on partial payloads, so a reset could not be
     relied on.)
     """
-    engine, client, cfg = _build_engine_and_client(
-        tmp_path_factory.mktemp("hotswitch") / "model.pt"
-    )
-    yield engine, client, cfg
+    # SECTION 17 (S17-1): this "hermetic" suite previously wrote through the
+    # REAL per-user settings database (~/.nexusscalpengine/databases/
+    # app_settings.db) — the mode-switch/algo-tuner route calls persist
+    # execution.mode and model_artifact_path rows there, polluting every
+    # LATER engine boot on the machine (order-dependent failures; observed
+    # 2026-12-24: baseline engine booted SHADOW from a previous run's write
+    # plus a model path into a DELETED pytest tmpdir). The settings DB is
+    # now isolated into this module's tmp dir for the whole fixture scope.
+    from unittest.mock import patch
+
+    import nexus_scalp.settings.paths as settings_paths
+    import nexus_scalp.settings.service as settings_service
+
+    settings_dir = tmp_path_factory.mktemp("hotswitch-settings")
+    fake_settings = lambda: settings_dir / "app_settings.db"  # noqa: E731
+    patcher_paths = patch.object(settings_paths, "settings_db_path", fake_settings)
+    patcher_service = patch.object(settings_service, "settings_db_path", fake_settings)
+    patcher_paths.start()
+    patcher_service.start()
+    # PHASE-2 / S17-5 (2026-12-24): the algo-tuner and config routes PROJECT
+    # the snapshot back to the live.yaml bootstrap profile — without this
+    # override every run of this suite rewrote the operator's REAL
+    # configs/live.yaml (proven by bisection: this file was the writer).
+    import os as _os
+
+    _prev_live_yaml = _os.environ.get("NEXUS_LIVE_YAML")
+    _os.environ["NEXUS_LIVE_YAML"] = str(settings_dir / "live.yaml")
+    try:
+        engine, client, cfg = _build_engine_and_client(
+            tmp_path_factory.mktemp("hotswitch") / "model.pt"
+        )
+        yield engine, client, cfg
+    finally:
+        if _prev_live_yaml is None:
+            _os.environ.pop("NEXUS_LIVE_YAML", None)
+        else:
+            _os.environ["NEXUS_LIVE_YAML"] = _prev_live_yaml
+        patcher_service.stop()
+        patcher_paths.stop()
 
 
 @pytest.fixture

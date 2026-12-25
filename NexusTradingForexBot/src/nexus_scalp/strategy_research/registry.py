@@ -26,7 +26,7 @@ from .status_manager import TRACKS, StatusManager
 _TRACK_COLUMNS = {
     "research": "research_status",
     "backtest": "backtest_status",
-    "oos": "oos_status",
+    "oos": "out_of_sample_status",
     "robustness": "robustness_status",
     "governance": "governance_status",
     "promotion": "promotion_status",

@@ -127,7 +127,10 @@ def test_poisoned_yaml_rejects_at_boot(tmp_path):
 def test_post_config_does_not_poison_yaml(yaml_client, live_yaml):
     """A save carrying snapshot bookkeeping must not write it to live.yaml."""
     base = yaml_client.get("/api/config").json()
-    base["risk"]["max_account_drawdown_pct"] = 25.0
+    # PHASE-2 (2026-12-24): 25.0 was LOOSER than the owner mandate (5.0) and
+    # is now refused by the mandate guard; a STRICTER value proves the same
+    # YAML-poisoning mechanics.
+    base["risk"]["max_account_drawdown_pct"] = 3.25
     base.update(_POISONED_TOP)  # the bug's vector
 
     resp = yaml_client.post("/api/config", json=base)
@@ -140,7 +143,7 @@ def test_post_config_does_not_poison_yaml(yaml_client, live_yaml):
 
     # The file the engine boots from stayed loadable — boot no longer halts.
     cfg = AppConfig.load_from_yaml(live_yaml)
-    assert cfg.risk.max_account_drawdown_pct == pytest.approx(25.0)
+    assert cfg.risk.max_account_drawdown_pct == pytest.approx(3.25)
 
 
 def test_post_config_heals_already_poisoned_yaml(yaml_client, live_yaml):
@@ -162,7 +165,9 @@ def test_post_config_heals_already_poisoned_yaml(yaml_client, live_yaml):
 def test_post_config_keeps_legitimate_sections(yaml_client, live_yaml):
     """The schema filter must not drop sections AppConfig does model."""
     base = yaml_client.get("/api/config").json()
-    base["risk"]["max_account_drawdown_pct"] = 99.0
+    # PHASE-2: stricter-than-mandate round-trip value (99.0 was looser and
+    # is now refused at the API; restart persistence is proven with 3.75).
+    base["risk"]["max_account_drawdown_pct"] = 3.75
     resp = yaml_client.post("/api/config", json=base)
     assert resp.status_code == 200, resp.text
 
@@ -172,7 +177,7 @@ def test_post_config_keeps_legitimate_sections(yaml_client, live_yaml):
     valid = set(AppConfig.model_fields.keys())
     assert set(reloaded) <= valid, set(reloaded) - valid
     assert set(_SECTIONS) <= set(reloaded), set(_SECTIONS) - set(reloaded)
-    assert reloaded["risk"]["max_account_drawdown_pct"] == pytest.approx(99.0)
+    assert reloaded["risk"]["max_account_drawdown_pct"] == pytest.approx(3.75)
     AppConfig.load_from_yaml(live_yaml)
 
 
@@ -229,7 +234,9 @@ def test_saved_value_survives_restart(yaml_client, live_yaml):
     from nexus_scalp.settings.service import SettingsDatabase, SettingsService
 
     base = yaml_client.get("/api/config").json()
-    base["risk"]["max_account_drawdown_pct"] = 99.0
+    # PHASE-2: stricter-than-mandate round-trip value (99.0 was looser and
+    # is now refused at the API; restart persistence is proven with 3.75).
+    base["risk"]["max_account_drawdown_pct"] = 3.75
     resp = yaml_client.post("/api/config", json=base)
     assert resp.status_code == 200, resp.text
 
@@ -238,7 +245,7 @@ def test_saved_value_survives_restart(yaml_client, live_yaml):
     store = RuntimeConfigStore(bootstrap=AppConfig.load_from_yaml(live_yaml))
     store.rehydrate(PersistentConfigStore(svc))
 
-    assert store.get_snapshot().risk.max_account_drawdown_pct == pytest.approx(99.0)
+    assert store.get_snapshot().risk.max_account_drawdown_pct == pytest.approx(3.75)
 
 
 # ------------------------------------------------------- safety: no bypass --

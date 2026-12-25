@@ -107,7 +107,19 @@ def build_liquidity_10(engine: Any, tick: Any) -> tuple[list[float], str]:
     "unavailable" (isolated; the observe() call still succeeds).
     """
     try:
-        cached, version = _governor_snapshot(engine)
+        # SECTION 04 (S4-2): route to THIS symbol's context (tick.symbol) so
+        # the shadow's liquidity block matches the champion's per-symbol
+        # governor; tick=None keeps the engine/primary path (byte-identical).
+        src = engine
+        try:
+            _sym = getattr(tick, "symbol", None)
+            if _sym:
+                _c = engine._ctx_for(_sym)
+                if _c is not None:
+                    src = _c
+        except Exception:
+            src = engine
+        cached, version = _governor_snapshot(src)
         if cached is not None:
             return cached, version
 
@@ -116,7 +128,8 @@ def build_liquidity_10(engine: Any, tick: Any) -> tuple[list[float], str]:
         )
 
         bars = None
-        aggr = getattr(engine, "aggregator", None)
+        # SECTION 04 (S4-2): the fallback rebuild reads the SAME symbol's bars.
+        aggr = getattr(src, "aggregator", None) or getattr(engine, "aggregator", None)
         if aggr is not None:
             try:
                 bars = aggr.get_completed_bars()

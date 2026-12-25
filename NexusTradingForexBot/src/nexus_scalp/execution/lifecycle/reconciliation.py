@@ -143,7 +143,13 @@ class ReconciliationEngine:
                             opened.get("market_regime_at_open", "") or ""
                         )
 
-                atr = max(self.om._safe_feature_float(None, "atr_m1", 0.80), 0.50)
+                # SECTION 10 (S10-5): instrument-scaled ATR floor (50
+                # broker points; XAUUSD -> 0.50 exactly, FX -> real scale).
+                _pt = float(getattr(symbol_info, "point", 0.0) or 0.0) if symbol_info else 0.0
+                atr = max(
+                    self.om._safe_feature_float(None, "atr_m1", 0.80),
+                    50.0 * _pt if _pt > 0.0 else 0.50,
+                )
                 initial_sl = float(opened.get("initial_sl_price", 0.0) or 0.0)
                 final_sl = float(matched.get("sl", initial_sl) or initial_sl)
                 # BUG-262: the close INSTANT must come from broker deal
@@ -509,6 +515,9 @@ class ReconciliationEngine:
         comm_usd = None
         exit_price = entry
         status_str = "CLOSED"
+        # SECTION 10 (S10-5): instrument point for price-scaled tolerances
+        # in THIS function's scope (the reconcile loop defines its own).
+        _pt = float(getattr(symbol_info, "point", 0.0) or 0.0) if symbol_info else 0.0
 
         if matched_deal:
             profit_usd = matched_deal.get("profit", 0.0)
@@ -525,18 +534,24 @@ class ReconciliationEngine:
                 profit=profit_usd,
             )
 
+            # SECTION 10 (S10-5): price tolerances scaled to the instrument
+            # (10 broker points — XAUUSD point 0.01 keeps 0.10 EXACTLY;
+            # EURUSD point 0.00001 gets 0.0001 = 1 pip). The old fixed 0.10
+            # was 100 pips of slack on FX and 10 points of impossibility on
+            # indices, mislabelling TP/SL vs MANUAL closes per instrument.
+            _tol = 10.0 * _pt if _pt > 0.0 else 0.10
             if "NSE_CLOSE" in comment or "emergency" in comment.lower() or "cut" in comment.lower():
                 status_str = "MANUALLY_CLOSED"
             elif (
                 deal_reason_code == 5  # DEAL_REASON_TP (BUG-083)
                 or "tp" in comment.lower()
-                or (profit_usd > 0 and abs(exit_price - tp_price) < 0.10)
+                or (profit_usd > 0 and abs(exit_price - tp_price) < _tol)
             ):
                 status_str = "CLOSED_TP"
             elif (
                 deal_reason_code in (4, 6)  # DEAL_REASON_SL / SO (BUG-083)
                 or "sl" in comment.lower()
-                or (profit_usd < 0 and abs(exit_price - sl_price) < 0.10)
+                or (profit_usd < 0 and abs(exit_price - sl_price) < _tol)
             ):
                 status_str = "CLOSED_SL"
             else:
@@ -595,10 +610,11 @@ class ReconciliationEngine:
 
         # is_risk_free_hit: closed on a stop that had already been moved into profit.
         is_risk_free_hit = 0
+        _rf_tol = 15.0 * _pt if _pt > 0.0 else 0.15
         if direction == "BUY":
-            if final_sl_val >= entry and abs(exit_price - final_sl_val) < 0.15:
+            if final_sl_val >= entry and abs(exit_price - final_sl_val) < _rf_tol:
                 is_risk_free_hit = 1
-        elif final_sl_val <= entry and final_sl_val > 0.0 and abs(exit_price - final_sl_val) < 0.15:
+        elif final_sl_val <= entry and final_sl_val > 0.0 and abs(exit_price - final_sl_val) < _rf_tol:
             is_risk_free_hit = 1
 
         # ---- Exit mechanism resolution (engine intent overrides broker heuristic) ----

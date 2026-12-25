@@ -62,10 +62,23 @@ class BarHandler:
         # root (LiveEngine.__init__). The pre-extraction body read self.*;
         # inside the BOUND BarHandler that read is permanently None and the
         # subsystem could never run even when the operator enabled it.
+        # SECTION 04 (S4-3/S4-4): THIS symbol's isolated context — regime
+        # state and feature records come from it; the engine mirrors
+        # (_last_regime_state / _rolling_feature_records) may hold another
+        # instrument's state and must never leak into this bar's processing.
+        _ctx_for_fn = getattr(self.om, "_ctx_for", None)
+        _bctx = _ctx_for_fn(tick.symbol) if callable(_ctx_for_fn) else None
+        _regime_state = getattr(_bctx, "last_regime_state", None)
+        if _regime_state is None:
+            _regime_state = getattr(self.om, "_last_regime_state", None)
+        _rec_buf = getattr(_bctx, "rolling_feature_records", None)
+        if _rec_buf is None:
+            _rec_buf = self.om._rolling_feature_records
+
         ci = getattr(self.om, "candle_intel", None)
         if ci is not None:
             try:
-                regime_name = getattr(self.om._last_regime_state, "regime_type", None)
+                regime_name = getattr(_regime_state, "regime_type", None)
                 regime_name = getattr(regime_name, "value", "UNKNOWN") if regime_name else "UNKNOWN"
                 regime_state = RegimeState(
                     symbol=tick.symbol,
@@ -150,17 +163,15 @@ class BarHandler:
         try:
             radar_rec = rec
             if "feat_0" not in radar_rec:
-                radar_rec = (
-                    self.om._rolling_feature_records[-1]
-                    if self.om._rolling_feature_records
-                    else None
-                )
+                # SECTION 04 (S4-4): the fallback record is THIS symbol's last
+                # record — never another instrument's.
+                radar_rec = _rec_buf[-1] if _rec_buf else None
             if radar_rec is not None:
                 detected = self.om.setup_detector.detect(radar_rec, timestamp=last_bar.timestamp)
                 ranked = sorted(detected, key=lambda s: s.quality, reverse=True)
                 best = ranked[0] if ranked else None
                 _regime_val = (
-                    getattr(getattr(self.om._last_regime_state, "regime_type", None), "value", None)
+                    getattr(getattr(_regime_state, "regime_type", None), "value", None)
                     or "UNKNOWN"
                 )
                 _news_state_val = None
@@ -218,7 +229,20 @@ class BarHandler:
                     ms_err,
                 )
 
-        self.om._rolling_feature_records.append(rec)
+        # SECTION 04 (S4-4): per-instrument record buffer (primary shares the
+        # engine deque — the online fine-tune of the serving model keeps its
+        # exact row source).
+        _rec_buf.append(rec)
+        # SECTION 04 (S4-4): the online-fine-tune training path serves THE
+        # serving (primary) model — it runs on the PRIMARY's bar closes and
+        # reads the primary's buffer only. Other instruments keep their
+        # records in their own buffers; their bar closes must not advance the
+        # shared retrain cadence or rewrite the primary deque.
+        _pctx_bar = (getattr(self.om, "_symbol_contexts", None) or {}).get(
+            str(getattr(self.om, "_primary_symbol", ""))
+        )
+        if _pctx_bar is not None and _bctx is not _pctx_bar:
+            return
         self.om._bars_since_last_retrain += 1
 
         # BUG-169: width guard for the online fine-tune path. The buffer
@@ -303,6 +327,7 @@ class BarHandler:
                 }
                 if len(_widths) > 1:
                     _before = len(self.om._rolling_feature_records)
+                    _old_deque = self.om._rolling_feature_records
                     self.om._rolling_feature_records = deque(
                         (
                             r
@@ -311,6 +336,19 @@ class BarHandler:
                         ),
                         maxlen=_before,
                     )
+                    # SECTION 04 (S4-4): keep the primary context's alias on
+                    # the SAME deque object the engine holds (this rebuild is
+                    # the only rebind of the shared buffer).
+                    try:
+                        if (
+                            _pctx_bar is not None
+                            and getattr(_pctx_bar, "rolling_feature_records", None)
+                            is _old_deque
+                        ):
+                            _pctx_bar.rolling_feature_records = self.om._rolling_feature_records
+                            _rec_buf = self.om._rolling_feature_records
+                    except Exception:
+                        pass
                     logger.warning(
                         "[ONLINE_TRAIN] event=BUFFER_WIDTH_FILTER dropped=%s kept=%s "
                         "expected_width=%s widths_seen=%s (mixed-width rows would "

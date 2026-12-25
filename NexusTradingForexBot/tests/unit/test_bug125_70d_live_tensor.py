@@ -79,6 +79,12 @@ def _mock_engine(bundle_dim: int = 50) -> Any:
     eng.FEATURE_COLS = LiveEngine.FEATURE_COLS
     eng.FEATURE_SCHEMA_ID = LiveEngine.FEATURE_SCHEMA_ID
     eng.__class__ = LiveEngine
+    # SECTION 09 (S9-6): S4-2 routes the liquidity block through the per-symbol
+    # context; this legacy fixture plants governors at engine level, so the
+    # mock's per-symbol ctx must surface the SAME governor (never a phantom).
+    eng._ctx_for = lambda symbol: SimpleNamespace(
+        liquidity_governor=eng.liquidity_governor
+    )
     eng._bundle_lock = threading.RLock()
     eng._bundle = _mock_bundle(bundle_dim)
     eng.effective_feature_dim = LiveEngine.effective_feature_dim.fget(eng)  # type: ignore[attr-defined]

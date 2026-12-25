@@ -55,13 +55,29 @@ class ModelSymbolMismatchError(RuntimeError):
 
 
 def _norm_symbol(raw: str | None) -> str:
+    """Canonical instrument key: uppercase ALPHANUMERIC (S6-8).
+
+    Digits are part of instrument identity (US30 != US500 != US100, GER40 !=
+    GER30): the historical letters-only normalization collapsed every
+    digit-bearing symbol to a shared letter root and let a model declared
+    for one index serve DIFFERENT indices — cross-instrument serving.
+    Only separators (dots/underscores/dashes/spaces) are stripped.
+    """
     if not raw:
         return ""
-    return re.sub(r"[^A-Z]", "", str(raw).upper())
+    return re.sub(r"[^A-Z0-9]", "", str(raw).upper())
 
 
 def symbols_match(a: str | None, b: str | None) -> bool:
-    """Broker-suffix-tolerant symbol equality (``EURUSD`` == ``EURUSDm``)."""
+    """Broker-suffix-tolerant symbol equality (``EURUSD`` == ``EURUSDm``).
+
+    S6-8: suffix tolerance applies ONLY to alphabetic broker account suffixes
+    (m/c/pro) of <=3 chars — a DIGIT difference is never a suffix
+    (XAUUSD2 may be a different contract; US30/US500 differ in the root and
+    must never match). When in doubt the answer is False: the tick gate then
+    reports MODEL_NOT_AVAILABLE and the deterministic path serves — never a
+    cross-instrument probability.
+    """
     na, nb = _norm_symbol(a), _norm_symbol(b)
     if not na or not nb:
         return False
@@ -69,22 +85,90 @@ def symbols_match(a: str | None, b: str | None) -> bool:
     nb = _SYMBOL_ALIASES.get(nb, nb)
     if na == nb:
         return True
-    # Exness-style broker suffixes: EURUSD vs EURUSDm -> EURUSDM; accept a
-    # <=3-char suffix on either side of the SAME root.
+    # Exness-style broker suffixes: EURUSD vs EURUSDm -> EURUSDM; accept an
+    # ALPHABETIC <=3-char suffix on either side of the SAME root.
     if len(na) != len(nb):
         shorter, longer = (na, nb) if len(na) < len(nb) else (nb, na)
-        return longer.startswith(shorter) and len(longer) - len(shorter) <= 3
+        if longer.startswith(shorter) and len(longer) - len(shorter) <= 3:
+            suffix = longer[len(shorter):]
+            return suffix.isalpha()
     return False
 
 
 def derive_artifact_symbol(model_path: str | Path) -> str | None:
-    """Training symbol from the canonical artifact layout
-    ``.../models/scalp/<SYMBOL>/<variant>/model.pt``. None when the path has
-    no ``scalp/<SYM>/`` segment (custom layouts cannot be checked)."""
-    parts = Path(model_path).parts
+    """Training symbol for the artifact. Resolution order (SECTION 06, S6-4):
+
+    1. an explicit ``symbol`` declared in the artifact's meta sidecar
+       (``model.meta.json`` / stem-suffixed) — the AUTHORITATIVE declaration;
+    2. the canonical artifact layout ``.../models/scalp/<SYMBOL>/<variant>/``
+       path segment;
+    3. None (unknown) — nothing to contradict, caller decides.
+
+    Both sources agree on purpose: a meta declaration contradicted by a
+    conforming path is a mismatch the load seam must see, so the meta value
+    is preferred and the path remains the fallback for legacy artifacts.
+    """
+    p = Path(model_path)
+    import json as _json
+
+    for meta_path in (p.with_name("model.meta.json"), p.with_suffix(".meta.json")):
+        try:
+            if meta_path.exists():
+                record = _json.loads(meta_path.read_text(encoding="utf-8"))
+                if isinstance(record, dict):
+                    declared = str(record.get("symbol", "") or "").strip()
+                    if declared:
+                        return _norm_symbol(declared) or None
+        except (OSError, ValueError):
+            pass
+    parts = p.parts
     for i, seg in enumerate(parts):
         if seg == "scalp" and i + 1 < len(parts) - 1:
             return _norm_symbol(parts[i + 1]) or None
+    return None
+
+
+def declaration_path_conflict(model_path: str | Path) -> dict[str, Any] | None:
+    """S6-9: detect a meta-symbol declaration CONTRADICTING a conforming
+    ``scalp/<SYM>/`` path segment.
+
+    The meta declaration is authoritative (S6-4, pinned) — but an
+    authoritative declaration that contradicts the bundle's own canonical
+    layout is a TAMPER/corruption signal, not a silent override: the
+    symbol field lives in the same ``model.meta.json`` that carries
+    ``model_sha256``, so rewriting ONLY the symbol keeps the weights digest
+    valid and would otherwise redirect a verified champion to a different
+    instrument. Returns the conflict record, or None when the sources agree
+    or either is absent. The load seam refuses on conflict
+    (MODEL_SYMBOL_DECLARATION_CONFLICT).
+    """
+    p = Path(model_path)
+    import json as _json
+
+    meta_sym = None
+    for meta_path in (p.with_name("model.meta.json"), p.with_suffix(".meta.json")):
+        try:
+            if meta_path.exists():
+                record = _json.loads(meta_path.read_text(encoding="utf-8"))
+                if isinstance(record, dict):
+                    declared = str(record.get("symbol", "") or "").strip()
+                    if declared:
+                        meta_sym = _norm_symbol(declared)
+                        break
+        except (OSError, ValueError):
+            pass
+    path_sym = None
+    parts = p.parts
+    for i, seg in enumerate(parts):
+        if seg == "scalp" and i + 1 < len(parts) - 1:
+            path_sym = _norm_symbol(parts[i + 1]) or None
+            break
+    if meta_sym and path_sym and not symbols_match(meta_sym, path_sym):
+        return {
+            "meta_symbol": meta_sym,
+            "path_symbol": path_sym,
+            "artifact": p.name,
+        }
     return None
 
 
@@ -100,6 +184,25 @@ def check_symbol_contract(
     ok=True with note MODEL_SYMBOL_UNKNOWN when the path carries no symbol.
     """
     model_symbol = derive_artifact_symbol(model_path)
+    # S6-9: a meta declaration contradicting the bundle's own canonical path
+    # is a tamper signal — refuse before any serving decision is made.
+    conflict = declaration_path_conflict(model_path)
+    if conflict:
+        return {
+            "ok": False,
+            "reason": "MODEL_SYMBOL_DECLARATION_CONFLICT",
+            "model_symbol": conflict["meta_symbol"],
+            "execution_symbol": execution_symbol,
+            "enabled_symbols": list(enabled_symbols or []),
+            "conflict": conflict,
+            "remedy": (
+                f"meta declares symbol {conflict['meta_symbol']} but the "
+                f"artifact lives under scalp/{conflict['path_symbol']}/ — a "
+                "declaration contradicted by its own bundle layout is treated "
+                "as tampering/corruption. Restore the original declaration or "
+                "re-provision the artifact; serving is refused."
+            ),
+        }
     if not model_symbol:
         return {
             "ok": True,
@@ -110,6 +213,21 @@ def check_symbol_contract(
             "note": "artifact path has no scalp/<SYM>/ segment; symbol check not possible",
         }
     candidates = [execution_symbol, *(enabled_symbols or [])]
+    if not any(candidates):
+        # SECTION 06 (S6-4): an EMPTY execution universe contradicts nothing —
+        # the engine trades no instrument, so the artifact cannot serve one it
+        # should not. The per-tick symbol gate (tick_symbol_allowed) is the
+        # enforcement point once a universe exists; refusing here would only
+        # brick a minimal/standby configuration at load.
+        return {
+            "ok": True,
+            "reason": "MODEL_SYMBOL_UNKNOWN",
+            "model_symbol": model_symbol,
+            "execution_symbol": execution_symbol,
+            "enabled_symbols": [],
+            "note": "execution universe is empty; no configured instrument to "
+            "contradict (the per-tick symbol gate enforces at serving time)",
+        }
     if any(symbols_match(model_symbol, c) for c in candidates if c):
         return {
             "ok": True,
@@ -207,6 +325,15 @@ def apply_feature_contract_requirements(engine: Any) -> dict[str, Any]:
         else:
             try:
                 gov.set_enabled(True)
+                # SECTION 04 (S4-2): the toggle is GLOBAL — every per-instrument
+                # governor reflects it (the persisted row is written once).
+                for _cctx in (getattr(engine, "_symbol_contexts", None) or {}).values():
+                    _cg = getattr(_cctx, "liquidity_governor", None)
+                    if _cg is not None and _cg is not gov:
+                        try:
+                            _cg.set_enabled(True)
+                        except Exception:
+                            pass
                 summary["auto_enabled"].append("liquidity_features_enabled")
                 logger.info(
                     "[LIQUIDITY] event=AUTO_ENABLED_BY_CONTRACT reason=MODEL_REQUIRES_70D "
@@ -270,7 +397,17 @@ def inference_blocker_reason(engine: Any, tick_symbol: str | None = None) -> str
     except Exception:
         dim = 50
     if dim == 70:
-        gov = getattr(engine, "liquidity_governor", None)
+        # SECTION 04 (S4-2): the causal gate reads THIS tick symbol's
+        # governor (tick_symbol in scope) — never another instrument's state.
+        gov = None
+        if tick_symbol:
+            try:
+                _fctx = engine._ctx_for(tick_symbol)
+                gov = getattr(_fctx, "liquidity_governor", None)
+            except Exception:
+                gov = None
+        if gov is None:
+            gov = getattr(engine, "liquidity_governor", None)
         causal = None
         if gov is not None:
             fn = getattr(gov, "causal_state", None)

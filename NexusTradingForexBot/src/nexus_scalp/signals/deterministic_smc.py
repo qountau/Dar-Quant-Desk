@@ -65,6 +65,9 @@ SESSION_LONDON_KZ = (7, 10)  # InpSMC15_LondonKZStart/End (UTC hours)
 SESSION_NY_KZ = (12, 15)  # InpSMC15_NYKZStart/End (UTC hours)
 ASIA_RANGE = (0, 6)  # InpSMC15_AsiaStartH/EndH (server hours)
 DUP_TTL_SEC = 300.0  # duplicate-signal prevention window per sym+dir
+#: SECTION 07 (S7-3): declared engine version (MQL5 reference port v1 — the
+#: module contract), carried on every proposal this engine produces.
+ENGINE_VERSION = "mql5_ref_port_v1"
 MIN_ATR_PTS = 1e-9
 
 
@@ -107,6 +110,96 @@ class DeterministicCandidate:
             "expires_at": self.expires_at,
             "model_status": self.model_status,
         }
+
+
+def det_candidate_to_proposal(
+    cand: DeterministicCandidate,
+    tick: Any,
+    *,
+    request_id: str | None = None,
+) -> Any:
+    """Build the executable TradeProposal for a deterministic candidate.
+
+    SECTION 07 (S7-2/S7-3): ONE construction site for det-SMC proposals so
+    the signal-identity contract is testable and the evidence snapshot
+    (`det_evidence`) actually lands on the proposal (the previous inline
+    assignment on the frozen model always raised and was swallowed). Every
+    field carries REAL producer values — candidate geometry, strategy id,
+    declared engine version, M1 timeframe, the candidate's own TTL, the
+    declared asset taxonomy, and the candidate's evidence.
+    """
+    from nexus_scalp.domain.instrument_taxonomy import classify_asset_class
+    from nexus_scalp.domain.models import ActionType, TradeProposal
+
+    expires_at = None
+    try:
+        if float(getattr(cand, "expires_at", 0.0) or 0.0) > 0:
+            expires_at = datetime.fromtimestamp(float(cand.expires_at), tz=UTC)
+    except (OverflowError, OSError, ValueError):
+        expires_at = None
+    direction = int(getattr(cand, "direction", 0) or 0)
+    snapshot: dict[str, Any]
+    try:
+        snapshot = dict(cand.snapshot())
+    except Exception:
+        snapshot = {"strategy_id": str(getattr(cand, "strategy_id", ""))}
+    # SECTION 07 (S7-5): a partial/malformed deterministic candidate (missing
+    # evidence["rr"], non-positive geometry, inconsistent ladder) must produce
+    # a CLEAN, reasoned NO_TRADE — never an uncaught TradeProposal ValidationError
+    # that would kill the live tick loop. Identity stays None (NO_TRADE
+    # convention); the reason is machine-readable and precise.
+    rr = float(cand.evidence.get("rr", 0.0) or 0.0) if isinstance(cand.evidence, dict) else 0.0
+    geometry_ok = (
+        direction != 0
+        and rr > 0.0
+        and math.isfinite(float(cand.entry))
+        and math.isfinite(float(cand.stop_loss))
+        and math.isfinite(float(cand.take_profit_2))
+        and float(cand.entry) > 0
+        and float(cand.stop_loss) > 0
+        and float(cand.take_profit_2) > 0
+    )
+    if not geometry_ok:
+        return TradeProposal(
+            request_id=request_id or f"det_{int(time.time() * 1000)}_{cand.symbol}",
+            symbol=cand.symbol,
+            generated_at=datetime.now(UTC),
+            action=ActionType.NO_TRADE,
+            confidence=0.0,
+            proposed_entry=float(cand.entry) if isinstance(cand.entry, (int, float)) and float(cand.entry) > 0 else 1.0,
+            stop_loss=1.0,
+            take_profit=1.0,
+            risk_reward_ratio=1.0,
+            reason_code="DET_GEOMETRY_INCOMPLETE",
+            decision_stage="DET_CANDIDATE_GATE",
+            blocked_by="DET_GEOMETRY_INCOMPLETE",
+            regime=None,
+            market_condition=None,
+        )
+    return TradeProposal(
+        request_id=request_id or f"det_{int(time.time() * 1000)}_{cand.symbol}",
+        symbol=cand.symbol,
+        generated_at=datetime.now(UTC),
+        action=ActionType.BUY if direction > 0 else ActionType.SELL,
+        confidence=cand.confidence,
+        proposed_entry=cand.entry,
+        stop_loss=cand.stop_loss,
+        take_profit=cand.take_profit_2,
+        risk_reward_ratio=float(cand.evidence.get("rr", 0.0) or 0.0),
+        reason_code=f"DET_SMC_{'BUY' if direction > 0 else 'SELL'}",
+        asset_class=classify_asset_class(cand.symbol),
+        strategy_id=str(getattr(cand, "strategy_id", "") or "deterministic_smc_v1"),
+        strategy_version=ENGINE_VERSION,
+        timeframe=str(getattr(cand, "timeframe", "") or "M1"),
+        expires_at=expires_at,
+        supporting_features={
+            "session": getattr(cand, "session", ""),
+            "spread_pts": getattr(cand, "spread_pts", 0.0),
+            "regime": getattr(cand, "regime", ""),
+            "model_status": getattr(cand, "model_status", ""),
+        },
+        det_evidence=snapshot,
+    )
 
 
 def _atr(bars: list[Any], period: int = 14) -> float:

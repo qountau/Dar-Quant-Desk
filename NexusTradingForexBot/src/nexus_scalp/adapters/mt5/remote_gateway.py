@@ -20,6 +20,9 @@ import urllib.request
 from datetime import UTC, datetime
 from typing import Any
 
+# SECTION 02 (D3): the ONE shared alias/suffix resolution law (never invents
+# a name — only spellings present in the bridge catalogue are returned).
+from nexus_scalp.adapters.mt5.providers import resolve_symbol_from_catalog
 from nexus_scalp.domain.enums import OrderType
 from nexus_scalp.domain.models import (
     AccountInfo,
@@ -182,7 +185,22 @@ class RemoteMT5GatewayAdapter(IMT5Port, IGatewayPort):
     def get_account_info(self) -> AccountInfo:
         """Retrieves account balance and equity state from remote MT5 terminal."""
         res = self._send_request("GET_ACCOUNT_INFO", {})
-        data = res["data"]
+        data = self._data_of(res, "GET_ACCOUNT_INFO")
+        if not isinstance(data, dict):
+            raise RuntimeError("Gateway [GET_ACCOUNT_INFO] payload is not an object")
+        self._require_fields(
+            data,
+            "GET_ACCOUNT_INFO",
+            (
+                "login",
+                "trade_mode",
+                "leverage",
+                "balance",
+                "equity",
+                "margin",
+                "margin_free",
+            ),
+        )
         return AccountInfo(
             login=int(data["login"]),
             trade_mode=int(data["trade_mode"]),
@@ -194,10 +212,98 @@ class RemoteMT5GatewayAdapter(IMT5Port, IGatewayPort):
             currency=str(data.get("currency", "USD")),
         )
 
+    @staticmethod
+    def _data_of(res: Any, action: str) -> Any:
+        """Extract the bridge's data payload or raise ONE clear error.
+
+        SECTION 02 (D5): a partial/failed bridge response must surface as an
+        honest, named error — never a KeyError mid-construction and never
+        half-built fake data.
+        """
+        if not isinstance(res, dict):
+            raise RuntimeError(
+                f"Gateway response for [{action}] is not an object: {type(res).__name__}"
+            )
+        status = str(res.get("status") or "")
+        data = res.get("data")
+        if status != "SUCCESS" or data is None:
+            detail = res.get("error") or res.get("message") or status or "missing data"
+            raise RuntimeError(f"Gateway [{action}] failed: {detail}")
+        return data
+
+    @staticmethod
+    def _require_fields(data: dict[str, Any], action: str, fields: tuple[str, ...]) -> None:
+        """Fail loudly when the bridge omitted required fields (D5).
+
+        The bridge contract reports a field the broker did not fill as
+        ``null``; a None here is 'broker did not answer', not a zero — so it
+        must raise instead of being coerced into plausible-looking data.
+        """
+        missing = [f for f in fields if data.get(f) is None]
+        if missing:
+            raise RuntimeError(
+                f"Gateway [{action}] payload incomplete: missing/None fields {missing}"
+            )
+
+    def get_symbol_catalog(self) -> list[Any]:
+        """Broker symbol catalogue over the bridge (SECTION 02, D3).
+
+        Rows are name-bearing dicts. An empty list means enumeration failed
+        or the bridge predates GET_SYMBOL_CATALOG — never "the broker has no
+        symbols"; the reason is logged, not silent.
+        """
+        res: Any
+        try:
+            res = self._send_request("GET_SYMBOL_CATALOG", {})
+            data = self._data_of(res, "GET_SYMBOL_CATALOG")
+        except RuntimeError as exc:
+            logger.error("symbol catalogue unavailable", error=str(exc))
+            return []
+        rows = data.get("symbols") if isinstance(data, dict) else None
+        if not isinstance(rows, list):
+            return []
+        out: list[dict[str, Any]] = []
+        for row in rows:
+            if isinstance(row, dict):
+                r = dict(row)
+                if not r.get("name"):
+                    r["name"] = r.get("symbol")
+                out.append(r)
+        return out
+
+    def _list_broker_symbols(self) -> list[Any]:
+        """Duck-typed alias for the scanner's catalogue probe (SECTION 02, D3)."""
+        return self.get_symbol_catalog()
+
+    def resolve_symbol(self, symbol: str) -> str | None:
+        """Broker-truth spelling from the bridge catalogue, else None (D3)."""
+        return resolve_symbol_from_catalog(self.get_symbol_catalog(), symbol)
+
     def get_symbol_info(self, symbol: str) -> SymbolInfo:
         """Retrieves instrument market specifications from remote MT5 terminal."""
         res = self._send_request("GET_SYMBOL_INFO", {"symbol": symbol})
-        data = res["data"]
+        data = self._data_of(res, "GET_SYMBOL_INFO")
+        if not isinstance(data, dict):
+            raise RuntimeError(
+                f"Gateway [GET_SYMBOL_INFO] payload is not an object for '{symbol}'"
+            )
+        self._require_fields(
+            data,
+            f"GET_SYMBOL_INFO({symbol})",
+            (
+                "symbol",
+                "digits",
+                "point",
+                "tick_size",
+                "tick_value",
+                "volume_min",
+                "volume_max",
+                "volume_step",
+                "stops_level",
+                "freeze_level",
+                "trade_contract_size",
+            ),
+        )
         return SymbolInfo(
             symbol=str(data["symbol"]),
             digits=int(data["digits"]),
@@ -210,12 +316,16 @@ class RemoteMT5GatewayAdapter(IMT5Port, IGatewayPort):
             stops_level=int(data["stops_level"]),
             freeze_level=int(data["freeze_level"]),
             trade_contract_size=float(data["trade_contract_size"]),
+            currency_profit=str(data.get("currency_profit") or ""),
         )
 
     def get_last_tick(self, symbol: str) -> TickData:
         """Fetches the latest real-time tick for a symbol from remote gateway."""
         res = self._send_request("GET_LAST_TICK", {"symbol": symbol})
-        data = res["data"]
+        data = self._data_of(res, "GET_LAST_TICK")
+        if not isinstance(data, dict):
+            raise RuntimeError(f"Gateway [GET_LAST_TICK] payload is not an object for '{symbol}'")
+        self._require_fields(data, f"GET_LAST_TICK({symbol})", ("timestamp", "bid", "ask"))
 
         dt = datetime.fromisoformat(data["timestamp"])
         if dt.tzinfo is None:
@@ -238,10 +348,23 @@ class RemoteMT5GatewayAdapter(IMT5Port, IGatewayPort):
         res = self._send_request(
             "GET_HISTORICAL_BARS", {"symbol": symbol, "timeframe": timeframe, "count": count}
         )
-        data_list = res.get("data", [])
+        data_list = self._data_of(res, "GET_HISTORICAL_BARS")
+        if not isinstance(data_list, list):
+            raise RuntimeError("Gateway [GET_HISTORICAL_BARS] payload is not a list")
 
         bars: list[BarData] = []
-        for b in data_list:
+        for index, b in enumerate(data_list):
+            if not isinstance(b, dict):
+                raise RuntimeError(
+                    f"Gateway [GET_HISTORICAL_BARS] row {index} is not an object"
+                )
+            # SECTION 02 (D5): a partial row must raise ONE clear error, not a
+            # KeyError mid-construction and never a fabricated bar.
+            self._require_fields(
+                b,
+                f"GET_HISTORICAL_BARS[{index}]",
+                ("timestamp", "open", "high", "low", "close", "tick_volume"),
+            )
             dt = datetime.fromisoformat(b["timestamp"])
             if dt.tzinfo is None:
                 dt = dt.replace(tzinfo=UTC)
@@ -264,10 +387,21 @@ class RemoteMT5GatewayAdapter(IMT5Port, IGatewayPort):
     def get_positions(self, symbol: str | None = None) -> list[Position]:
         """Retrieves open positions from remote MT5 terminal."""
         res = self._send_request("GET_POSITIONS", {"symbol": symbol})
-        raw_list = res.get("data", [])
+        raw_list = self._data_of(res, "GET_POSITIONS")
+        if not isinstance(raw_list, list):
+            raise RuntimeError("Gateway [GET_POSITIONS] payload is not a list")
 
         positions: list[Position] = []
-        for pos in raw_list:
+        for index, pos in enumerate(raw_list):
+            if not isinstance(pos, dict):
+                raise RuntimeError(
+                    f"Gateway [GET_POSITIONS] row {index} is not an object"
+                )
+            self._require_fields(
+                pos,
+                f"GET_POSITIONS[{index}]",
+                ("ticket", "symbol", "type", "price_open", "sl", "tp", "profit", "magic"),
+            )
             order_type = OrderType.BUY if pos["type"] == "BUY" else OrderType.SELL
             positions.append(
                 Position(

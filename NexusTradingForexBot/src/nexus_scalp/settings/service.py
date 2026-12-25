@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import os
 import re
 import sqlite3
 import threading
@@ -204,7 +205,32 @@ class SettingsDatabase:
         # connection to the GC: "ResourceWarning: unclosed database" and, on
         # Windows, a leaked lock on app_settings.db.
         self._finalizer = weakref.finalize(self, _close_quietly, self._conn)
-        self._init_schema()
+        # D-O4 (owner order 2026-12-25): "a corrupted settings database ...
+        # cannot accidentally activate LIVE" and "restart and recovery must
+        # preserve safe defaults". A corrupt file previously CRASHED the
+        # constructor (sqlite3.DatabaseError out of _init_schema), taking
+        # the whole boot down. Fail closed instead: quarantine the corrupt
+        # file durably beside the original, start a FRESH database (safe
+        # defaults apply — PAPER by every other guard), and record loudly.
+        try:
+            self._init_schema()
+        except sqlite3.DatabaseError as _corrupt_err:
+            logger.error(
+                "[SETTINGS_DB] CORRUPT database quarantined path=%s reason=%s",
+                self.db_path,
+                _corrupt_err,
+            )
+            with contextlib.suppress(Exception):
+                self._conn.close()
+            quarantine = self.db_path.with_name(
+                self.db_path.name + time.strftime(".corrupt-%Y%m%dT%H%M%S")
+            )
+            with contextlib.suppress(Exception):
+                os.replace(self.db_path, quarantine)
+            self._conn = self._connect()
+            self._finalizer.detach()
+            self._finalizer = weakref.finalize(self, _close_quietly, self._conn)
+            self._init_schema()  # fresh file — must succeed or raise for real
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(str(self.db_path), timeout=10.0, check_same_thread=False)
@@ -274,6 +300,38 @@ class SettingsDatabase:
         old_safe: str | None = None,
         new_safe: str | None = None,
     ) -> SettingValue:
+        # PROGRAM AUDIT PHASE 2 (2026-12-24, owner order): deepest write
+        # chokepoint — a risk.* key that violates the owner mandate is NEVER
+        # persisted (web tuner, AI agents, CLI, direct callers all converge
+        # here). Fail closed: the write is refused with a loud, journaled
+        # rejection (configuration/mandate_guard.py); the mandate value
+        # remains effective on every read.
+        if str(key).startswith("risk."):
+            from nexus_scalp.configuration.mandate_guard import (
+                MandateRejection,
+                _record,
+                _utcnow,
+                validate_risk_value,
+            )
+
+            _verdict = validate_risk_value(str(key), value)
+            if not _verdict.accepted:
+                _record(
+                    MandateRejection(
+                        key=str(key),
+                        attempted_value=value,
+                        effective_value=_verdict.effective_value,
+                        reason=_verdict.reason,
+                        source=source,
+                        actor=actor,
+                        timestamp_utc=_utcnow(),
+                    )
+                )
+                raise ValueError(
+                    f"mandate guard refused setting {key!r}={value!r} "
+                    f"({_verdict.reason}); owner-approved value "
+                    f"{_verdict.effective_value!r} remains effective"
+                )
         vtype = value_type or _infer_type(value)
         if vtype == "json":
             stored = json.dumps(value, ensure_ascii=False)

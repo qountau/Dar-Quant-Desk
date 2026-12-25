@@ -38,8 +38,10 @@ use the new snapshot. Existing positions are NOT retroactively rewritten
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
+import os
 import threading
 import uuid
 from collections.abc import Callable
@@ -219,6 +221,11 @@ class RuntimeConfiguration:
     #: configuration — every recorded key maps to where its value came from
     #: (mandate:*, yaml:*, env:*, code_default, settings_db_or_ui_override).
     field_provenance: dict[str, str] = dc_field(default_factory=dict)
+    #: SECTION 08 (S08-2): every place an effective risk limit diverges from
+    #: the owner's APPROVED mandate table (either direction), recorded LOUDLY.
+    #: The value is never silently changed — the mandate requires owner
+    #: approval for limit changes; this makes the mismatch machine-readable.
+    mandate_divergences: tuple[str, ...] = ()
     execution: ExecutionSnapshot = ExecutionSnapshot()
     risk: RiskSnapshot = RiskSnapshot()
     algo: AlgorithmSnapshot = AlgorithmSnapshot()
@@ -511,6 +518,10 @@ class ConfigurationApplyReport:
     reason: str = ""
     requested_fields: tuple[str, ...] = ()
     previous_version: int = 0
+    #: PROGRAM AUDIT PHASE 2: mandate-unsafe values that were REJECTED and
+    #: replaced by the owner-mandate value during this apply (the caller —
+    #: web tuner, agent, CLI — sees exactly what was refused and why).
+    mandate_rejections: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -522,6 +533,7 @@ class ConfigurationApplyReport:
             "reason": self.reason,
             "requested_fields": list(self.requested_fields),
             "previous_version": self.previous_version,
+            "mandate_rejections": list(self.mandate_rejections),
         }
 
 
@@ -596,6 +608,18 @@ class PersistentConfigStore:
         return out
 
     def set_many(self, values: dict[str, Any], *, source: str, actor: str) -> None:
+        # PROGRAM AUDIT PHASE 2 (2026-12-24, owner order): mandate screening
+        # BEFORE persistence — the web tuner and AI agents must never be able
+        # to write owner risk limits into the settings database. Unsafe
+        # values fail closed (dropped here; mandate value enforced on read).
+        from nexus_scalp.configuration.mandate_guard import screen_risk_updates
+
+        _screened, _rejections = screen_risk_updates(dict(values), source=source, actor=actor)
+        # Unsafe keys are dropped ENTIRELY (the caller never asked for the
+        # substituted mandate value — persisting it would fabricate a row);
+        # every read path already fails closed to the mandate default.
+        _rejected_keys = {r.key for r in _rejections}
+        values = {k: v for k, v in _screened.items() if k not in _rejected_keys}
         for key, value in values.items():
             self._db.set(
                 key,
@@ -779,6 +803,9 @@ class SnapshotBuildResult:
     errors: list[str]
     changed_fields: list[str]
     sections: list[str]
+    #: PROGRAM AUDIT PHASE 2: mandate rejections recorded during this build
+    #: (safe values were substituted — the build itself still succeeds).
+    mandate_rejections: tuple[dict[str, Any], ...] = ()
 
 
 def _field_provenance(cur: dict[str, Any], bootstrap: Any = None) -> dict[str, str]:
@@ -866,6 +893,8 @@ def build_runtime_configuration(
     updates: dict[str, Any] | None = None,
     source: str = "SYSTEM_BOOTSTRAP",
     correlation_id: str | None = None,
+    actor: str = "system",
+    mandate_mode: str = "refuse",
 ) -> SnapshotBuildResult:
     """Build a validated immutable snapshot.
 
@@ -884,10 +913,49 @@ def build_runtime_configuration(
     else:
         cur = _empty_values()
 
+    _all_mandate_rejections: list[dict[str, Any]] = []
     if bootstrap is not None:
         cur = _apply_bootstrap(cur, bootstrap)
+        # PROGRAM AUDIT PHASE 2 (2026-12-24, owner order): mandate authority.
+        # Any risk value the bootstrap tries to install LOOSER than the
+        # owner's resolved mandate fails closed to the mandate value; the
+        # rejection is journaled + logged (mandate_guard).
+        from nexus_scalp.configuration.mandate_guard import screen_risk_updates
+
+        _boot_risk = {k: v for k, v in cur.items() if k.startswith("risk.")}
+        _boot_clean, _boot_rej = screen_risk_updates(
+            _boot_risk, source="YAML_BOOTSTRAP", actor="bootstrap"
+        )
+        _all_mandate_rejections.extend(r.to_dict() for r in _boot_rej)
+        cur.update(_boot_clean)
+        if _boot_rej:
+            changed.append("risk.* (mandate-guard enforced on bootstrap)")
 
     updates = updates or {}
+    # PROGRAM AUDIT PHASE 2: EVERY update payload (UI save, persisted
+    # rehydrate, agent/API apply) passes the SAME mandate screening before
+    # it can become effective. Two fail-closed modes:
+    #   * "refuse"     — explicit requests (web tuner, API, agents): ANY
+    #                    mandate-unsafe value refuses the WHOLE request
+    #                    (BUG-130 atomicity preserved; previous known-good
+    #                    snapshot stays active; caller sees the reasons).
+    #   * "substitute" — boot/restart paths (bootstrap, persisted
+    #                    rehydration): unsafe values fail closed TO the
+    #                    mandate value per field so the system still starts
+    #                    and recovers, never looser than the mandate.
+    from nexus_scalp.configuration.mandate_guard import screen_risk_updates as _screen
+
+    updates, _upd_rej = _screen(dict(updates), source=source, actor=actor)
+    if _upd_rej:
+        _all_mandate_rejections.extend(r.to_dict() for r in _upd_rej)
+        if mandate_mode == "refuse":
+            errors.extend(
+                f"mandate guard refused {r.key}={r.attempted_value!r} ({r.reason}); "
+                f"owner-approved value {r.effective_value!r} remains effective"
+                for r in _upd_rej
+            )
+        else:
+            changed.append("risk.* (mandate-guard substituted unsafe values)")
     for key, value in updates.items():
         if key not in _VALIDATORS and not _is_known_flat_key(key):
             errors.append(f"unknown configuration key: {key!r}")
@@ -906,7 +974,7 @@ def build_runtime_configuration(
             sections.append(sec)
 
     if errors:
-        return SnapshotBuildResult(None, errors, [], [])
+        return SnapshotBuildResult(None, errors, [], [], tuple(_all_mandate_rejections))
 
     # ---- 2. cross-field constraints (atomicity) -----------------------
     xerr = _cross_field_validate(cur)
@@ -986,6 +1054,64 @@ def build_runtime_configuration(
         ),
         rule_matrix=RuleMatrixSnapshot(),
     )
+    # SECTION 08 (S08-2): record every divergence between effective risk
+    # values and the owner's approved mandate table — LOUDLY and machine-
+    # readably. Values are NEVER changed here (report-only; limit changes
+    # require owner approval per configs/dar_quant_desk_mandate.yaml).
+    from nexus_scalp.configuration.mandate import APPROVED_TABLE as _APPROVED
+
+    _divergences: list[str] = []
+    _rk_map = {
+        "risk_per_trade_pct": "risk.risk_per_trade_pct",
+        "daily_loss_budget_pct": "risk.daily_loss_budget_pct",
+        "max_account_drawdown_pct": "risk.max_account_drawdown_pct",
+        "max_aggregate_open_risk_pct": "risk.max_aggregate_open_risk_pct",
+        "max_effective_portfolio_leverage": "risk.max_effective_portfolio_leverage",
+        "max_concurrent_positions": "risk.max_concurrent_positions",
+        "max_entries_per_symbol_per_eat_day": "risk.max_entries_per_symbol_per_eat_day",
+        "max_entries_per_eat_day": "risk.max_entries_per_eat_day",
+        "risk_day_timezone": "risk.risk_day_timezone",
+    }
+    for _field, _flat in _rk_map.items():
+        _approved = _APPROVED[_field]
+        _effective = cur[_flat]
+        if _field == "risk_day_timezone":
+            if str(_effective) != str(_approved):
+                _divergences.append(
+                    f"{_field}: effective={_effective} approved_table={_approved} "
+                    f"(source={snapshot.field_provenance.get(_flat, 'unknown')})"
+                )
+            continue
+        if abs(float(_effective) - float(_approved)) > 1e-12:
+            _direction = (
+                "LOOSER_THAN_MANDATE"
+                if float(_effective) > float(_approved)
+                and _field
+                not in ("risk_day_timezone",)
+                and _field
+                in (
+                    "risk_per_trade_pct",
+                    "daily_loss_budget_pct",
+                    "max_account_drawdown_pct",
+                    "max_aggregate_open_risk_pct",
+                    "max_effective_portfolio_leverage",
+                    "max_concurrent_positions",
+                    "max_entries_per_symbol_per_eat_day",
+                    "max_entries_per_eat_day",
+                )
+                else "STRICTER_THAN_MANDATE"
+            )
+            _divergences.append(
+                f"{_field}: effective={_effective} approved_table={_approved} "
+                f"[{_direction}] (source={snapshot.field_provenance.get(_flat, 'unknown')})"
+            )
+    if _divergences:
+        logging.getLogger(__name__).warning(
+            "runtime_config.MANDATE_DIVERGENCES %s",
+            " | ".join(_divergences),
+        )
+    snapshot = dataclasses.replace(snapshot, mandate_divergences=tuple(_divergences))
+
     # SECTION 1 (2026-12-22, D3): the effective configuration must carry the
     # source of every critical value (boot log proof line).
     logging.getLogger(__name__).info(
@@ -1004,7 +1130,9 @@ def build_runtime_configuration(
         snapshot.field_provenance.get("execution.enabled_symbols"),
         snapshot.field_provenance.get("execution.mode"),
     )
-    return SnapshotBuildResult(snapshot, [], changed, sections)
+    return SnapshotBuildResult(
+        snapshot, [], changed, sections, tuple(_all_mandate_rejections)
+    )
 
 
 def _empty_values() -> dict[str, Any]:
@@ -1036,7 +1164,7 @@ def _empty_values() -> dict[str, Any]:
         "risk.max_entries_per_symbol_per_eat_day": int(_eff["max_entries_per_symbol_per_eat_day"]),
         "risk.risk_day_timezone": str(_eff["risk_day_timezone"]),
         "risk.strict_daily_baseline": False,
-        "risk.allow_min_lot_risk_override": True,
+        "risk.allow_min_lot_risk_override": False,  # D-O3: mandate YAML — min lot NEVER overrides the risk limit
         "algo.regime_state_max_age_sec": 300.0,
         "algo.atr_sl_buffer_multiplier": 1.5,
         "algo.min_risk_reward_ratio": 1.8,
@@ -1253,6 +1381,8 @@ class RuntimeConfigStore:
                 base=self._snapshot,
                 updates=persisted_values,
                 source="PERSISTED_RESTORE",
+                actor="settings_db",
+                mandate_mode="substitute",
             )
             if hyd.snapshot is not None:
                 self._snapshot = hyd.snapshot
@@ -1277,7 +1407,18 @@ class RuntimeConfigStore:
 
     def diagnostics(self) -> dict[str, Any]:
         snap = self._snapshot
+        # PROGRAM AUDIT PHASE 2: expose the ACTUAL effective mandate values,
+        # their provenance and every recent rejection (runtime transparency).
+        try:
+            from nexus_scalp.configuration.mandate_guard import (
+                effective_mandate_report,
+            )
+
+            _mandate = effective_mandate_report()
+        except Exception as _mg_err:  # pragma: no cover - defensive
+            _mandate = {"error": str(_mg_err)}
         return {
+            "mandate": _mandate,
             "runtime_version": snap.version,
             "runtime_updated_at": snap.updated_at,
             "runtime_source": snap.source,
@@ -1385,6 +1526,7 @@ class RuntimeConfigStore:
                 updates=updates,
                 source=source,
                 correlation_id=cid,
+                actor=actor,
             )
             if result.snapshot is None:
                 logger.warning(
@@ -1407,6 +1549,7 @@ class RuntimeConfigStore:
                     reason="; ".join(result.errors),
                     requested_fields=tuple(updates.keys()),
                     previous_version=prev.version,
+                    mandate_rejections=result.mandate_rejections,
                 )
 
             snapshot = result.snapshot
@@ -1470,6 +1613,7 @@ class RuntimeConfigStore:
                 reason="",
                 requested_fields=tuple(updates.keys()),
                 previous_version=prev.version,
+                mandate_rejections=result.mandate_rejections,
             )
 
 
@@ -1537,3 +1681,19 @@ def _coerce_setting_value(annotation: Any, raw: str) -> Any:
         )
         return None
     return None
+
+
+def live_yaml_projection_path() -> Path:
+    """PROGRAM AUDIT PHASE 2 (S17-5, 2026-12-24): ONE resolver for the
+    live.yaml bootstrap/projection path.
+
+    The web layer previously hard-coded the CWD-relative
+    ``Path("configs/live.yaml")`` in seven places, so (a) any process with a
+    different working directory projected to the wrong file and (b) test
+    runs silently REWROTE the operator's real boot profile (observed
+    2026-12-24: tests/integration/test_runtime_config_api.py clobbered
+    configs/live.yaml with test values). The path is now resolved here and
+    overridable via ``NEXUS_LIVE_YAML`` (deployments/tests point it
+    elsewhere; the default is unchanged).
+    """
+    return Path(os.environ.get("NEXUS_LIVE_YAML", "configs/live.yaml"))

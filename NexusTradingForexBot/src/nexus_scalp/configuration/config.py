@@ -44,7 +44,19 @@ class MultiSymbolConfig(BaseModel):
     per_symbol_contexts: bool = True
     scan_interval_ms: int = 1000
     scan_fast_ms: int = 250
-    max_symbols_per_pass: int = 10
+    #: SECTION 03 (E10): per-pass scan BUDGET with fair round-robin rotation
+    #: and never-scanned-first prioritisation. 0 = scan the FULL eligible set
+    #: every pass (the default; matches mandate §4 "scan every eligible
+    #: broker instrument"). >0 bounds each pass (backpressure for very large
+    #: catalogues) — every instrument is still reached across passes.
+    max_symbols_per_pass: int = 0
+    #: SECTION 03 (E1): catalogue refresh cadence. The light refresh costs one
+    #: catalogue read per interval and admits new / retires vanished broker
+    #: symbols WITHOUT an application restart.
+    catalog_refresh_sec: int = 60
+    #: Full spec re-probe + universe re-govern cadence (catches trade-mode and
+    #: contract changes on instruments already in the registry).
+    catalog_full_probe_sec: int = 600
     #: Deterministic SMC signal engine for instruments with no compatible
     #: model (MODEL_NOT_AVAILABLE) — real proposals, never invented
     #: probabilities (mandate §5-6).
@@ -146,7 +158,11 @@ class RiskConfig(BaseModel):
     )
     risk_day_timezone: str = str(_MANDATE_EFFECTIVE["risk_day_timezone"])
     strict_daily_baseline: bool = False
-    allow_min_lot_risk_override: bool = True
+    # D-O3 (2026-12-24, Phase-2 mandate enforcement): the owner's mandate
+    # YAML states minimum_lot_must_not_override_risk_limit: true — the
+    # default now matches the mandate (fail closed). Micro accounts REJECT
+    # instead of min-lot; a persisted True is refused by mandate_guard.
+    allow_min_lot_risk_override: bool = False
 
     @model_validator(mode="after")
     def validate_risk_day_timezone(self) -> "RiskConfig":
@@ -162,9 +178,16 @@ class RiskConfig(BaseModel):
 # configuration surface: deterministic resolution, honest BLOCKED states, and
 # NO fabricated values when credentials are unavailable (master mandate F).
 class GrokConfig(BaseModel):
-    #: xAI API base (master mandate F; model name is configurable on purpose).
-    api_base_url: str = "https://api.x.ai/v1"
-    responses_path: str = "/v1/responses"
+    #: Official Grok API base (owner directive 2026-12-24, per current
+    #: official docs: global host api.grok.com, OpenAI-compatible base
+    #: https://api.grok.com/v1, Responses endpoint /responses, Bearer
+    #: XAI_API_KEY). BOTH the base URL and the model stay configurable —
+    #: api.x.ai is NOT the default when current docs specify api.grok.com.
+    #: NOTE (S12-11): responses_path is appended to api_base_url verbatim,
+    #: so with a /v1-suffixed base it must be "/responses" — the previous
+    #: (".../v1", "/v1/responses") pair produced a doubled /v1/v1/ path.
+    api_base_url: str = "https://api.grok.com/v1"
+    responses_path: str = "/responses"
     model: str = ""
     #: Where the bearer key is read from. Approved secret management only —
     #: never source code, never logs. `env:XAI_API_KEY` or `secret_store`.
@@ -490,4 +513,16 @@ class AppConfig(BaseSettings):
 
         cfg = cls(**raw_data)
         cfg._yaml_path = Path(yaml_path)
+        # PROGRAM AUDIT PHASE 2 (2026-12-24, owner order): the owner-approved
+        # risk mandate is authoritative. YAML values AND NSE_ environment
+        # overrides flow through this constructor into config.risk, which
+        # feeds the real RiskEngine — so the mandate is enforced HERE, at
+        # ingestion: any value looser than the resolved mandate fails closed
+        # to the mandate value and the rejection is journaled + logged with
+        # source/timestamp/reason/actor (configuration/mandate_guard.py).
+        # If enforcement itself cannot run the config is REFUSED (the import and
+        # call below are deliberately NOT wrapped in a swallow-all except).
+        from nexus_scalp.configuration.mandate_guard import enforce_app_config_risk
+
+        enforce_app_config_risk(cfg, source="YAML_BOOTSTRAP", actor="config_loader")
         return cfg

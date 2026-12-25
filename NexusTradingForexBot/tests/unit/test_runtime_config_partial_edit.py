@@ -74,9 +74,9 @@ class TestSingleFieldEdit:
         before = store.get_snapshot().to_flat_dict()
         # mandate E (owner-approved 2026-12-22): the schema default for
         # max_account_drawdown_pct is 5.0 (was the 2.0 placeholder).
-        assert before["risk.max_account_drawdown_pct"] == 5.0  # bootstrap default
+        assert before["risk.max_account_drawdown_pct"] == 5.0  # mandate default
 
-        report = store.apply({"risk.max_account_drawdown_pct": 6.25}, source="WEB_UI")
+        report = store.apply({"risk.max_account_drawdown_pct": 3.25}, source="WEB_UI")
 
         assert report.success is True
         assert report.persisted is True
@@ -84,7 +84,7 @@ class TestSingleFieldEdit:
         assert report.requested_fields == ("risk.max_account_drawdown_pct",)
 
         snap = store.get_snapshot()
-        assert snap.risk.max_account_drawdown_pct == 6.25
+        assert snap.risk.max_account_drawdown_pct == 3.25
         # every OTHER form field is untouched
         for key in FORM_KEYS:
             if key == "risk.max_account_drawdown_pct":
@@ -93,17 +93,17 @@ class TestSingleFieldEdit:
 
         # the authoritative store holds the new value only
         stored = _stored(svc)
-        assert stored["risk.max_account_drawdown_pct"] == 6.25
+        assert stored["risk.max_account_drawdown_pct"] == 3.25
         assert stored["risk.risk_per_trade_pct"] == 0.25  # schema default (mandate E)
 
     def test_read_back_returns_the_applied_value(self, tmp_path: Path) -> None:
         # Test 6 — read-after-write through the same store path
         store, svc = _store(tmp_path)
-        store.apply({"risk.max_account_drawdown_pct": 7.5}, source="WEB_UI")
-        assert store.get_snapshot().risk.max_account_drawdown_pct == 7.5
-        assert _stored(svc)["risk.max_account_drawdown_pct"] == 7.5
+        store.apply({"risk.max_account_drawdown_pct": 3.75}, source="WEB_UI")
+        assert store.get_snapshot().risk.max_account_drawdown_pct == 3.75
+        assert _stored(svc)["risk.max_account_drawdown_pct"] == 3.75
         # the read-back equals the persisted row (one source of truth)
-        assert store.get_snapshot().to_flat_dict()["risk.max_account_drawdown_pct"] == 7.5
+        assert store.get_snapshot().to_flat_dict()["risk.max_account_drawdown_pct"] == 3.75
 
 
 class TestNestedFieldEdit:
@@ -140,7 +140,7 @@ class TestTypePreservation:
                 "risk.max_concurrent_positions": 3,
                 "risk.max_spread_points": 22,
                 "risk.max_allowed_lots": 1.5,
-                "risk.enforce_stop_loss": False,
+                "telegram.enabled": False,
                 "model.confidence_threshold": 0.42,
                 "model.model_artifact_path": "artifacts/models/scalp/model.pt",
             },
@@ -157,9 +157,16 @@ class TestTypePreservation:
         assert isinstance(snap.risk.risk_per_trade_pct, float)
         assert isinstance(snap.risk.max_allowed_lots, float)
         assert isinstance(snap.model.confidence_threshold, float)
-        # bool stays bool
-        assert snap.risk.enforce_stop_loss is False
-        assert isinstance(snap.risk.enforce_stop_loss, bool)
+        # bool stays bool (safe field round-trip)
+        assert snap.telegram.enabled is False
+        assert isinstance(snap.telegram.enabled, bool)
+        # PHASE-2 mandate guard (2026-12-24): disabling the protective stop is
+        # REFUSED outright (fail closed) — owner order: the system must not
+        # weaken risk controls.
+        _bad = store.apply({"risk.enforce_stop_loss": False}, source="WEB_UI")
+        assert _bad.success is False
+        assert "STOP_LOSS_DISABLE_REFUSED" in _bad.reason
+        assert store.get_snapshot().risk.enforce_stop_loss is True
         # string stays string
         assert isinstance(snap.model.model_artifact_path, str)
 
@@ -167,7 +174,7 @@ class TestTypePreservation:
         stored = _stored(svc)
         assert isinstance(stored["execution.magic_number"], int)
         assert isinstance(stored["risk.max_account_drawdown_pct"], float)
-        assert stored["risk.enforce_stop_loss"] is False
+        assert stored["telegram.enabled"] is False
         assert isinstance(stored["model.model_artifact_path"], str)
 
 
@@ -207,7 +214,7 @@ class TestInvalidEdit:
 
     def test_out_of_range_value_is_refused_and_store_intact(self, tmp_path: Path) -> None:
         store, svc = _store(tmp_path)
-        store.apply({"risk.max_account_drawdown_pct": 6.25}, source="WEB_UI")
+        store.apply({"risk.max_account_drawdown_pct": 3.25}, source="WEB_UI")
         before = store.get_snapshot().to_flat_dict()
         version_before = store.get_version()
 
@@ -220,9 +227,9 @@ class TestInvalidEdit:
         assert "risk.max_account_drawdown_pct" in report.reason
 
         # the previous good snapshot is still active
-        assert store.get_snapshot().risk.max_account_drawdown_pct == 6.25
+        assert store.get_snapshot().risk.max_account_drawdown_pct == 3.25
         assert store.get_snapshot().to_flat_dict() == before
-        assert _stored(svc)["risk.max_account_drawdown_pct"] == 6.25
+        assert _stored(svc)["risk.max_account_drawdown_pct"] == 3.25
 
     def test_cross_field_violation_is_refused_atomically(self, tmp_path: Path) -> None:
         # risk_per_trade_pct must stay <= max_account_drawdown_pct
@@ -239,7 +246,12 @@ class TestInvalidEdit:
         store, _svc = _store(tmp_path)
         report = store.apply({"risk.totally_bogus_field": 1.0}, source="WEB_UI")
         assert report.success is False
-        assert "unknown configuration key" in report.reason
+        # PHASE-2: unknown risk.* keys are refused by the mandate guard with
+        # UNKNOWN_RISK_FIELD (same refusal, more precise reason).
+        assert (
+            "unknown configuration key" in report.reason
+            or "UNKNOWN_RISK_FIELD" in report.reason
+        )
 
 
 class TestCanonicalMergeContract:
@@ -252,14 +264,14 @@ class TestCanonicalMergeContract:
         result = build_runtime_configuration(
             version=base.version + 1,
             base=base,
-            updates={"risk.max_account_drawdown_pct": 6.25},
+            updates={"risk.max_account_drawdown_pct": 3.25},
             source="WEB_UI",
         )
 
         assert result.snapshot is not None
         flat = result.snapshot.to_flat_dict()
         # the edited value is the new one
-        assert flat["risk.max_account_drawdown_pct"] == 6.25
+        assert flat["risk.max_account_drawdown_pct"] == 3.25
         # every other field carries the authoritative base value
         for key in FORM_KEYS:
             if key == "risk.max_account_drawdown_pct":
@@ -284,7 +296,7 @@ class TestRestartPersistence:
     def test_new_store_rehydrates_the_persisted_configuration(self, tmp_path: Path) -> None:
         store, svc = _store(tmp_path)
         store.apply(
-            {"risk.max_account_drawdown_pct": 6.25, "execution.max_slippage_points": 45},
+            {"risk.max_account_drawdown_pct": 3.25, "execution.max_slippage_points": 45},
             source="WEB_UI",
         )
 
@@ -293,7 +305,7 @@ class TestRestartPersistence:
         store2 = RuntimeConfigStore(persistent=PersistentConfigStore(svc2))
 
         snap = store2.get_snapshot()
-        assert snap.risk.max_account_drawdown_pct == 6.25
+        assert snap.risk.max_account_drawdown_pct == 3.25
         assert snap.execution.max_slippage_points == 45
         # and the values the operator did NOT touch are the schema defaults
         # (mandate E, owner-approved 2026-12-22: risk_per_trade_pct = 0.25)

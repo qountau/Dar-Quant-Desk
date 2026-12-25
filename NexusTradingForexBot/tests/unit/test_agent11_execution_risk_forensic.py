@@ -171,7 +171,10 @@ class TestBug239MicroAccountMarginHole:
 
     def test_micro_exception_still_works_with_margin(self) -> None:
         """Legitimate micro rescue (impact-reduced, margin affordable) survives."""
-        engine = RiskEngine(RiskConfig(risk_per_trade_pct=0.5))
+        # PHASE-2 (2026-12-24): micro-rescue pins the MECHANISM with an explicit
+        # flag — the mandate-compliant default is now False (owner mandate
+        # YAML: minimum_lot_must_not_override_risk_limit: true).
+        engine = RiskEngine(RiskConfig(risk_per_trade_pct=0.5, allow_min_lot_risk_override=True))
         now = datetime.now(UTC)
         account = _account(equity=40.0, margin_free=200000.0)
         order = engine.evaluate_proposal(

@@ -20,7 +20,6 @@ Key Enterprise Features & Hidden MT5 Mechanisms:
 import contextlib
 import logging
 import math
-import re
 import sys
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -53,6 +52,7 @@ from nexus_scalp.adapters.mt5.providers import (
     build_tick_history_snapshot,
     get_broker_server_utc_offset_minutes,
     normalize_utc,
+    resolve_symbol_from_catalog,
     validate_ohlc_bars,
 )
 from nexus_scalp.domain.enums import OrderType
@@ -360,6 +360,9 @@ class DirectMT5Adapter(IMT5Port):
         if HAS_NATIVE_MT5 and mt5 is not None:
             with contextlib.suppress(Exception):
                 mt5.shutdown()
+        # SECTION 02 (D2): a fresh session must never serve alias→name
+        # mappings resolved against a previous connection/catalogue.
+        self.clear_resolved_symbol_cache()
 
         max_attempts = self._retries
         last_err_code: Any = None
@@ -500,6 +503,10 @@ class DirectMT5Adapter(IMT5Port):
             else:
                 logger.info("MetaTrader 5 IPC connection closed.")
         self._connected = False
+        # SECTION 02 (D2): drop alias→name mappings with the session they were
+        # resolved against — a later reconnect rebuilds them from the new
+        # catalogue.
+        self.clear_resolved_symbol_cache()
         self._conn_state.set_state(MT5ConnectionState.DISCONNECTED, "disconnected")
 
     def is_connected(self) -> bool:
@@ -551,6 +558,7 @@ class DirectMT5Adapter(IMT5Port):
             stops_level=int(float(spec.get("trade_stops_level") or 0.0)),
             freeze_level=int(float(spec.get("trade_freeze_level") or 0.0)),
             trade_contract_size=float(spec.get("trade_contract_size") or 100.0),
+            currency_profit=str(spec.get("currency_profit") or ""),
         )
 
     def get_last_tick(self, symbol: str) -> TickData:
@@ -641,63 +649,20 @@ class DirectMT5Adapter(IMT5Port):
     def resolve_symbol(self, symbol: str) -> str | None:
         """Broker-truth symbol name for ``symbol`` on THIS server, else None.
 
-        Exact (case-insensitive) match wins. Otherwise candidates are scored:
-        a base/quote strip of the requested name (XAUUSD_i -> XAUUSD) must
-        appear as a whole word in the candidate, and only symbols the broker
-        actually allows trading / that are visible in Market Watch are
-        accepted. Ties prefer the shortest name (XAUUSD over XAUUSD_i.pro).
+        SECTION 02 (D3): delegates to the SINGLE shared resolution law
+        (``providers.resolve_symbol_from_catalog``) so every transport
+        resolves aliases/suffixes identically and never invents a name.
         """
-        requested = (symbol or "").strip()
-        if not requested:
-            return None
-        rows = self._list_broker_symbols()
-        if not rows:
-            return None
+        return resolve_symbol_from_catalog(self._list_broker_symbols(), symbol)
 
-        def tradeable(row: Any) -> bool:
-            # trade_mode != SYMBOL_TRADE_MODE_DISABLED (0). Some brokers do not
-            # fill trade_mode reliably, so a visible name still qualifies.
-            mode = getattr(row, "trade_mode", None)
-            if mode is None:
-                return True
-            try:
-                return int(mode) != 0
-            except (TypeError, ValueError):
-                return True
+    #: Bound on the alias→broker-name resolution cache (SECTION 02, D2).
+    _RESOLVED_CACHE_MAX = 4096
 
-        rows = [r for r in rows if tradeable(r)]
-        by_name: dict[str, Any] = {}
-        for row in rows:
-            name = self._symbol_name_of(row)
-            if name:
-                by_name.setdefault(name.upper(), row)
-
-        if not by_name:
-            return None
-
-        # 1) exact (case-insensitive) match against the requested name
-        if requested.upper() in by_name:
-            return self._symbol_name_of(by_name[requested.upper()])
-
-        # 2) suffix-stripped base symbol (XAUUSD_i / XAUUSD.m -> XAUUSD)
-        base = re.split(r"[_\-.]", requested, maxsplit=1)[0].strip().upper()
-        if base and base in by_name:
-            return self._symbol_name_of(by_name[base])
-
-        # 3) fuzzy: base must appear as a whole word in the candidate name
-        if base:
-            word_re = re.compile(rf"(?:^|[_\-.]){re.escape(base)}(?:$|[_\-.])", re.IGNORECASE)
-            scored = [n for n in by_name if word_re.search(n)]
-            if scored:
-                scored.sort(key=lambda n: (len(n), n))
-                return self._symbol_name_of(by_name[scored[0]])
-
-        # 4) last resort: requested name is a substring of a broker name
-        substr = [n for n in by_name if requested.upper() in n]
-        if substr:
-            substr.sort(key=lambda n: (len(n), n))
-            return self._symbol_name_of(by_name[substr[0]])
-        return None
+    def clear_resolved_symbol_cache(self) -> None:
+        """Invalidates alias→broker-name resolutions (reconnect/catalogue seam)."""
+        cache = getattr(self, "_symbol_resolution_cache", None)
+        if cache is not None:
+            cache.clear()
 
     def _resolved_symbol(self, symbol: str) -> str:
         raw = (symbol or "").strip()
@@ -715,14 +680,23 @@ class DirectMT5Adapter(IMT5Port):
             resolved = self.resolve_symbol(raw)
         except Exception:
             resolved = None
-        final = resolved or raw
-        cache[key] = final
-        if resolved and HAS_NATIVE_MT5 and mt5 is not None:
-            try:
-                mt5.symbol_select(resolved, True)
-            except Exception:
-                pass
-        return final
+        if resolved:
+            # SECTION 02 (D2): only SUCCESSFUL resolutions are cached; the
+            # cache is bounded and clear_resolved_symbol_cache() invalidates
+            # it on connect/disconnect. A transient resolution failure must
+            # never pin the raw name forever — failures fall through to the
+            # raw name for THIS call only and retry next time.
+            if len(cache) >= self._RESOLVED_CACHE_MAX:
+                for stale_key in list(cache)[: max(1, self._RESOLVED_CACHE_MAX // 4)]:
+                    cache.pop(stale_key, None)
+            cache[key] = resolved
+            if HAS_NATIVE_MT5 and mt5 is not None:
+                try:
+                    mt5.symbol_select(resolved, True)
+                except Exception:
+                    pass
+            return resolved
+        return raw
 
     def connection_state(self) -> MT5ConnectionState:
         """Real MT5 connection state (never derived from config)."""
@@ -880,9 +854,11 @@ class DirectMT5Adapter(IMT5Port):
             return []
         if not self._connected:
             return []
+        # SECTION 10 (S10-2): resolve to the broker spelling (dashboard view).
+        resolved = self._resolved_symbol(symbol) if symbol else None
         raw, diag = run_mt5_call(
             "positions_get",
-            lambda: mt5.positions_get(symbol=symbol) if symbol else mt5.positions_get(),
+            lambda: mt5.positions_get(symbol=resolved) if resolved else mt5.positions_get(),
             mt5_module=mt5,
             context={"symbol": symbol} if symbol else None,
         )
@@ -897,9 +873,11 @@ class DirectMT5Adapter(IMT5Port):
         """Active pending orders via mt5.orders_get() (ALL magics)."""
         if not HAS_NATIVE_MT5 or mt5 is None or not self._connected:
             return []
+        # SECTION 10 (S10-2): resolve to the broker spelling (cache view).
+        resolved = self._resolved_symbol(symbol) if symbol else None
         raw, diag = run_mt5_call(
             "orders_get",
-            lambda: mt5.orders_get(symbol=symbol) if symbol else mt5.orders_get(),
+            lambda: mt5.orders_get(symbol=resolved) if resolved else mt5.orders_get(),
             mt5_module=mt5,
             context={"symbol": symbol} if symbol else None,
         )
@@ -1145,6 +1123,10 @@ class DirectMT5Adapter(IMT5Port):
         if not HAS_NATIVE_MT5 or mt5 is None or not self._connected:
             return []
         req_count = max(1, min(int(count), 100_000))
+        # SECTION 02 (D1): tick history must query the BROKER's spelling —
+        # raw canonical names silently return empty history on suffix brokers
+        # while ticks/rates resolve correctly. Mirrors get_rate_history.
+        name = self._resolved_symbol(symbol)
         if from_utc is not None:
             from_dt = normalize_utc(from_utc)
             to_dt = normalize_utc(to_utc) if to_utc is not None else datetime.now(UTC)
@@ -1158,27 +1140,47 @@ class DirectMT5Adapter(IMT5Port):
             to_dt = to_dt + timedelta(minutes=get_broker_server_utc_offset_minutes())
             if to_dt < from_dt:
                 return []
-            raw, diag = run_mt5_call(
-                "copy_ticks_range",
-                lambda: mt5.copy_ticks_range(symbol, from_dt, to_dt, mt5.COPY_TICKS_ALL),
-                mt5_module=mt5,
-                context={"symbol": symbol, "requested": req_count},
-            )
+
+            def _range_query(query_name: str, which: str) -> Any:
+                raw, diag = run_mt5_call(
+                    f"copy_ticks_range{which}",
+                    lambda: mt5.copy_ticks_range(query_name, from_dt, to_dt, mt5.COPY_TICKS_ALL),
+                    mt5_module=mt5,
+                    context={"symbol": query_name, "requested": req_count},
+                )
+                self._record_call(diag)
+                return raw
+
+            raw = _range_query(name, "")
+            if (raw is None or len(raw) == 0) and name != symbol:
+                # Resolved spelling returned nothing: fall back to the raw
+                # name under market-watch selection (same contract as
+                # get_rate_history) before reporting empty.
+                mt5.symbol_select(symbol, True)
+                raw = _range_query(symbol, "_raw_fallback")
         else:
-            raw, diag = run_mt5_call(
-                "copy_ticks_from",
-                lambda: mt5.copy_ticks_from(
-                    symbol,
-                    datetime.now(UTC),
-                    req_count,
-                    mt5.COPY_TICKS_ALL,
-                ),
-                mt5_module=mt5,
-                context={"symbol": symbol, "requested": req_count},
-            )
-        self._record_call(diag)
+
+            def _from_query(query_name: str, which: str) -> Any:
+                raw, diag = run_mt5_call(
+                    f"copy_ticks_from{which}",
+                    lambda: mt5.copy_ticks_from(
+                        query_name,
+                        datetime.now(UTC),
+                        req_count,
+                        mt5.COPY_TICKS_ALL,
+                    ),
+                    mt5_module=mt5,
+                    context={"symbol": query_name, "requested": req_count},
+                )
+                self._record_call(diag)
+                return raw
+
+            raw = _from_query(name, "")
+            if (raw is None or len(raw) == 0) and name != symbol:
+                mt5.symbol_select(symbol, True)
+                raw = _from_query(symbol, "_raw_fallback")
         if raw is None:
-            self._conn_state.record_failure("copy_ticks", diag.mt5_error_message)
+            self._conn_state.record_failure("copy_ticks", "copy_ticks returned None")
             return []
         self._conn_state.record_success("copy_ticks")
         return [build_tick_history_snapshot(t) for t in raw]
@@ -1202,17 +1204,21 @@ class DirectMT5Adapter(IMT5Port):
             snap.available = False
             snap.source = "UNAVAILABLE"
             return snap
+        # SECTION 02 (D1): calc must query the BROKER's spelling like every
+        # other market read — raw canonical names fail silently on suffix
+        # brokers.
+        name = self._resolved_symbol(symbol)
         raw, diag = run_mt5_call(
             "order_calc_profit",
             lambda: mt5.order_calc_profit(
                 int(order_type),
-                symbol,
+                name,
                 float(volume),
                 float(price_open),
                 float(price_close),
             ),
             mt5_module=mt5,
-            context={"symbol": symbol, "volume": float(volume)},
+            context={"symbol": name, "volume": float(volume)},
         )
         self._record_call(diag)
         if raw is None:
@@ -1243,16 +1249,20 @@ class DirectMT5Adapter(IMT5Port):
             snap.available = False
             snap.source = "UNAVAILABLE"
             return snap
+        # SECTION 02 (D1): calc must query the BROKER's spelling like every
+        # other market read — raw canonical names fail silently on suffix
+        # brokers.
+        name = self._resolved_symbol(symbol)
         raw, diag = run_mt5_call(
             "order_calc_margin",
             lambda: mt5.order_calc_margin(
                 int(order_type),
-                symbol,
+                name,
                 float(volume),
                 float(price),
             ),
             mt5_module=mt5,
-            context={"symbol": symbol, "volume": float(volume)},
+            context={"symbol": name, "volume": float(volume)},
         )
         self._record_call(diag)
         if raw is None:
@@ -1366,7 +1376,11 @@ class DirectMT5Adapter(IMT5Port):
         self._assert_connected()
         assert mt5 is not None
 
-        raw_positions = mt5.positions_get(symbol=symbol) if symbol else mt5.positions_get()
+        # SECTION 10 (S10-2): lifecycle reads must query the BROKER's
+        # spelling — a raw canonical name silently returns NO positions on
+        # suffix brokers, starving bootstrap/protection/reconciliation.
+        resolved = self._resolved_symbol(symbol) if symbol else None
+        raw_positions = mt5.positions_get(symbol=resolved) if resolved else mt5.positions_get()
         if raw_positions is None:
             return []
 
@@ -1401,7 +1415,12 @@ class DirectMT5Adapter(IMT5Port):
         self._assert_connected()
         assert mt5 is not None
 
-        raw_orders = mt5.orders_get(symbol=symbol) if symbol else mt5.orders_get()
+        # SECTION 10 (S10-2): broker spelling — orders_get on a raw canonical
+        # name returns () (NOT None), so the None-fail-closed guard never
+        # fired and reconcile_pending_state "repaired" LIVE broker pendings
+        # out of the internal view on suffix brokers.
+        resolved = self._resolved_symbol(symbol) if symbol else None
+        raw_orders = mt5.orders_get(symbol=resolved) if resolved else mt5.orders_get()
         if raw_orders is None:
             # FAIL CLOSED (MT5-PARITY T1): a None answer means the broker
             # query FAILED, not "no pending orders". Returning [] here
@@ -1500,7 +1519,16 @@ class DirectMT5Adapter(IMT5Port):
         now = datetime.now(UTC)
         from_date = now - timedelta(hours=hours_back)
 
-        deals = mt5.history_deals_get(from_date, now, group=symbol)
+        # SECTION 10 (S10-2): history_deals_get `group` is a name PATTERN —
+        # a raw canonical "EURUSD" does NOT match broker symbol "EURUSDm",
+        # so the close-reconciliation/autopsy evidence starved on suffix
+        # brokers. Query the exact resolved spelling (exact name matches
+        # exactly); fall back to the caller's string when unresolved.
+        try:
+            group = self._resolved_symbol(symbol) or symbol
+        except Exception:
+            group = symbol
+        deals = mt5.history_deals_get(from_date, now, group=group)
         if deals is None:
             return []
 
@@ -1532,8 +1560,12 @@ class DirectMT5Adapter(IMT5Port):
         self._assert_connected()
         assert mt5 is not None
 
+        # SECTION 09 (S9-1): write path resolves broker spelling exactly like
+        # the read paths — never assume the caller's name is the broker's.
+        symbol = self._resolved_symbol(order.symbol)
+
         if "LIMIT" in order.order_type.value or "STOP" in order.order_type.value:
-            self.cancel_all_pending_orders(order.symbol)
+            self.cancel_all_pending_orders(symbol)
 
         trade_action = mt5.TRADE_ACTION_DEAL
         mt5_order_type = mt5.ORDER_TYPE_BUY
@@ -1561,7 +1593,7 @@ class DirectMT5Adapter(IMT5Port):
 
         request = {
             "action": trade_action,
-            "symbol": order.symbol,
+            "symbol": symbol,
             "volume": order.volume,
             "type": mt5_order_type,
             "price": order.price,
@@ -1578,7 +1610,7 @@ class DirectMT5Adapter(IMT5Port):
             comment = check_res.comment if check_res else str(mt5.last_error())
             logger.warning(
                 "Order pre-check warning for %s: %s. Attempting FOK fallback...",
-                order.symbol,
+                symbol,
                 comment,
             )
             request["type_filling"] = mt5.ORDER_FILLING_FOK
@@ -1587,9 +1619,22 @@ class DirectMT5Adapter(IMT5Port):
         if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
             retcode = result.retcode if result else mt5.last_error()
             translated_err = self._translate_retcode(retcode)
+            # SECTION 09 (S9-3): ambiguous-fill recovery — a non-DONE/None
+            # response does NOT prove rejection. Verify whether an owned
+            # position appeared (under the broker spelling AND the caller's
+            # raw name) before reporting failure; never invite a blind retry.
+            matched = self._find_owned_position((symbol, order.symbol))
+            if matched:
+                logger.warning(
+                    "send_order: retcode %s but live position found (ticket=%s) "
+                    "— ambiguous fill treated as success (no retry invited).",
+                    retcode,
+                    matched[0].ticket,
+                )
+                return True
             logger.error(
                 "Order execution failed for %s. Retcode: %s (%s)",
-                order.symbol,
+                symbol,
                 retcode,
                 translated_err,
             )
@@ -1605,6 +1650,27 @@ class DirectMT5Adapter(IMT5Port):
         )
         return True
 
+    def _find_owned_position(self, names: tuple[str, ...]) -> list[Any]:
+        """SECTION 09 (S9-1/S9-3): probe live positions under every spelling
+        the symbol may carry (broker-resolved + caller's raw name). Returns
+        owned matches (magic-gated); empty when none."""
+        assert mt5 is not None
+        seen: set[int] = set()
+        matched: list[Any] = []
+        for name in dict.fromkeys(n for n in names if n):
+            try:
+                rows = mt5.positions_get(symbol=name) or ()
+            except Exception:
+                rows = ()
+            for p in rows:
+                key = int(getattr(p, "ticket", 0) or 0)
+                if key in seen:
+                    continue
+                seen.add(key)
+                if self._owns_position(p):
+                    matched.append(p)
+        return matched
+
     def execute_market_order(
         self,
         symbol: str,
@@ -1618,6 +1684,10 @@ class DirectMT5Adapter(IMT5Port):
         self._assert_connected()
         if mt5 is None:
             return 0
+
+        # SECTION 09 (S9-1): broker-spelling resolution on the write path.
+        raw_symbol = symbol
+        symbol = self._resolved_symbol(symbol)
 
         mt5_order_type = mt5.ORDER_TYPE_BUY if order_type == OrderType.BUY else mt5.ORDER_TYPE_SELL
         filling_mode = self._resolve_filling_mode(symbol)
@@ -1645,10 +1715,8 @@ class DirectMT5Adapter(IMT5Port):
             # classic duplicate-position bug); instead verify whether a live
             # position with our (symbol, magic) actually appeared. If it did,
             # the fill succeeded — return its ticket.
-            live = mt5.positions_get(symbol=symbol)
-            if live:
-                matched = [p for p in live if self._owns_position(p)]
-                if matched:
+            matched = self._find_owned_position((symbol, raw_symbol))
+            if matched:
                     logger.warning(
                         "execute_market_order: retcode %s but live position found "
                         "(ticket=%s) — ambiguous fill treated as success.",
@@ -1967,6 +2035,9 @@ class DirectMT5Adapter(IMT5Port):
         self._assert_connected()
         if mt5 is None:
             return 0
+
+        # SECTION 09 (S9-1): broker-spelling resolution on the write path.
+        symbol = self._resolved_symbol(symbol)
 
         # Idempotency-reuse flag: set True ONLY when the guard finds an
         # equivalent order already resting on the broker and returns its
@@ -2394,9 +2465,15 @@ class DirectMT5Adapter(IMT5Port):
 
             if attempt < max_retries:
                 # IDEMPOTENCY GUARD: the close may have been accepted server-side
-                # despite a non-DONE/ambiguous retcode. Re-check whether the
-                # position is STILL open; if it is gone, the close succeeded —
-                # report success rather than re-sending a duplicate close.
+                # despite a non-DONE/ambiguous retcode. Re-check the BROKER state:
+                #   * position gone entirely            -> full close succeeded.
+                #   * SECTION 10 (S10-3): a PARTIAL close (volume is not None)
+                #     leaves the position OPEN but with REDUCED volume — mere
+                #     existence cannot distinguish "never executed" from
+                #     "executed partially". Compare volumes: when the broker's
+                #     remaining volume dropped by (at least) the requested
+                #     amount, the partial close SUCCEEDED — report success
+                #     instead of re-sending a duplicate partial close.
                 still_open = mt5.positions_get(ticket=ticket)
                 if not still_open:
                     logger.info(
@@ -2406,6 +2483,30 @@ class DirectMT5Adapter(IMT5Port):
                         last_retcode,
                     )
                     return True
+                if volume is not None:
+                    try:
+                        remaining = float(getattr(still_open[0], "volume", 0.0) or 0.0)
+                    except (TypeError, ValueError, IndexError):
+                        remaining = None
+                    try:
+                        pre_volume = float(getattr(pos, "volume", 0.0) or 0.0)
+                    except (TypeError, ValueError):
+                        pre_volume = 0.0
+                    if remaining is not None and pre_volume > 0.0:
+                        executed = pre_volume - remaining
+                        # tolerance: half the smallest sane volume step
+                        if executed >= float(close_volume) - 5e-4:
+                            logger.info(
+                                "close_position: ticket #%s volume dropped %s -> %s after "
+                                "ambiguous retcode %s — partial close of %s EXECUTED "
+                                "server-side (no duplicate partial close sent).",
+                                ticket,
+                                pre_volume,
+                                remaining,
+                                last_retcode,
+                                close_volume,
+                            )
+                            return True
                 time.sleep(0.025)
 
         logger.error(

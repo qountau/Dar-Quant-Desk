@@ -70,6 +70,13 @@ SESSION_DEFINITIONS: dict[str, dict[str, Any]] = {
 }
 
 
+# SECTION 05 (S5-11) - DECLARED DUAL SEMANTICS: the feat_16..19 flags this
+# module computes are dst-aware MARKET-local windows (Europe/London,
+# America/New_York, Asia/Tokyo via IANA zoneinfo). The deterministic SMC
+# engine (signals/deterministic_smc.py) separately gates entries on
+# FIXED-UTC Killzone windows. Different features, different scopes
+# (feature flags vs entry gates); neither silently overrides the other.
+
 def _in_session(when_local: datetime, definition: dict[str, Any]) -> bool:
     open_t = definition["open"]
     close_t = definition["close"]

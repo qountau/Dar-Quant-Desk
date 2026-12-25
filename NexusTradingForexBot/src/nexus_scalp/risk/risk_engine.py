@@ -131,16 +131,54 @@ class RiskEngine:
 
         return min(vol, tier_max)
 
+    @staticmethod
+    def _resolve_currency_factor(
+        *,
+        symbol_info: Any,
+        account: Any,
+        currency_factor: float | None,
+    ) -> float | None:
+        """SECTION 08 (S08-3): profit-currency -> account-currency factor.
+
+        Returns 1.0 when profit currency is absent or equals the account
+        currency (legacy semantics preserved byte-for-byte); the explicit
+        ``currency_factor`` argument always wins; a DIFFERING profit currency
+        without an explicit factor returns None (fail closed — the sizing
+        caller must refuse rather than mis-size).
+        """
+        if currency_factor is not None:
+            try:
+                factor = float(currency_factor)
+            except (TypeError, ValueError):
+                return None
+            return factor if math.isfinite(factor) and factor > 0.0 else None
+        profit = str(getattr(symbol_info, "currency_profit", "") or "").upper()
+        acct = str(getattr(account, "currency", "") or "").upper()
+        if not profit or not acct or profit == acct:
+            return 1.0
+        return None
+
     def calculate_position_size(
         self,
         account: AccountInfo,
         symbol_info: SymbolInfo,
         sl_distance_price: float,
         risk_pct: float,
+        currency_factor: float | None = None,
     ) -> float:
         """
         Dynamically adjusts position lot size based on variable structural SL distance (fixed dollar risk).
         If SL is wide, lot size scales down; if SL is tight, lot size scales up.
+
+        SECTION 08 (S08-3): the per-lot SL VALUE is
+        ``sl_distance x trade_contract_size x currency_factor`` where
+        ``currency_factor`` converts the symbol's PROFIT currency into the
+        ACCOUNT currency (domain/valuation.price_delta_value law, proven
+        against broker deals). Resolution: explicit factor wins; an empty or
+        account-matching ``SymbolInfo.currency_profit`` means 1.0 (legacy
+        byte-compat); a DIFFERING profit currency without an explicit factor
+        FAILS CLOSED (returns 0.0) — unknown broker risk inputs must never
+        silently mis-size.
         """
         if (
             sl_distance_price <= 0.0
@@ -156,8 +194,13 @@ class RiskEngine:
             or math.isinf(symbol_info.trade_contract_size)
         ):
             return 0.0
+        factor = self._resolve_currency_factor(
+            symbol_info=symbol_info, account=account, currency_factor=currency_factor
+        )
+        if factor is None:
+            return 0.0
         risk_amount_usd = account.equity * (risk_pct / 100.0)
-        return risk_amount_usd / (sl_distance_price * symbol_info.trade_contract_size)
+        return risk_amount_usd / (sl_distance_price * symbol_info.trade_contract_size * factor)
 
     def _floor_to_step(self, val: float, step: float) -> float:
         """Floors a value to the nearest step, avoiding floating-point precision issues."""
@@ -176,11 +219,24 @@ class RiskEngine:
         account: AccountInfo,
         symbol_info: SymbolInfo,
         risk_pct: float,
+        currency_factor: float | None = None,
     ) -> tuple[float, str]:
         """
         Centralized Dynamic position-sizing engine (v5.0 Enterprise Calibrated).
         Implements a mathematically correct, broker-aware, multi-stage risk-sizing pipeline.
+
+        SECTION 08 (S08-3): ``currency_factor`` converts the symbol's profit
+        currency to the account currency (valuation law). Resolution: explicit
+        argument wins; empty/account-matching ``SymbolInfo.currency_profit`` ->
+        1.0 (legacy); a differing profit currency without a factor FAILS CLOSED
+        (0.0, PROFIT_CURRENCY_CONVERSION_UNAVAILABLE) — never silently mis-size
+        gold/FX/index/crypto contracts on Forex assumptions.
         """
+        factor = self._resolve_currency_factor(
+            symbol_info=symbol_info, account=account, currency_factor=currency_factor
+        )
+        if factor is None:
+            return 0.0, "PROFIT_CURRENCY_CONVERSION_UNAVAILABLE"
         # Step 1: Validate Inputs
         inputs = [
             entry,
@@ -217,9 +273,10 @@ class RiskEngine:
         if risk_amount_usd < 0.0 or math.isnan(risk_amount_usd) or math.isinf(risk_amount_usd):
             return 0.0, "INVALID_RISK_AMOUNT"
 
-        # Step 3: Calculate Raw Risk-Based Lots
+        # Step 3: Calculate Raw Risk-Based Lots (valuation law WITH the
+        # profit->account currency factor — S08-3)
         contract_size = symbol_info.trade_contract_size
-        raw_lots = risk_amount_usd / (sl_distance * contract_size)
+        raw_lots = risk_amount_usd / (sl_distance * contract_size * factor)
         if math.isnan(raw_lots) or math.isinf(raw_lots) or raw_lots < 0.0:
             return 0.0, "INVALID_RAW_LOTS"
 
@@ -270,11 +327,9 @@ class RiskEngine:
         # domain/valuation.py instead of N re-implementations; it degrades
         # to 0.0 when leverage/contract are non-positive rather than
         # dividing by zero.
-        max_margin_volume = (
-            (maximum_allowed_margin * account.leverage) / (contract_size * entry)
-            if (contract_size > 0 and entry > 0 and account.leverage > 0)
-            else 0.0
-        )
+        # SECTION 08 (S08-4): the legacy inline margin formula was dead code
+        # (assigned then immediately overwritten); the canonical single
+        # derivation below is the only law (domain/valuation.py).
         max_margin_volume = (
             maximum_allowed_margin
             / max(required_margin_estimate(1.0, contract_size, entry, account.leverage), 0.0)
@@ -386,9 +441,16 @@ class RiskEngine:
         atr: float = 1.50,
         pending_orders: list[Any] | None = None,
         peak_equity: float | None = None,
+        currency_factor: float | None = None,
     ) -> TradeOrder | None:
         """
         Evaluates a TradeProposal against hard capital constraints, broker rules, and LOB friction.
+
+        SECTION 08 (S08-3): ``currency_factor`` (profit->account currency) is
+        forwarded to the sizing law and the impact/reward gate; when a symbol's
+        profit currency differs from the account currency and no factor is
+        supplied, the sizing FAILS CLOSED and the proposal is rejected
+        (volume 0.0) rather than mis-sized.
         """
         if self._kill_switch_active:
             logger.warning("Proposal rejected: Emergency kill switch active.")
@@ -743,7 +805,17 @@ class RiskEngine:
             account=account,
             symbol_info=symbol_info,
             risk_pct=risk_pct,
+            currency_factor=currency_factor,
         )
+        if _size_reason == "PROFIT_CURRENCY_CONVERSION_UNAVAILABLE":
+            logger.warning(
+                "Proposal rejected: profit-currency conversion unavailable",
+                symbol=proposal.symbol,
+                account_currency=str(getattr(account, "currency", "")),
+                profit_currency=str(getattr(symbol_info, "currency_profit", "")),
+                reason_code="PROFIT_CURRENCY_CONVERSION_UNAVAILABLE",
+            )
+            return None
 
         remaining_exposure_cap = self.max_allowed_lots - current_directional_exposure
         if final_volume > remaining_exposure_cap:
@@ -784,7 +856,15 @@ class RiskEngine:
             # XAUUSD where the actual profit is 100.0 (a 10x understatement
             # caused by tick_value=0.10 for 0.01 point; see domain/valuation.py).
             # The canonical law matches mt5.order_calc_profit identically.
-            expected_reward_usd = reward_value(final_volume, contract_size, tp_dist_price)
+            _reward_factor = self._resolve_currency_factor(
+                symbol_info=symbol_info, account=account, currency_factor=currency_factor
+            )
+            expected_reward_usd = reward_value(
+                final_volume,
+                contract_size,
+                tp_dist_price,
+                currency_factor=_reward_factor if _reward_factor is not None else 1.0,
+            )
             slippage_usd = self._estimate_market_impact(
                 final_volume, symbol_info, current_tick, atr, order_type=proposed_order_type
             )
@@ -883,7 +963,7 @@ class RiskEngine:
             symbol_info=symbol_info,
             risk_pct=risk_pct,
         )
-        return volume
+        return volume  # NOTE (S08-3): legacy helper keeps factor=resolved
 
     @staticmethod
     def _map_action_to_order_type(action: ActionType) -> OrderType:

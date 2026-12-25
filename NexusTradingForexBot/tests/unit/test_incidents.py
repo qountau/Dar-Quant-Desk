@@ -1787,11 +1787,50 @@ class TestReconstructionIdempotency:
 class TestSplitFillAccounting:
     def test_one_economic_execution_one_outcome(self) -> None:
         """Split fills must group under one master order — the accounting
-        engine treats them as ONE economic outcome (protected family)."""
+        engine treats them as ONE economic outcome (protected family).
 
-        # covered by the split-fill family tests; here we verify the engine's
-        # recovery candidate maps one ticket (never merges/de-dupes siblings).
-        assert True
+        SECTION 16 (S16-1): this test previously asserted ONLY `True` and
+        exercised nothing. It now drives the REAL production grouping path
+        (`broker_history.reconstruct_trades`): a split-fill deal stream
+        (two entry deals + two exit deals, one position_id) must merge into
+        exactly ONE logical trade with summed PnL/costs and open-leg volume —
+        so the accounting core can never double-count a split fill.
+        """
+        from nexus_scalp.adapters.database.broker_history import reconstruct_trades
+
+        deals = [
+            # split ENTRY: two fills for the same order/position
+            {"position_id": 777, "symbol": "XAUUSD", "type": 0, "entry": 0, "volume": 0.04,
+             "price": 2400.0, "profit": 0.0, "commission": -0.2, "swap": 0.0, "fee": 0.0,
+             "magic": 88, "ticket": 1, "order": 555, "time": 1766000000, "reason": 0,
+             "comment": "in-1"},
+            {"position_id": 777, "symbol": "XAUUSD", "type": 0, "entry": 0, "volume": 0.06,
+             "price": 2400.2, "profit": 0.0, "commission": -0.3, "swap": 0.0, "fee": 0.0,
+             "magic": 88, "ticket": 2, "order": 555, "time": 1766000001, "reason": 0,
+             "comment": "in-2"},
+            # split EXIT: two out deals for the same position
+            {"position_id": 777, "symbol": "XAUUSD", "type": 1, "entry": 1, "volume": 0.04,
+             "price": 2410.0, "profit": 40.0, "commission": -0.2, "swap": -0.1, "fee": 0.0,
+             "magic": 88, "ticket": 3, "order": 556, "time": 1766003600, "reason": 0,
+             "comment": "out-1"},
+            {"position_id": 777, "symbol": "XAUUSD", "type": 1, "entry": 1, "volume": 0.06,
+             "price": 2411.0, "profit": 66.6, "commission": -0.3, "swap": -0.1, "fee": 0.0,
+             "magic": 88, "ticket": 4, "order": 557, "time": 1766003601, "reason": 0,
+             "comment": "out-2"},
+        ]
+        trades = reconstruct_trades(deals=deals)
+        assert len(trades) == 1, "a split-fill position is ONE economic outcome"
+        t = trades[0]
+        assert t.position_id == 777 and t.symbol == "XAUUSD" and t.direction == "BUY"
+        assert abs(t.gross_pnl - 106.6) < 1e-6           # summed across out deals
+        assert abs(t.commission - 1.0) < 1e-6            # abs-summed across all fills
+        assert abs(t.swap - 0.2) < 1e-6
+        assert abs(t.volume - 0.10) < 1e-9              # OPEN-leg volume (never inflated)
+        assert t.master_order_id == 555                  # entry order identity
+        assert sorted(t.deal_ids) == [1, 2, 3, 4]        # every fill preserved
+        assert t.entry_time is not None and t.exit_time is not None
+        # net = gross - commission - swap - fee (one economic number)
+        assert abs(t.net_pnl - (106.6 - 1.0 - 0.2)) < 1e-6
 
 
 # ---------------------------------------------------------------------------

@@ -129,6 +129,11 @@ from nexus_scalp.training.walk_forward_trainer import WalkForwardTrainer
 
 logger = get_logger("nexus_scalp.application.live_engine")
 
+# SECTION 04 (S4-8): lazy context creation is atomic. The event loop and the
+# FastAPI threadpool readers both call ``_ctx_for``; two threads must never
+# build two contexts for one instrument and diverge on which one they use.
+_CTX_CREATE_LOCK = threading.Lock()
+
 
 def _split_telegram_report(text: str, max_len: int = 3500) -> list[str]:
     """Deterministic paragraph-boundary splitter for oversized Telegram
@@ -389,7 +394,20 @@ class LiveEngine:
 
         if record_dim >= 70:
             # Liquidity 10D (indices 60..69): REAL causal snapshot only.
-            gov = getattr(self, "liquidity_governor", None)
+            # SECTION 04 (S4-2): the snapshot comes from THIS symbol's
+            # governor (fv.symbol) — never another instrument's last warm.
+            gov = None
+            try:
+                _rctx = (
+                    self._ctx_for(getattr(fv, "symbol", "") or str(self._primary_symbol))
+                    if hasattr(self, "_ctx_for")
+                    else None
+                )
+                gov = getattr(_rctx, "liquidity_governor", None)
+            except Exception:
+                gov = None
+            if gov is None:
+                gov = getattr(self, "liquidity_governor", None)
             snap = getattr(gov, "last_snapshot", None) if gov is not None else None
             causal = (
                 getattr(gov, "causal_state", lambda: "INVALID")() if gov is not None else "INVALID"
@@ -443,7 +461,20 @@ class LiveEngine:
         # no regime state exists yet the key stays 'UNKNOWN' — the hunter gate
         # fails closed on it (never fabricate eligibility).
         try:
-            rs = self._last_regime_state
+            # SECTION 04 (S4-3): the regime label comes from THIS symbol's
+            # context state (fv.symbol), never the engine's last-run mirror.
+            rs = None
+            try:
+                _rctx2 = (
+                    self._ctx_for(getattr(fv, "symbol", "") or str(self._primary_symbol))
+                    if hasattr(self, "_ctx_for")
+                    else None
+                )
+                rs = getattr(_rctx2, "last_regime_state", None)
+            except Exception:
+                rs = None
+            if rs is None:
+                rs = self._last_regime_state
             rec["regime"] = str(rs.regime_type.value) if rs is not None else "UNKNOWN"
         except Exception:  # pragma: no cover - defensive; record-building never dies on metadata
             rec["regime"] = "UNKNOWN"
@@ -891,6 +922,8 @@ class LiveEngine:
         # OrderManager stay central (see application/live/multi_symbol.py).
         self._primary_symbol = str(symbol)
         self._active_ctx: Any = None
+        # SECTION 04 (S4-8): pipeline serialization lock (loop + threadpool).
+        self._pipeline_lock = threading.Lock()
         self._symbol_contexts: dict[str, Any] = {}
         from nexus_scalp.application.live.symbol_context import SymbolContext
 
@@ -980,21 +1013,59 @@ class LiveEngine:
         # BUG-148: an EXPLICIT operator mode (CLI --mode / dashboard set) is
         # the highest authority — a persisted DB value must never silently
         # override the operator's explicit start choice.
-        if self._mode_override is None:
+        # D-O4 (owner order 2026-12-25): ONE boot-mode decision function
+        # shared with the launcher (application/boot_mode.py). A persisted
+        # execution.mode=LIVE row is NEVER honored at boot — restart must not
+        # silently activate live execution; the boot fails closed to the
+        # configuration default (PAPER on every shipped/generated profile).
+        from nexus_scalp.application.boot_mode import resolve_boot_execution_mode
+
+        _persisted_value: str | None = None
+        try:
+            _mode_row = self.settings_service.db.get("execution.mode")
+            if _mode_row is not None and _mode_row.value is not None:
+                _persisted_value = str(_mode_row.value)
+        except Exception as _mode_err:
+            logger.warning(
+                "[SETTINGS] execution.mode read failed (non-fatal, config default applies): %s",
+                _mode_err,
+            )
+        _decision = resolve_boot_execution_mode(
+            explicit_override=self._mode_override,
+            config_mode=self.config.execution.mode,
+            persisted_value=_persisted_value,
+        )
+        self.config.execution.mode = _decision.mode
+        if _decision.persisted_live_refused:
+            logger.error(
+                "[MODE] PERSISTED_LIVE_REFUSED %s", _decision.detail
+            )
             try:
-                mode_row = self.settings_service.db.get("execution.mode")
-                if mode_row is not None and mode_row.value is not None:
-                    persisted_mode = str(mode_row.value).strip().upper()
-                    if persisted_mode in {m.value for m in ExecutionMode}:
-                        self.config.execution.mode = ExecutionMode(persisted_mode)
-            except Exception as _mode_err:
-                logger.warning(
-                    "[SETTINGS] execution.mode override failed (non-fatal): %s", _mode_err
+                from nexus_scalp.configuration.mandate_guard import (
+                    MandateRejection,
+                    _record,
+                    _utcnow,
                 )
+
+                _record(
+                    MandateRejection(
+                        key="execution.mode",
+                        attempted_value="LIVE (persisted settings DB)",
+                        effective_value=_decision.mode.value,
+                        reason="PERSISTED_LIVE_REFUSED_AT_BOOT",
+                        source="ENGINE_BOOT",
+                        actor="boot_mode_resolver",
+                        timestamp_utc=_utcnow(),
+                        extra={"detail": _decision.detail},
+                    )
+                )
+            except Exception:
+                pass  # the loud log above already recorded the refusal
         else:
-            self.config.execution.mode = self._mode_override
             logger.info(
-                "[MODE] explicit operator override honored mode=%s", self._mode_override.value
+                "[MODE] boot mode resolved mode=%s origin=%s",
+                _decision.mode.value,
+                _decision.origin,
             )
 
         # BUG-212: boot-time adapter/mode alignment (defense in depth). The
@@ -1605,6 +1676,7 @@ class LiveEngine:
             algo_config=config.algo,
             risk_engine=self.risk_engine,
             experience_engine=self.experience_engine,
+            execution_mode_provider=self._configured_execution_mode,
             # TASK-3 (BUG-086): the close path finalizes the immutable
             # position timeline (POSITION_EXITED) with canonical realized
             # PnL / R / exit mechanism.
@@ -1650,6 +1722,27 @@ class LiveEngine:
             self.order_manager.entry_risk_result = self.live_portfolio_authority.record_result
             self.order_manager.release_entry_risk = self.live_portfolio_authority.release_entry
         else:
+            # SECTION 08 (S08-1, REPORT-ONLY): the mandate admission gate
+            # (aggregate open risk / leverage / entry counters / currency
+            # concentration + durable reservations) installs ONLY under
+            # require_local_authorization. The owner mandate
+            # (configs/dar_quant_desk_mandate.yaml execution block) requires
+            # it; the effective default is False and enabling it requires the
+            # owner-supplied 64-hex authorization_mandate_digest
+            # (require_user_approval_before_change). Reported LOUDLY here —
+            # never silently. dispatch._final_entry_risk_check keeps its
+            # pinned legacy seam for non-mandate compositions.
+            logger.warning(
+                "[S08-MANDATE] LivePortfolioRiskAuthority NOT INSTALLED "
+                "(execution.require_local_authorization=%s): the account-wide "
+                "mandate gate (aggregate open risk 0.75%%, gross leverage 2x, "
+                "3 positions, EAT entry counters, currency concentration) and "
+                "the durable entry ledger are UNREACHABLE. Owner approval + "
+                "authorization_mandate_digest required to enable "
+                "(configs/dar_quant_desk_mandate.yaml: execution."
+                "require_local_authorization: true).",
+                getattr(config.execution, "require_local_authorization", False),
+            )
             self.live_portfolio_authority = None
 
         # BUG-226: seed the audit-stream provenance from the effective boot
@@ -1680,6 +1773,15 @@ class LiveEngine:
         )
 
         self._rolling_feature_records: deque[dict] = deque(maxlen=4000)
+        # SECTION 04 (S4-2/S4-4/S4-10): per-instrument isolated market state
+        # (idempotent helper — see _ensure_ctx_market_state). The PRIMARY
+        # context SHARES the engine's own governor + record deque
+        # (single-symbol behavior byte-identical; every legacy reader of
+        # engine.liquidity_governor / engine._rolling_feature_records keeps
+        # its exact semantics). Every OTHER instrument gets its own governor,
+        # record buffer and feed-epoch tracker so gold state can never gate or
+        # colour EURUSD.
+        self._ensure_ctx_market_state(self._symbol_contexts.get(str(self._primary_symbol)))
         # FIX #1+#8: live sequence deque declared+initialized in the class
         # header (see _live_sequence_defaults above); _rebind_live_temporal_contract
         # already ran during __init__ earlier (before bundle load ordering).
@@ -2002,6 +2104,16 @@ class LiveEngine:
         # closed at boot because no row carries the attacker's fingerprint.
         if not replaced:
             return
+        # SECTION 06 (S6-2): the serving artifact changed — drop the cached
+        # confidence-calibration temperature so the next gate re-reads the
+        # artifact and re-binds it to the NEW fingerprint (a stale fit is
+        # then refused at read time). getattr-guarded at BOTH levels: stand-in
+        # engine stubs may carry no signal_policy at all.
+        _policy = getattr(self, "signal_policy", None)
+        _icc = getattr(_policy, "invalidate_calibration_cache", None)
+        if callable(_icc):
+            with contextlib.suppress(Exception):
+                _icc()
         try:
             from nexus_scalp.model_lifecycle.registry import ModelLifecycleRegistry
 
@@ -2460,18 +2572,70 @@ class LiveEngine:
             from nexus_scalp.application.live import scanner_integration as si
 
             scanner = getattr(self, "_multi_scanner", None)
+            ms_cfg = getattr(
+                getattr(getattr(self, "config", None), "execution", None), "multi_symbol", None
+            )
             if scanner is None:
                 scanner = si.build_scanner(self)
                 self._multi_scanner = scanner
-                gov = si.govern_universe(self, scanner)
+                gov = si.govern_universe(self, scanner, scope=list(scanner.allowlist or []))
+                self._persist_scanner_registry(scanner)
                 logger.info(
                     "[SCANNER] universe governed",
                     **{k: gov.get(k) for k in ("discovered", "eligible", "catalog_hash")},
                 )
+                self._multi_scanner_refreshed_at = now_t
+                self._multi_scanner_full_probe_at = now_t
+            else:
+                # SECTION 03 (E1): periodic CATALOGUE REFRESH — new broker
+                # instruments are admitted and vanished ones retired WITHOUT
+                # an application restart. Steady state costs one catalogue
+                # read per interval (light names-only diff); a real change
+                # (or the slower full-probe cadence) re-discovers specs and
+                # re-governs the universe with the BOOT-TIME operator scope
+                # (never the post-govern universe — that would gate out
+                # exactly the new symbols this refresh exists to admit).
+                refresh_sec = float(getattr(ms_cfg, "catalog_refresh_sec", 60) or 60)
+                full_probe_sec = float(getattr(ms_cfg, "catalog_full_probe_sec", 600) or 600)
+                last_refresh = float(getattr(self, "_multi_scanner_refreshed_at", 0.0) or 0.0)
+                last_full = float(getattr(self, "_multi_scanner_full_probe_at", 0.0) or 0.0)
+                if now_t - last_refresh >= refresh_sec:
+                    self._multi_scanner_refreshed_at = now_t
+                    delta = {"catalog_changed": False}
+                    if now_t - last_full >= full_probe_sec:
+                        self._multi_scanner_full_probe_at = now_t
+                        gov = si.govern_universe(
+                            self, scanner, scope=list(scanner.allowlist or [])
+                        )
+                        logger.info(
+                            "[SCANNER] universe re-governed (full probe)",
+                            **{
+                                k: gov.get(k)
+                                for k in ("discovered", "eligible", "catalog_hash", "new", "retired")
+                            },
+                        )
+                    else:
+                        delta = scanner.refresh_catalog()
+                        if delta.get("catalog_changed"):
+                            self._multi_scanner_full_probe_at = now_t
+                            gov = si.govern_universe(
+                                self,
+                                scanner,
+                                scope=list(scanner.allowlist or []),
+                                rep=delta.get("discover"),
+                            )
+                            logger.info(
+                                "[SCANNER] catalogue changed -> universe re-governed",
+                                added=delta.get("added"),
+                                retired=delta.get("retired"),
+                                discovered=gov.get("discovered"),
+                                eligible=gov.get("eligible"),
+                            )
+                            self._persist_scanner_registry(scanner)
             # History seeding SymPass: ONE unseeded approved instrument per
             # cycle gets its broker reseed (H1/H4 warmup runs inside
-            # _resync_from_broker) — bounded so a 9-symbol 20k-bar seed burst
-            # never stalls the tick loop. The primary is seeded at boot.
+            # _resync_from_broker) — bounded so a catalogue-wide 20k-bar seed
+            # burst never stalls the tick loop. The primary is seeded at boot.
             try:
                 seeded = getattr(self, "_history_seeded_symbols", None)
                 if seeded is None:
@@ -2479,14 +2643,27 @@ class LiveEngine:
                     self._history_seeded_symbols = seeded
                 if self._primary_symbol:
                     seeded.add(str(self._primary_symbol))
-                for _s in list(getattr(scanner, "allowlist", None) or []):
+                # SECTION 03 (E8): seed from the GOVERNED UNIVERSE (the
+                # scanner registry), fold-deduped — NOT the operator scope
+                # (scanner.allowlist), which is empty by default and
+                # previously skipped EVERY non-primary instrument.
+                from nexus_scalp.application.live.feature_contract import symbols_match
+
+                pending: list[str] = []
+                for _name in sorted(getattr(scanner, "registry", {}) or {}):
+                    if not getattr(scanner.registry[_name], "eligible", False):
+                        continue
+                    if any(symbols_match(_name, p) for p in pending):
+                        continue
+                    pending.append(_name)
+                for _s in pending:
                     _ctx = self._ctx_for(_s)
                     _key = str(getattr(_ctx, "symbol", _s))
                     if _key in seeded:
                         continue
                     await self._resync_from_broker(_s)
                     seeded.add(_key)
-                    break  # exactly one per cycle
+                    break  # exactly one per cycle (backpressure)
             except Exception as _seed_err:
                 logger.error("[SCANNER] history seed failed", error=str(_seed_err))
             rep = await si.scan_and_feed(self, scanner)
@@ -2513,6 +2690,56 @@ class LiveEngine:
     WORKER_KICK_TIMEOUT_SEC: float = float(
         __import__("os").environ.get("NSE_WORKER_KICK_TIMEOUT", "180")
     )
+
+    def _persist_scanner_registry(self, scanner) -> None:
+        """SECTION 13 (S13-1): durable scanner-registry snapshot after every
+        govern pass / catalogue change. Atomic write; failure-isolated — a
+        persistence problem can never disturb scanning or trading."""
+        try:
+            import os as _os
+
+            path = _os.environ.get("NEXUS_SCANNER_REGISTRY", "artifacts/scanner_registry.json")
+            scanner.save(path)
+        except Exception as exc:
+            logger.warning("[SCANNER] registry persist failed (isolated): %s", exc)
+
+    def _maybe_kick_floor_pass(self) -> None:
+        """SECTION 11 (S11-2): optional, config-gated trading-floor cadence.
+
+        Default DISABLED (NEXUS_TF_AUTO_PASS_MINUTES unset/0) — zero behavior
+        change unless the owner explicitly enables it. When enabled, kicks a
+        DRY floor pass (execute=False: scanner/analyst/research/risk/monitor
+        only — NO orders of any kind) through the SAME WorkerSupervisor
+        seam as every other background worker (timeout + inflight dedup, off
+        the tick path). SHADOW/READ_ONLY-safe by construction."""
+        import os as _os
+        import time as _time
+
+        try:
+            minutes = float(_os.environ.get("NEXUS_TF_AUTO_PASS_MINUTES", "0") or 0)
+        except (TypeError, ValueError):
+            minutes = 0.0
+        if minutes <= 0.0:
+            return
+        now = _time.monotonic()
+        last = float(getattr(self, "_last_floor_pass_monotonic", 0.0) or 0.0)
+        if (now - last) < minutes * 60.0:
+            return
+        self._last_floor_pass_monotonic = now
+
+        def _one_dry_pass() -> None:
+            try:
+                from nexus_scalp.agents.orchestrator import TradingFloor
+
+                out = TradingFloor().run_pass(execute=False)
+                logger.info(
+                    "[TF_FLOOR] scheduled dry floor pass complete steps=%s",
+                    out.get("steps"),
+                )
+            except Exception as exc:
+                logger.warning("[TF_FLOOR] scheduled dry floor pass failed (isolated): %s", exc)
+
+        self._kick_worker("TF_FLOOR_PASS", _one_dry_pass)
 
     def _kick_worker(self, name: str, fn) -> None:
         from nexus_scalp.application.live_workers import WorkerSupervisor
@@ -2778,6 +3005,71 @@ class LiveEngine:
             logger.error("[MULTI_SYMBOL] eager context boot failed", error=str(_boot_err))
         return created
 
+    def _ensure_ctx_market_state(self, ctx: Any) -> Any:
+        """Wire per-instrument isolated market state (SECTION 04, S4-2/4/10).
+
+        Idempotent and safe to call on every ``_ctx_for`` access. The primary
+        context SHARES the engine's governor + record deque (byte-identical
+        single-symbol behavior); every other instrument gets its own. When the
+        engine governor does not exist yet (early boot) wiring is deferred to
+        the next call — never fabricated.
+        """
+        if ctx is None:
+            return ctx
+        try:
+            if getattr(ctx, "feed_tracker", None) is None:
+                from nexus_scalp.application.live.feed_epoch import FeedEpochTracker
+
+                ctx.feed_tracker = FeedEpochTracker()
+            if getattr(ctx, "rolling_feature_records", None) is None:
+                if str(getattr(ctx, "symbol", "")) == str(self._primary_symbol):
+                    ctx.rolling_feature_records = self._rolling_feature_records
+                else:
+                    ctx.rolling_feature_records = deque(maxlen=4000)
+            if getattr(ctx, "liquidity_governor", None) is None:
+                primary_gov = getattr(self, "liquidity_governor", None)
+                if primary_gov is not None:
+                    if str(getattr(ctx, "symbol", "")) == str(self._primary_symbol):
+                        ctx.liquidity_governor = primary_gov
+                    else:
+                        from nexus_scalp.features.liquidity_runtime import LiquidityGovernor
+
+                        gov = LiquidityGovernor(
+                            enabled=bool(primary_gov.enabled),
+                            settings_service=getattr(primary_gov, "_settings_service", None),
+                        )
+                        gov.bind_engine(self)
+                        ctx.liquidity_governor = gov
+        except Exception as _ms_err:
+            logger.warning(
+                "[MULTI_SYMBOL] ctx market-state wiring failed symbol=%s error=%s",
+                getattr(ctx, "symbol", "?"),
+                _ms_err,
+            )
+        return ctx
+
+    def _note_feed_epoch_event(self, event: str, **kwargs: Any) -> None:
+        """SECTION 04 (S4-10): fan connection-epoch events out to EVERY
+        per-instrument feed tracker.
+
+        RuntimeLoop's own tracker (``runtime_loop._feed_epoch``) guards the
+        primary poll; each context tracker guards its instrument's ticks in
+        ``_process_tick_pipeline``. A disconnect/reconnect must bump BOTH or
+        scanner-fed ticks would slip past the reconnect-replay shield with
+        epoch 0.
+        """
+        try:
+            for _c in (getattr(self, "_symbol_contexts", None) or {}).values():
+                _t = getattr(_c, "feed_tracker", None)
+                if _t is None:
+                    continue
+                if event == "disconnect":
+                    _t.note_disconnect()
+                elif event == "reconnect":
+                    _t.note_reconnect()
+        except Exception as _fe_err:
+            logger.warning("[FEED_EPOCH] ctx fan-out failed event=%s error=%s", event, _fe_err)
+
     def _ctx_for(self, symbol: str) -> Any:
         """Return the isolated market-processing context for ``symbol``.
 
@@ -2853,7 +3145,16 @@ class LiveEngine:
                     ctx.symbol_info = _info
             except Exception:
                 pass
-            self._symbol_contexts[key] = ctx
+            # SECTION 04 (S4-8): atomic insert — if another thread created
+            # this instrument's context while we built ours, USE ITS (the
+            # winner's) so every caller shares exactly one context per
+            # instrument. The loser's instances are simply discarded.
+            with _CTX_CREATE_LOCK:
+                _winner = self._symbol_contexts.get(key)
+                if _winner is not None:
+                    ctx = _winner
+                else:
+                    self._symbol_contexts[key] = ctx
         # PER-PAIR MATH backfill: reused contexts (incl. the pre-created
         # primary) get their specs populated once available — bounded, since a
         # successful fetch sets source="BROKER" and stops the retry.
@@ -2870,6 +3171,18 @@ class LiveEngine:
                     ctx.symbol_info = _info2
             except Exception:
                 pass
+        # SECTION 04 (S4-2/S4-4/S4-10): isolated market state (idempotent).
+        _ensure_ms = getattr(self, "_ensure_ctx_market_state", None)
+        if callable(_ensure_ms):
+            _ensure_ms(ctx)
+        # SECTION 05 (S5-2): unit floors in the feature engine scale with THIS
+        # instrument's broker point (20-point ATR floor etc.) — gold unchanged.
+        try:
+            _spp = getattr(ctx.feature_engine, "set_price_point", None)
+            if callable(_spp) and float(getattr(ctx.broker_spec, "point", 0.0) or 0.0) > 0:
+                _spp(ctx.broker_spec.point)
+        except Exception:
+            pass
         return ctx
 
     def _set_warmup(self, symbol: str, state: str, inference_enabled: bool) -> None:
@@ -3075,6 +3388,18 @@ class LiveEngine:
             )
 
             attach_strategy_research_trigger(getattr(self, "research_worker", None))
+            try:
+                # SECTION 12 (S12-6): periodic Grok research on the SAME
+                # tick-hooks seam. Strict no-op unless grok.enabled=true AND
+                # NEXUS_GROK_RESEARCH_INTERVAL_MIN>0 (owner opt-in); honest
+                # BLOCKED journaling without credentials; never raises.
+                from nexus_scalp.strategy_research.grok_trigger import (
+                    attach_grok_research_trigger,
+                )
+
+                attach_grok_research_trigger(getattr(self, "research_worker", None))
+            except Exception as _grok_err:
+                logger.warning("[GROK_RESEARCH] trigger attach failed (isolated): %s", _grok_err)
         except Exception as err:  # pragma: no cover - defensive
             logger.warning("[STRATEGY_RESEARCH] event=TRIGGER_ATTACH_FAILED error=%s", err)
 
@@ -3418,7 +3743,7 @@ class LiveEngine:
         last_seeded = _agg.reseed(hist_m1)
         completed_resync = _agg.get_completed_bars()
         if completed_resync:
-            self._warm_liquidity_from_bars(completed_resync, atr=1.5)
+            self._warm_liquidity_from_bars(completed_resync, atr=1.5, ctx=_ctx)
         if last_seeded is None:
             logger.warning("[RESYNC] SKIPPED reason=NO_BROKER_BARS")
             return
@@ -3446,7 +3771,11 @@ class LiveEngine:
                 context="broker_resync",
             )
             if record is not None:
-                self._rolling_feature_records.append(record)
+                # SECTION 04 (S4-4): per-instrument record buffer — one
+                # symbol's feature records never mix into another's
+                # training/radar state.
+                _buf = getattr(_ctx, "rolling_feature_records", None)
+                (_buf if _buf is not None else self._rolling_feature_records).append(record)
 
         self.sync_chart_state()
         logger.info(
@@ -3699,6 +4028,7 @@ class LiveEngine:
         *,
         atr: float | None = None,
         source: Any = None,
+        ctx: Any = None,
     ) -> None:
         """Causal-safe liquidity snapshot from COMPLETED bars.
 
@@ -3708,8 +4038,15 @@ class LiveEngine:
         seeded history. Pure numpy, no I/O, no DB, no execution authority
         (INV-020: liquidity is information-only). A failure is isolated and
         logged; it never disturbs trading and never fabricates a state.
+
+        SECTION 04 (S4-2): ``ctx`` selects the PER-INSTRUMENT governor —
+        bars of one instrument must never warm another instrument's
+        snapshot. ``ctx=None`` keeps the legacy engine-level governor
+        (single-symbol paths byte-identical).
         """
-        gov = getattr(self, "liquidity_governor", None)
+        gov = getattr(ctx, "liquidity_governor", None) if ctx is not None else None
+        if gov is None:
+            gov = getattr(self, "liquidity_governor", None)
         if gov is None or not getattr(gov, "enabled", False):
             return
         if not bars:
@@ -3736,6 +4073,19 @@ class LiveEngine:
             )
 
     def _process_tick_pipeline(self, tick: TickData, account: AccountInfo) -> None:
+        # SECTION 04 (S4-8): serialize EVERY entry — the event-loop tick path
+        # and the FastAPI-threadpool simulation path
+        # (web/server.py interactive PAPER ticks) must never mutate shared
+        # context state concurrently. Uncontended for the loop (sync calls).
+        # Lazy init keeps test stand-ins (LiveEngine.__new__) working.
+        lock = getattr(self, "_pipeline_lock", None)
+        if lock is None:
+            lock = threading.Lock()
+            self._pipeline_lock = lock
+        with lock:
+            self._process_tick_pipeline_locked(tick, account)
+
+    def _process_tick_pipeline_locked(self, tick: TickData, account: AccountInfo) -> None:
         try:
             # MULTI-SYMBOL (mandate §4.1): route this tick to ITS OWN isolated
             # market-processing context (bars/features/regime/warmup). The
@@ -3748,6 +4098,53 @@ class LiveEngine:
             # every tick per symbol with exact-duplicate suppression (primary-
             # loop semantics: duplicate quotes never reach the pipeline).
             _ctxm = self._active_ctx
+            # SECTION 04 (S4-1): first-contact IDENTITY ALIGNMENT. Boot-time
+            # probing runs before the adapter can resolve suffix spellings and
+            # records the canonical fallback; once ticks flow, the connected
+            # probe knows the spelling the terminal serves. Align
+            # scan.broker_symbol ONCE so per-pair spec fetches query the right
+            # name (the aggregator identity guard itself accepts
+            # same-instrument spelling variance — bar_aggregator._same_instrument).
+            if not getattr(_ctxm, "identity_aligned", False) and (
+                str(getattr(_ctxm.broker_spec, "source", "UNSET")) == "UNSET"
+            ):
+                try:
+                    from nexus_scalp.application.live.multi_symbol import (
+                        probe_broker_spelling,
+                    )
+
+                    _bs_now = str(getattr(_ctxm.scan, "broker_symbol", "") or "")
+                    _bs_probe = probe_broker_spelling(self.adapter, _bs_now or tick.symbol)
+                    if _bs_probe:
+                        _ctxm.scan.broker_symbol = _bs_probe
+                        _ctxm.identity_aligned = True
+                except Exception:
+                    pass
+            # SECTION 04 (S4-10): per-instrument feed-epoch shield — scanner-
+            # fed ticks receive the same reconnect-replay / duplicate / stale
+            # classification as the primary poll (connection epochs fan out
+            # through _note_feed_epoch_event). A rejected tick never mutates
+            # any context state.
+            _tracker = getattr(_ctxm, "feed_tracker", None)
+            if _tracker is not None:
+                _verdict = _tracker.classify(
+                    timestamp=tick.timestamp,
+                    bid=float(tick.bid),
+                    ask=float(tick.ask),
+                    now=time.time(),
+                )
+                if not _verdict.accept:
+                    _rej = getattr(self, "note_tick_rejected", None)
+                    if callable(_rej):
+                        _rej(
+                            tick_class=_verdict.tick_class.value,
+                            epoch=_verdict.epoch,
+                            detail=_verdict.detail,
+                        )
+                    _sumr = getattr(self, "_summarize_replay_telemetry", None)
+                    if callable(_sumr):
+                        _sumr()
+                    return
             if str(getattr(_ctxm.broker_spec, "source", "UNSET")) == "UNSET":
                 try:
                     _gi = getattr(self.adapter, "get_symbol_info", None)
@@ -3757,6 +4154,10 @@ class LiveEngine:
 
                         _ctxm.broker_spec = BrokerSpec.from_symbol_info(_bi)
                         _ctxm.symbol_info = _bi
+                        # SECTION 05 (S5-2): point-scaled feature floors.
+                        _spp2 = getattr(_ctxm.feature_engine, "set_price_point", None)
+                        if callable(_spp2):
+                            _spp2(_ctxm.broker_spec.point)
                 except Exception:
                     pass
             if not _ctxm.mark_tick(tick):
@@ -4122,6 +4523,8 @@ class LiveEngine:
 
             action = ActionType.BUY_LIMIT if is_buy_limit else ActionType.SELL_LIMIT
 
+            from nexus_scalp.domain.instrument_taxonomy import classify_asset_class
+
             proposal = TradeProposal(
                 request_id=f"hedge_{pos.ticket}_{int(time.time())}",
                 symbol=pos.symbol,
@@ -4133,6 +4536,17 @@ class LiveEngine:
                 take_profit=float(take_profit),
                 risk_reward_ratio=1.35,
                 reason_code=f"HEDGE_TRIGGER_{action.name}_SCORE_{hold_score}",
+                # SECTION 07 (S7-3): hedge signal identity + real gate inputs.
+                asset_class=classify_asset_class(pos.symbol),
+                strategy_id="hedge_policy",
+                strategy_version="hedge_policy_v1",
+                timeframe="M1",
+                supporting_features={
+                    "atr": float(atr),
+                    "prob_buy": float(prob_buy),
+                    "prob_sell": float(prob_sell),
+                    "hold_score": float(hold_score),
+                },
             )
 
             # PER-PAIR MATH (audit 2026-12-22b): hedge sizing must use the
@@ -4201,9 +4615,47 @@ class LiveEngine:
         return InferenceService.build_live_feature_vector(self, fv)
 
     def _infer_probabilities(self, fv):
-        """Delegate: staged-latency inference (InferenceService, L6)."""
-        from nexus_scalp.application.live.inference import InferenceService
+        """Delegate: staged-latency inference (InferenceService, L6).
 
+        SECTION 06 (S06-1, owner order 2026-12-25): instrument-binding gate.
+        A model artifact bound to one instrument (declared symbol, or the
+        trainer path convention .../scalp/<SYMBOL>/...) must NEVER produce
+        predictions for a different instrument — an XAUUSD-trained artifact
+        is not assumed suitable for EURUSD/BTCUSD. On mismatch this returns
+        None: the policy's honest degraded path (PROBS_UNAVAILABLE_DEGRADED)
+        takes over for THIS instrument only — scanning, context state,
+        position management and every other instrument keep running.
+        """
+        from nexus_scalp.application.live.inference import InferenceService
+        from nexus_scalp.model_lifecycle.instrument_binding import (
+            artifact_serves_symbol,
+        )
+
+        try:
+            _artifact = str(
+                getattr(getattr(getattr(self, "config", None), "model", None), "model_artifact_path", "")
+                or ""
+            )
+            _sym = str(getattr(fv, "symbol", "") or "")
+            _serves, _reason = artifact_serves_symbol(_artifact, _sym)
+            if not _serves:
+                _seen = getattr(self, "_s06_binding_refused", None)
+                if _seen is None:
+                    _seen = set()
+                    self._s06_binding_refused = _seen
+                if _sym not in _seen:  # loud once per instrument, not per tick
+                    _seen.add(_sym)
+                    logger.error(
+                        "[MODEL] ARTIFACT_SYMBOL_MISMATCH artifact=%s symbol=%s — "
+                        "inference UNAVAILABLE for this instrument (fail closed, "
+                        "no fabricated predictions; other paths unaffected)",
+                        _artifact,
+                        _sym,
+                    )
+                return None
+        except Exception as _bind_err:
+            logger.warning("[MODEL] instrument-binding check failed open-to-closed: %s", _bind_err)
+            return None
         return InferenceService.infer_probabilities(self, fv)
 
     @property

@@ -92,6 +92,7 @@ from nexus_scalp.adapters.mt5.providers import (
     build_account_snapshot,
     build_symbol_snapshot,
     normalize_utc,
+    resolve_symbol_from_catalog,
     validate_ohlc_bars,
 )
 from nexus_scalp.domain.enums import OrderType
@@ -770,6 +771,50 @@ class MCPMT5Adapter(IMT5Port):
     # ------------------------------------------------------------------
     # Symbol + tick
     # ------------------------------------------------------------------
+    def get_symbol_catalog(self) -> list[Any]:
+        """Broker symbol catalogue via ``get_marketwatch_symbols`` (SECTION 02, D3).
+
+        HONEST SCOPE: the MCP bridge exposes the terminal's Market Watch
+        list — the symbols the server publishes for trading — not a raw
+        ``symbols_get()`` dump. Rows are name-bearing dicts (MCP keys kept,
+        plus a ``"name"`` alias so the port-contract row shape holds). An
+        empty list means "enumeration unavailable/failed", never "the broker
+        has no symbols"; the failure is logged, not silent.
+        """
+        if not self._connected:
+            return []
+        try:
+            payload = self._call_json("get_marketwatch_symbols") or {}
+        except RuntimeError as exc:
+            self._conn_state.record_failure("symbols_catalog", str(exc))
+            return []
+        symbols = payload.get("symbols") if isinstance(payload, dict) else None
+        if not isinstance(symbols, list):
+            self._conn_state.record_failure("symbols_catalog", "MCP_SHAPE: missing 'symbols' list")
+            return []
+        rows: list[dict[str, Any]] = []
+        for entry in symbols:
+            if not isinstance(entry, dict):
+                continue
+            row = dict(entry)
+            if not row.get("name"):
+                row["name"] = row.get("symbol")
+            rows.append(row)
+        self._conn_state.record_success("symbols_catalog")
+        return rows
+
+    def _list_broker_symbols(self) -> list[Any]:
+        """Duck-typed alias for the scanner's catalogue probe (SECTION 02, D3)."""
+        return self.get_symbol_catalog()
+
+    def resolve_symbol(self, symbol: str) -> str | None:
+        """Broker-truth spelling from the MCP catalogue, else None.
+
+        SECTION 02 (D3): the SINGLE shared resolution law — never invents a
+        name, never guesses a suffix the Market Watch list does not contain.
+        """
+        return resolve_symbol_from_catalog(self.get_symbol_catalog(), symbol)
+
     def get_symbol_snapshot(self, symbol: str) -> SymbolSnapshot:
         """Symbol spec + current quote from get_marketwatch_symbols.
 
@@ -808,11 +853,22 @@ class MCPMT5Adapter(IMT5Port):
             None,
         )
         if match is None:
+            # SECTION 02 (D3): alias/suffix fallback through the shared
+            # resolution law — matches a broker spelling or reports NOT_FOUND;
+            # it never invents a name.
+            resolved = resolve_symbol_from_catalog(symbols, symbol)
+            if resolved and resolved != symbol:
+                match = next(
+                    (s for s in symbols if isinstance(s, dict) and s.get("symbol") == resolved),
+                    None,
+                )
+        if match is None:
             return SymbolSnapshot().as_error(
                 "symbol_info", "NOT_FOUND", f"'{symbol}' not in Market Watch"
             )
+        broker_name = str(match.get("symbol") or symbol)
 
-        spec: dict[str, Any] = {"name": symbol}
+        spec: dict[str, Any] = {"name": broker_name}
         for mcp_key, native_key in (
             ("digits", "digits"),
             ("point", "point"),
@@ -910,6 +966,7 @@ class MCPMT5Adapter(IMT5Port):
             stops_level=int(float(spec.get("trade_stops_level") or 0.0)),
             freeze_level=int(float(spec.get("trade_freeze_level") or 0.0)),
             trade_contract_size=float(spec.get("trade_contract_size") or 100.0),
+            currency_profit=str(spec.get("currency_profit") or ""),
         )
 
     def get_broker_tick(self, symbol: str) -> BrokerTickSnapshot:
@@ -936,6 +993,14 @@ class MCPMT5Adapter(IMT5Port):
             if isinstance(symbols, list)
             else None
         )
+        if match is None and isinstance(symbols, list):
+            # SECTION 02 (D3): alias/suffix fallback through the shared law.
+            resolved = resolve_symbol_from_catalog(symbols, symbol)
+            if resolved and resolved != symbol:
+                match = next(
+                    (s for s in symbols if isinstance(s, dict) and s.get("symbol") == resolved),
+                    None,
+                )
         if match is None:
             return BrokerTickSnapshot().as_error(
                 "symbol_info_tick", "NOT_FOUND", f"'{symbol}' not in Market Watch"
@@ -943,7 +1008,7 @@ class MCPMT5Adapter(IMT5Port):
         snap = BrokerTickSnapshot()
         snap.available = True
         snap.source = "BROKER_NATIVE"
-        snap.symbol = symbol
+        snap.symbol = str(match.get("symbol") or symbol)
         snap.bid = float(match.get("bid") or 0.0)
         snap.ask = float(match.get("ask") or 0.0)
         #: last / volume / flags are UNSUPPORTED over MCP (evidence §2: tick

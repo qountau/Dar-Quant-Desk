@@ -20,23 +20,6 @@ from nexus_scalp.application.live.feature_contract import _norm_symbol
 
 logger = logging.getLogger(__name__)
 
-#: Mandate 2026-12-21: initial owner-approved Forex universe (9 pairs).
-APPROVED_FOREX_UNIVERSE: tuple[str, ...] = (
-    "EURUSD",
-    "GBPUSD",
-    "USDJPY",
-    "USDCHF",
-    "AUDUSD",
-    "USDCAD",
-    "NZDUSD",
-    "GBPJPY",
-    "EURJPY",
-)
-
-#: Owner instruction 2026-12-21: gold is INCLUDED and tradable (the earlier
-#: XAUUSD execution-disable is reversed by explicit owner order).
-APPROVED_METALS_UNIVERSE: tuple[str, ...] = ("XAUUSD",)
-
 
 def owner_universe(config: Any | None = None) -> list[str]:
     """Return the EXPLICIT OPERATOR SCOPE for the active universe.
@@ -59,14 +42,6 @@ def owner_universe(config: Any | None = None) -> list[str]:
     except Exception:
         cfg_syms = []
     return cfg_syms
-
-
-def _APPROVED_FOREX() -> tuple[str, ...]:
-    return APPROVED_FOREX_UNIVERSE
-
-
-def _APPROVED_METALS() -> tuple[str, ...]:
-    return APPROVED_METALS_UNIVERSE
 
 
 def resolve_broker_symbol(adapter: Any, canonical: str) -> str | None:
@@ -141,7 +116,14 @@ def discover_universe(adapter: Any, config: Any | None = None) -> dict[str, Any]
     scope = owner_universe(config)
     candidates: list[str] = []
     discovery = "TEST_ADAPTER"
+    # SECTION 03 (E5): the port-contract catalogue first (Section 02),
+    # then legacy names. Rows may be strings, dicts or MT5 objects —
+    # ``symbol_row_name`` extracts the broker-truth name without stringifying
+    # whole rows.
+    from nexus_scalp.adapters.mt5.providers import symbol_row_name
+
     for name in (
+        "get_symbol_catalog",
         "_list_broker_symbols",
         "get_broker_symbols",
         "list_broker_symbols",
@@ -150,7 +132,9 @@ def discover_universe(adapter: Any, config: Any | None = None) -> dict[str, Any]
         fn = getattr(adapter, name, None)
         if callable(fn):
             try:
-                candidates = [str(s).strip() for s in (fn() or []) if str(s).strip()]
+                candidates = [
+                    n for n in (symbol_row_name(s) for s in (fn() or [])) if n
+                ]
                 discovery = "REAL"
                 break
             except Exception:
@@ -172,7 +156,10 @@ def discover_universe(adapter: Any, config: Any | None = None) -> dict[str, Any]
                     canon = r
             except Exception:
                 pass
-        if scope and not any(symbol_matches(cand, s) or symbol_matches(broker, s) for s in scope):
+        if scope and not any(
+            symbol_matches(cand, s) or symbol_matches(broker, s) or symbol_matches(canon, s)
+            for s in scope
+        ):
             restricted[broker] = "OPERATOR_RESTRICTED"  # LOUD, never silent
             continue
         resolved.setdefault(canon, broker)

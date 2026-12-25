@@ -114,9 +114,18 @@ class PerformanceReportEngine:
         kind: Period granularity to report on (default DAY).
     """
 
-    def __init__(self, core: AccountingCore, kind: PeriodKind = PeriodKind.DAY) -> None:
+    def __init__(
+        self,
+        core: AccountingCore,
+        kind: PeriodKind = PeriodKind.DAY,
+        report_tz: str | None = None,
+    ) -> None:
         self.core = core
         self.kind = kind
+        #: S15-1: optional IANA timezone for period bucketing. The 07:00 EAT
+        #: daily report passes "Africa/Dar_es_Salaam" so its DAY bounds are
+        #: the mandate's EAT day; default None keeps canonical UTC bucketing.
+        self.report_tz = report_tz
 
     # ------------------------------------------------------------------
     # Public entrypoint
@@ -133,7 +142,7 @@ class PerformanceReportEngine:
         """
         started = time.perf_counter()
         moment = ensure_utc(at) if at is not None else utc_now()
-        bounds = period_bounds(self.kind, moment)
+        bounds = period_bounds(self.kind, moment, tz=self.report_tz)
         period_key = bounds.key
         generated_at = utc_now()
         report_id = make_report_id(period_key, generated_at)
@@ -155,7 +164,7 @@ class PerformanceReportEngine:
         # Previous equivalent period (for comparison + trend).
         from datetime import timedelta as _td
 
-        prev_bounds = period_bounds(self.kind, bounds.start - _td(seconds=1))
+        prev_bounds = period_bounds(self.kind, bounds.start - _td(seconds=1), tz=self.report_tz)
         prev_base = (
             self.core.period_report(
                 self.kind, at=prev_bounds.start + _td(seconds=1), use_cache=True

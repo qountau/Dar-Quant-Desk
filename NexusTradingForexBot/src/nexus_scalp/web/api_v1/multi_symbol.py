@@ -46,15 +46,40 @@ def multi_symbol_status(request: Request) -> Any:
             if not any(symbols_match(str(s), a) for a in approved):
                 approved.append(str(s))
         contexts = getattr(engine, "_symbol_contexts", {}) or {}
-        # live universe verification (agent A): owner-approved ∩ broker-served,
-        # suffix-tolerant — discovery can only SHRINK, never expand (mandate §4).
+        # live universe verification (agent A): active universe ∩ broker-served,
+        # suffix-tolerant. SECTION 03 (E5): discover_universe expects a CONFIG
+        # (it reads execution.enabled_symbols as the operator scope) — the old
+        # call passed the approved NAMES LIST, which silently reduced every
+        # check to "no scope" and lost the restriction semantics.
         try:
             from nexus_scalp.application.live.multi_symbol import discover_universe
 
             adapter = getattr(engine, "adapter", None) or getattr(engine, "mt5_adapter", None)
-            universe_check = discover_universe(adapter, approved or None)
+            universe_check = discover_universe(adapter, getattr(engine, "config", None))
         except Exception as exc:  # honest degraded state, never fabricated
             universe_check = {"error": f"{type(exc).__name__}: {exc}"}
+        # SECTION 03 (E6): scanner/runtime reconciliation — counts come
+        # STRAIGHT from the scanner registry and the last scan report so the
+        # dashboard can never disagree with the runtime records.
+        scanner = getattr(engine, "_multi_scanner", None)
+        scanner_records: dict[str, Any] = {"available": False}
+        if scanner is not None:
+            registry = getattr(scanner, "registry", {}) or {}
+            last_report = getattr(engine, "_multi_scanner_last_report", None) or {}
+            scanner_records = {
+                "available": True,
+                "registered": len(registry),
+                "eligible": sum(
+                    1 for st in registry.values() if getattr(st, "eligible", False)
+                ),
+                "states": scanner.state_histogram()
+                if hasattr(scanner, "state_histogram")
+                else {},
+                "last_cycle_ms": last_report.get("cycle_ms"),
+                "last_queue_depth": last_report.get("queue_depth"),
+                "last_scanned": last_report.get("scanned"),
+                "last_stale": len(last_report.get("stale") or []),
+            }
         instruments = []
         for sym in approved:
             ctx = contexts.get(sym)
@@ -75,7 +100,22 @@ def multi_symbol_status(request: Request) -> Any:
                     }
                 )
                 continue
-            instruments.append(ctx.scan.snapshot())
+            row = ctx.scan.snapshot()
+            # SECTION 03 (E2/E6): merge the scanner lifecycle state for the
+            # same instrument (fold-matched against the broker registry).
+            if scanner is not None:
+                for bname, st in (getattr(scanner, "registry", {}) or {}).items():
+                    if symbols_match(str(sym), bname) or symbols_match(
+                        str(sym), str(getattr(st, "canonical", ""))
+                    ):
+                        row["scanner_state"] = getattr(st, "state", None)
+                        row["scanner_state_reason"] = getattr(st, "state_reason", None)
+                        row["scanner_freshness_ts"] = getattr(st, "freshness_ts", None)
+                        row["scanner_ineligible_reason"] = getattr(
+                            st, "ineligible_reason", ""
+                        )
+                        break
+            instruments.append(row)
         return ok(
             request,
             {
@@ -91,6 +131,7 @@ def multi_symbol_status(request: Request) -> Any:
                 "approved_universe": approved,
                 "contexts_alive": sorted(contexts.keys()),
                 "universe_verification": universe_check,
+                "scanner": scanner_records,
                 "instruments": instruments,
                 "provenance": "ENGINE_STATE_RECORDED",
             },

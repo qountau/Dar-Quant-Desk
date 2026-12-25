@@ -44,6 +44,57 @@ def _split_telegram_report(text: str, max_len: int = 3500) -> list[str]:
 class MaintenanceCycle:
     """Time-throttled housekeeping cycle of the live loop (composition root)."""
 
+    #: S15-1: durable EAT-day send markers (shared by the 07:00 daily report
+    #: and the operational digest). Survives restarts; atomic write; a
+    #: persistence failure never blocks the report itself.
+    _REPORT_STATE_PATH = "artifacts/daily_report_state.json"
+
+    def _load_report_state(self) -> dict[str, str]:
+        try:
+            import json
+            import os
+
+            path = os.environ.get("NEXUS_DAILY_REPORT_STATE", self._REPORT_STATE_PATH)
+            with open(path, encoding="utf-8") as fh:
+                doc = json.load(fh)
+            return {k: str(v) for k, v in doc.items() if isinstance(v, str)}
+        except Exception:
+            return {}
+
+    def _save_report_state(self, state: dict[str, str]) -> None:
+        try:
+            import json
+            import os
+
+            path = os.environ.get("NEXUS_DAILY_REPORT_STATE", self._REPORT_STATE_PATH)
+            os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+            tmp = f"{path}.tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(state, fh)
+            os.replace(tmp, path)
+        except Exception:
+            logger.warning("[DAILY_REPORT] state persist failed (isolated)")
+
+    def _eat_report_due(self, marker_key: str) -> str | None:
+        """S15-1: 07:00 Africa/Dar_es_Salaam wall-clock gate (per-EAT-day)."""
+        from datetime import UTC, datetime
+
+        from nexus_scalp.risk.time_policy import daily_report_due
+
+        state = getattr(self, "_report_state_cache", None)
+        if state is None:
+            state = self._load_report_state()
+            self._report_state_cache = state
+        return daily_report_due(datetime.now(UTC), state.get(marker_key))
+
+    def _mark_report_sent(self, marker_key: str, eat_day_key: str) -> None:
+        state = getattr(self, "_report_state_cache", None)
+        if state is None:
+            state = self._load_report_state()
+            self._report_state_cache = state
+        state[marker_key] = eat_day_key
+        self._save_report_state(state)
+
     def __init__(self, om: Any) -> None:
         self.om = om
         #: Daily operational digest cadence (mission 5) — state lives on the
@@ -321,11 +372,9 @@ class MaintenanceCycle:
         # MISSION 5: compact OPERATIONAL digest (one message — mode,
         # protections, drift, parity, rollbacks) alongside the existing deep
         # performance report. Throttled to once per day, failure-isolated.
-        if (
-            now_t - self.om._last_operational_digest_time
-            >= self.om._operational_digest_interval_sec
-        ):
-            self.om._last_operational_digest_time = now_t
+        digest_due_key = self._eat_report_due("last_operational_digest_eat_day")
+        if digest_due_key is not None:
+            self.om._last_operational_digest_time = now_t  # legacy attr kept in sync
             try:
                 from nexus_scalp.reporting.operational_digest import (
                     build_operational_digest,
@@ -334,7 +383,10 @@ class MaintenanceCycle:
                 digest = await asyncio.to_thread(build_operational_digest, self.om)
                 if self.om.notifier.enabled:
                     self.om.notifier.send(digest, severity="INFO", event_type="OPERATIONAL_DIGEST")
-                logger.info("[DIGEST] event=OPERATIONAL_DIGEST_BUILT")
+                self._mark_report_sent("last_operational_digest_eat_day", digest_due_key)
+                logger.info(
+                    "[DIGEST] event=OPERATIONAL_DIGEST_BUILT eat_day=%s", digest_due_key
+                )
             except Exception as dig_err:
                 logger.warning("[DIGEST] event=BUILD_FAILED (isolated)", error=str(dig_err))
 
@@ -467,11 +519,15 @@ class MaintenanceCycle:
                     error=str(storage_err),
                 )
 
-        # Daily Telegram performance summary (BUG-057): throttled to
-        # once per 24h; built from the canonical accounting core (never
-        # synthetic numbers). Failure is isolated.
-        if now_t - self.om._last_daily_summary_time >= self.om._daily_summary_interval_sec:
-            self.om._last_daily_summary_time = now_t
+        # Daily Telegram performance summary (BUG-057 + S15-1): fired by the
+        # MANDATE schedule — 07:00 Africa/Dar_es_Salaam wall clock, once per
+        # EAT day, durable marker across restarts (the old free-running 24h
+        # interval drifted with process start and reset phase on restart).
+        # Built from the canonical accounting core with the EAT day boundary
+        # (never synthetic numbers). Failure is isolated.
+        due_key = self._eat_report_due("last_daily_report_eat_day")
+        if due_key is not None:
+            self.om._last_daily_summary_time = now_t  # legacy attr kept in sync
             try:
                 # Performance Intelligence upgrade: deterministic
                 # multi-stage report generator (reporting package)
@@ -484,7 +540,11 @@ class MaintenanceCycle:
                     format_telegram_daily,
                 )
 
-                engine = PerformanceReportEngine(core=self.om.accounting_core, kind=PeriodKind.DAY)
+                engine = PerformanceReportEngine(
+                    core=self.om.accounting_core,
+                    kind=PeriodKind.DAY,
+                    report_tz="Africa/Dar_es_Salaam",  # mandate EAT day boundary (S15-1)
+                )
                 container = engine.generate()
                 compact = format_telegram_daily(container)
                 deep = format_deep_report(container)
@@ -508,6 +568,12 @@ class MaintenanceCycle:
                         "without disturbing the maintenance cycle)",
                         type(_tg_err).__name__,
                     )
+                # S15-1: the report for this EAT day is BUILT and DISPATCHED —
+                # record the durable marker only after a successful build so a
+                # generation failure retries next cycle instead of skipping
+                # the whole EAT day.
+                self._mark_report_sent("last_daily_report_eat_day", due_key)
+                logger.info("[TELEGRAM_REPORT] event=EAT_DAILY_REPORT_SENT eat_day=%s", due_key)
             except Exception as summary_err:
                 logger.error(
                     "[TELEGRAM_REPORT] event=FAILURE error_type=GENERATION error=%s",
@@ -539,6 +605,15 @@ class MaintenanceCycle:
                 self.om._kick_worker("RESEARCH", self.om.research_worker.tick)
             except Exception as wkr_err:
                 logger.warning("[RESEARCH_WORKER] event=KICK_FAILED error=%s", wkr_err)
+
+        # SECTION 11 (S11-2): optional trading-floor cadence. Config-gated
+        # (NEXUS_TF_AUTO_PASS_MINUTES, default 0 = DISABLED -> strict no-op).
+        # Runs a DRY pass (no orders) through the worker supervisor — never
+        # on the tick path, never raising into maintenance.
+        try:
+            self.om._maybe_kick_floor_pass()
+        except Exception as wkr_err:
+            logger.warning("[TF_FLOOR] event=KICK_FAILED error=%s", wkr_err)
 
         # Strategy-factory autonomous loop pump (factory-loop audit fix):
         # tick() drives generate->validate->evaluate->complete through the

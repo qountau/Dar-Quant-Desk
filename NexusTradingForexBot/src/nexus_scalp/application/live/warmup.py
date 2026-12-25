@@ -75,13 +75,19 @@ class WarmupService:
         # resolve their own primary context, identical behavior.
         _agg = getattr(self, "aggregator", None)
         _feng = getattr(self, "feature_engine", None)
+        _ctx: Any = None
         try:
             if hasattr(self, "_ctx_for"):
                 _ctx = self._ctx_for(symbol)
                 _agg = getattr(_ctx, "aggregator", None) or _agg
                 _feng = getattr(_ctx, "feature_engine", None) or _feng
         except Exception:
-            pass
+            _ctx = None
+        # SECTION 04 (S4-12): log THIS symbol's own warmup state — the engine
+        # attr mirrors the PRIMARY and must not mislabel other instruments.
+        _sym_warm_state = str(
+            getattr(_ctx, "warmup_state", None) or getattr(self, "warmup_state", "WARMING_UP")
+        )
         h1_status = "READY" if len(h1_bars) >= self.H1_REQUIRED_BARS else "INSUFFICIENT"
         logger.info(
             f"[WARMUP] H1\nrequired_bars={self.H1_REQUIRED_BARS}\navailable_bars={len(h1_bars)}\nstatus={h1_status}"
@@ -120,13 +126,13 @@ class WarmupService:
                 htf_fallbacks += 1
                 logger.warning(
                     "[FEATURE_FALLBACK]\ntimeframe=H4\nfeature=htf_h4_trend\nreason=INSUFFICIENT_H4_BARS\nsource=adapter.get_historical_bars\nfallback=0.0\nwarmup_state="
-                    + self.warmup_state
+                    + _sym_warm_state
                 )
             if not h1_feature_ready:
                 htf_fallbacks += 1
                 logger.warning(
                     "[FEATURE_FALLBACK]\ntimeframe=H1\nfeature=htf_h1_momentum\nreason=INSUFFICIENT_H1_BARS\nsource=adapter.get_historical_bars\nfallback=0.0\nwarmup_state="
-                    + self.warmup_state
+                    + _sym_warm_state
                 )
 
             x50 = sample_fv.to_tensor_input()
@@ -210,12 +216,30 @@ class WarmupService:
         # M1 history instead of blind-appending. After 5-6h downtime the first
         # live tick must CONTINUE the broker's current minute, not mint a
         # duplicate stale bar with the same timestamp.
-        last_seeded = self.aggregator.reseed(hist_m1_bars)
-        completed_init = self.aggregator.get_completed_bars()
+        # SECTION 04 (S4-5): route ALL state through THIS symbol's context —
+        # a non-primary symbol must never reseed the PRIMARY aggregator or
+        # warm the primary's liquidity (gold bars must never reach EURUSD).
+        _ctx: Any = None
+        _agg = getattr(self, "aggregator", None)
+        _feng = getattr(self, "feature_engine", None)
+        try:
+            if hasattr(self, "_ctx_for"):
+                _ctx = self._ctx_for(symbol)
+                _agg = getattr(_ctx, "aggregator", None) or _agg
+                _feng = getattr(_ctx, "feature_engine", None) or _feng
+        except Exception:
+            _ctx = None
+        last_seeded = _agg.reseed(hist_m1_bars)
+        completed_init = _agg.get_completed_bars()
         if completed_init:
-            self._warm_liquidity_from_bars(completed_init, atr=1.5)
+            self._warm_liquidity_from_bars(completed_init, atr=1.5, ctx=_ctx)
 
-        completed = self.aggregator.get_completed_bars()
+        completed = _agg.get_completed_bars()
+        # SECTION 04 (S4-4): per-instrument record buffer (the primary ctx
+        # shares the engine deque — legacy readers unchanged).
+        _buf = getattr(_ctx, "rolling_feature_records", None)
+        if _buf is None:
+            _buf = self._rolling_feature_records
         if len(completed) >= 55:
             last_300 = completed[-300:] if len(completed) > 300 else completed
             for i in range(54, len(last_300)):
@@ -229,7 +253,7 @@ class WarmupService:
                     ask=b.close + 0.20,
                     volume=b.tick_volume,
                 )
-                fv = self.feature_engine.compute_from_bars(window, synthetic_tick)
+                fv = _feng.compute_from_bars(window, synthetic_tick)
                 # BUG-185 PART-3: 70D champion => the record carries the full
                 # canonical scalp_v3 geometry (Base|News|Liquidity) via the
                 # shared builder; the builder REFUSES (returns None) when the
@@ -244,12 +268,18 @@ class WarmupService:
                 )
                 if record is None:
                     continue
-                self._rolling_feature_records.append(record)
+                _buf.append(record)
 
         self.evaluate_warmup_readiness(symbol, h1_bars, h4_bars)
 
         # Immediately extract and update real SMC overlays to prevent cold-start blank canvas in MT5 mode
-        completed_bars = self.aggregator.get_completed_bars()
+        # SECTION 04 (S4-5): the shared chart state renders the PRIMARY
+        # instrument — only the primary's bars may be pushed to it.
+        completed_bars = (
+            _agg.get_completed_bars()
+            if _agg is getattr(self, "aggregator", None)
+            else []
+        )
         if completed_bars and hasattr(self, "server_state") and self.server_state is not None:
             raw_atr = (
                 self._rolling_feature_records[-1]["atr_m1"]

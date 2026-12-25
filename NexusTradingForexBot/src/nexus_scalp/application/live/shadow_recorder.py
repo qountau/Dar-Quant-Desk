@@ -583,7 +583,16 @@ class ShadowRecorder:
             liquidity_calc_version = ""
             liquidity_causal_state = ""
             liq10 = [0.0] * 10
-            gov = getattr(self.om, "liquidity_governor", None)
+            # SECTION 04 (S4-2): the causal label reads THIS symbol's
+            # governor (tick.symbol) — never another instrument's snapshot.
+            gov = None
+            try:
+                _sctx = self.om._ctx_for(getattr(tick, "symbol", ""))
+                gov = getattr(_sctx, "liquidity_governor", None)
+            except Exception:
+                gov = None
+            if gov is None:
+                gov = getattr(self.om, "liquidity_governor", None)
             if gov is not None:
                 try:
                     liquidity_causal_state = str(

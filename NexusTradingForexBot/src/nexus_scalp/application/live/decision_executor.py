@@ -245,6 +245,14 @@ class DecisionExecutor:
                 is_ai_reversal=True,
                 model_action=reversal_action.value,
                 execution_mode=getattr(reversal, "execution_mode", None),
+                # SECTION 07 (S7-3): carry the signal identity across the
+                # directional rebuild (the parent reversal proposal holds it).
+                asset_class=getattr(reversal, "asset_class", None),
+                strategy_id=getattr(reversal, "strategy_id", None),
+                strategy_version=getattr(reversal, "strategy_version", None),
+                timeframe=getattr(reversal, "timeframe", None),
+                expires_at=getattr(reversal, "expires_at", None),
+                supporting_features=getattr(reversal, "supporting_features", None),
             )
         except Exception as build_err:
             logger.warning(

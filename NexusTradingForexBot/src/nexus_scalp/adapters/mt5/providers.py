@@ -765,6 +765,20 @@ def build_symbol_snapshot(
             "trade_face_value",
             "trade_interest_rate",
             "trade_liquidity_rate",
+            # SECTION 02 (D4): symbol visibility/selection, margin details and
+            # session evidence required by the broker-discovery acceptance.
+            # Values stay None-absent when the provider does not expose them —
+            # never fabricated.
+            "select",
+            "visible",
+            "custom",
+            "margin_initial",
+            "margin_maintenance",
+            "session_open",
+            "session_close",
+            "session_deals",
+            "session_buy_orders",
+            "session_sell_orders",
         ):
             val = _attr(raw_info, name)
             if val is not None:
@@ -1063,3 +1077,109 @@ def validate_ohlc_bars(bars: list[RateBarSnapshot]) -> dict[str, Any]:
         else:
             report["valid"] += 1
     return report
+
+
+# ---------------------------------------------------------------------------
+# Symbol-catalogue resolution law (SECTION 02, D3)
+# ---------------------------------------------------------------------------
+# ONE implementation of the alias/suffix resolution contract, shared by every
+# transport (native, remote gateway, MCP bridge, paper). The law NEVER
+# invents a name: it only returns spellings present in the given broker
+# catalogue rows, else None.
+
+
+def symbol_row_name(row: Any) -> str | None:
+    """Broker-truth name of a raw catalogue row (None if unavailable).
+
+    Accepts MT5 symbol objects (``row.name``), name-bearing dicts
+    (``"name"``/``"symbol"`` keys — remote/MCP/paper rows), and bare strings.
+    """
+    if row is None:
+        return None
+    if isinstance(row, str):
+        return row.strip() or None
+    name = getattr(row, "name", None)
+    if isinstance(name, str) and name.strip():
+        return name.strip()
+    if isinstance(row, dict):
+        for key in ("name", "symbol"):
+            value = row.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    return None
+
+
+def symbol_row_tradeable(row: Any) -> bool:
+    """False only when the row reports trade_mode == DISABLED (0).
+
+    trade_mode != SYMBOL_TRADE_MODE_DISABLED (0). Some brokers do not fill
+    trade_mode reliably, so a visible name still qualifies when the field is
+    missing or unparsable.
+    """
+    mode: Any = None
+    if isinstance(row, dict):
+        mode = row.get("trade_mode")
+    else:
+        mode = getattr(row, "trade_mode", None)
+    if mode is None:
+        return True
+    try:
+        return int(mode) != 0
+    except (TypeError, ValueError):
+        return True
+
+
+def resolve_symbol_from_catalog(rows: Any, symbol: str) -> str | None:
+    """Broker-truth symbol name for ``symbol`` in ``rows``, else None.
+
+    The single alias/suffix resolution law shared by all transports:
+    exact (case-insensitive) match wins; then a suffix-stripped base
+    (XAUUSD_i -> XAUUSD) must appear as a whole word in the candidate; ties
+    prefer the shortest name (XAUUSD over XAUUSD_i.pro); last resort is a
+    substring match. Only spellings the broker catalogue actually contains
+    are ever returned — a missing instrument resolves to None, never to an
+    invented name.
+    """
+    requested = (symbol or "").strip()
+    if not requested:
+        return None
+    try:
+        rows = list(rows or [])
+    except TypeError:
+        return None
+    rows = [r for r in rows if symbol_row_tradeable(r)]
+    by_name: dict[str, Any] = {}
+    for row in rows:
+        name = symbol_row_name(row)
+        if name:
+            by_name.setdefault(name.upper(), row)
+
+    if not by_name:
+        return None
+
+    def _name(key: str) -> str | None:
+        return symbol_row_name(by_name[key])
+
+    # 1) exact (case-insensitive) match against the requested name
+    if requested.upper() in by_name:
+        return _name(requested.upper())
+
+    # 2) suffix-stripped base symbol (XAUUSD_i / XAUUSD.m -> XAUUSD)
+    base = re.split(r"[_\-.]", requested, maxsplit=1)[0].strip().upper()
+    if base and base in by_name:
+        return _name(base)
+
+    # 3) fuzzy: base must appear as a whole word in the candidate name
+    if base:
+        word_re = re.compile(rf"(?:^|[_\-.]){re.escape(base)}(?:$|[_\-.])", re.IGNORECASE)
+        scored = [n for n in by_name if word_re.search(n)]
+        if scored:
+            scored.sort(key=lambda n: (len(n), n))
+            return _name(scored[0])
+
+    # 4) last resort: requested name is a substring of a broker name
+    substring = [n for n in by_name if requested.upper() in n]
+    if substring:
+        substring.sort(key=lambda n: (len(n), n))
+        return _name(substring[0])
+    return None

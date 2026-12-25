@@ -142,7 +142,30 @@ def market_symbols(request: Request) -> Any:
         symbol = engine.config.execution.symbol
     except Exception:
         symbol = None
-    return ok(request, {"symbols": [symbol] if symbol else [], "configured": symbol})
+    # SECTION 03 (E7): the ACTIVE universe, not just the primary symbol —
+    # the dashboard must reconcile with the multi-instrument runtime.
+    # Fold-deduped (one entry per instrument); falls back to the configured
+    # primary before the first universe governance.
+    try:
+        from nexus_scalp.application.live.feature_contract import symbols_match
+
+        universe: list[str] = []
+        for s in getattr(engine.config.execution, "enabled_symbols", None) or []:
+            if not any(symbols_match(str(s), u) for u in universe):
+                universe.append(str(s))
+        if not universe and symbol:
+            universe = [str(symbol)]
+    except Exception:
+        universe = [symbol] if symbol else []
+    return ok(
+        request,
+        {
+            "symbols": universe,
+            "configured": symbol,
+            "primary": symbol,
+            "count": len(universe),
+        },
+    )
 
 
 def _dataclass_dict(obj: Any) -> Any:
